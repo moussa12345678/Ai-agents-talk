@@ -1,0 +1,36 @@
+# ZENITH — line-ending & binary policy (L2/P01 fix)
+# وحدة نهايات الأسطر عبر كل الأنظمة: LF في الـ index وفي شجرة العمل على Windows أيضاً.
+# السبب: git autocrlf على Windows كان يحوّل schema.sql إلى CRLF فيكسر اختبار مرآة المخطط
+# (اكتشاف التدقيق المستقل L2/PHASE 02 — Windows CI كان 87/88).
+* text=auto eol=lf
+
+# ملفات نصية صريحة
+*.ts    text eol=lf
+*.tsx   text eol=lf
+*.js    text eol=lf
+*.mjs   text eol=lf
+*.cjs   text eol=lf
+*.json  text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.md    text eol=lf
+*.sql   text eol=lf
+*.css   text eol=lf
+*.html  text eol=lf
+*.ps1   text eol=lf
+*.example text eol=lf
+
+# ثنائيات — لا تحويل إطلاقاً
+*.ttf   binary
+*.otf   binary
+*.ico   binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.webp  binary
+*.psd   binary
+*.pdf   binary
+*.zip   binary
+*.cbz   binary
+*.woff  binary
+*.woff2 binary
