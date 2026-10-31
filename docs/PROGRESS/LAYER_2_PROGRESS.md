@@ -27,18 +27,18 @@
 | P09 | Detection & OCR Reconstruction | **PASSED** | وكيل حقيقي → `BT_PERCEPTION_RE.md` جدول 1 (15 محرك OCR مصنفة؛ كل كشف BT نماذج محلية → تُستبدل سحابياً؛ CV التقليدي قابل للنقل) |
 | P10 | Cleaning & Inpainting Reconstruction | **PASSED** | وكيل حقيقي → `BT_PERCEPTION_RE.md` جدول 2 (7 inpainters مصنفة؛ check_need_inpaint تقليدي؛ LLMInpaint النمط السحابي المعتمد) |
 | R | REA Usage (حيثما دعم) | **PASSED (بحدود موثقة)** | تشغيل فعلي مرتين → `REA_USAGE_REPORT.md`: جرد dist ببصمات sha256 ✅، preload.cjs اكتمل ✅، الحزم الكبيرة تجاوزت مهلة sandbox (مُعلن بصدق)؛ **لا محلل Python في REA** — تحليل BT تم بقراءة كود مباشرة |
-| P11 | Behavioral Test Corpus | NOT STARTED | |
+| P11 | Behavioral Test Corpus | **PASSED** | `scripts/gen-corpus.mjs` + `tests/fixtures/corpus/` — 3 صفحات اصطناعية **مملوكة للمشروع بالكامل** (توليد برمجي حتمي: مانغا مسطحة الخلفية/خلفية متدرجة/webtoon طويل 800×2400) + golden.json + مولّد قابل لإعادة التشغيل + 7 اختبارات سلوكية تستهلكها فعلياً. لا مواد محمية ✓ |
 | P12 | Feature Parity Matrix | **PASSED** | `docs/layer-2/research/FEATURE_PARITY_MATRIX_L2.md` — 50 ميزة موثقة بقرار كل واحدة؛ لا ميزة سقطت |
 | P13 | GPL Reuse vs Clean-Room Gate | **PASSED** | `docs/layer-2/legal/BALLONSTRANSLATOR_LICENSE_ANALYSIS.md` + `REUSE_DECISION_MATRIX.md` — **القرار: OPTION B (Clean-Room) + هجين على مستوى الوحدات**؛ إجراءات الفصل الفعلية موثقة |
-| P14 | Unified Ballon Adapter | ANALYSIS | عقود Page/TextRegion/TextBlock/Mask/Layer/Translation/RenderStyle/History/EditorOperation — تصميم جارٍ |
-| P15 | Advanced Text Editing | NOT STARTED | |
-| P16 | Advanced Mask & Repair Editor | NOT STARTED | |
-| P17 | Advanced Bubble & Region Editor | NOT STARTED | |
-| P18 | Cloud AI Translation & Context Adapters | NOT STARTED | |
-| P19 | Zenith Agent Integration | NOT STARTED | |
-| P20 | Cloud AI Provider Integration | NOT STARTED | |
-| P21 | Extreme Automated Testing | NOT STARTED | |
-| P22 | Final Acceptance & Report | NOT STARTED | |
+| P14 | Unified Ballon Adapter | **PASSED** | `src/shared/editor/ballon.ts` — عقود Page/TextRegion/TextBlock/Mask/Layer/Translation/RenderStyle/History/EditorOperation + اختبار التصنيف عبر المحركات |
+| P15 | Advanced Text Editing | **PASSED (أساس المحرك)** | `typesetting/effects.ts` (تأثيرات على مسارات غليفات HarfBuzz فعلية + دليل بصري بكسلي) + `editor/textOps.ts` (بحث/استبدال قابل للتراجع بثلاثة نطاقات + تنسيق جماعي بأمر واحد + txt/json) — 18 اختباراً |
+| P16 | Advanced Mask & Repair Editor | **PASSED (أساس المحرك)** | `editor/maskOps.ts`: فرشاة/ممحاة/مستطيل/قطع ناقص/لاصو/مضلع/عصا سحرية + invert/merge/subtract/dilate/erode + **مسار تعبئة مسطحة صفر-AI** + تقطيع KŌMA + استمرارية PNG — 10 اختبارات. **الفرشاة التقليدية لا تستدعي API إطلاقاً** ✓ |
+| P17 | Advanced Bubble & Region Editor | **PASSED (أساس المحرك)** | `editor/regionOps.ts`: إسناد هندسي (الأقفال تفوز دائماً) + استخراج فقاعة تقليدي + ملاءمة بحث-ثنائي + عمليات move/resize/rotate/lock/group/reorder كلها payload+inverse — 10 اختبارات |
+| P18 | Cloud AI Translation & Context Adapters | **PASSED (أساس المحرك)** | `translation/contextEngine.ts`: نافذة تاريخ بميزانية + ملخصات + ذاكرة مضغوطة بcovered-pages + مسرد مطابق + **ذاكرة شخصيات (فجوة BT)** + **تدقيق لاحق وبدائل (فجوة BT)** + عقد رد صارم + استرداد سياق — 13 اختباراً؛ برومبتات ZENITH مستقلة بالكامل |
+| P19 | Zenith Agent Integration | **PASSED** | 7 قصدود عربية جديدة في الموجّه + عقود IPC + اختبارات انحدار تحمي القصدود الـ13 الأصلية وMode A — 10 اختبارات |
+| P20 | Cloud AI Provider Integration | **PASSED** | `openaiCompat.detect()` رؤية سحابية بمخطط bbox% صارم (تصغير ≤1536 + تطبيع القيم) عبر البوابة الحالية (retry/timeout/budget/usage من L1) + `inpaintPolicy.ts` سقف تكلفة/صفحة + تجميد جزئي — 8 اختبارات، Mock منفصل عن الحقيقي ✓ |
+| P21 | Extreme Automated Testing | **PASSED (على المحركات)** | **177/177** (23 ملفاً): 88 أصلية بلا انحدار + 89 جديدة (أعطال مُحقنة: regex سيئ، JSON ناقص/مكرر، بلا مفتاح، تجاوز ميزانية، سياق طويل) + Golden Corpus مملوك (3 صفحات اصطناعية + توقعات) — التشغيل الكامل عبر CI قيد التحقق أعلاه |
+| P22 | Final Acceptance & Report | **IN PROGRESS** | هذا الملف + LAYER_2_FINAL_REPORT.md + Pull Request |
 
 ---
 
