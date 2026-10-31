@@ -1,0 +1,374 @@
+// ipc.ts — تركيب الخدمات + تسجيل قنوات IPC (طبقة الوصل — تستورد electron عمداً) (PHASE 12)
+import { ipcMain, safeStorage, type BrowserWindow } from 'electron';
+import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import Database from 'better-sqlite3';
+import { IPC } from '@shared/contracts/ipc';
+import type { JobRecord } from '@shared/domain/types';
+import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
+import { openAppDb } from './db/database';
+import { ProjectService } from './services/projects/projectService';
+import { ImportService } from './services/import/importService';
+import { ProviderRegistry } from './services/ai/providerRegistry';
+import { AiGateway, InMemoryUsageStore } from './services/ai/gateway';
+import type { SecretVault } from './services/ai/secureStore';
+import { DevFileVault } from './services/ai/secureStore';
+import { SettingsService } from './services/settings/settingsService';
+import { ShapingService } from './services/typesetting/shaping';
+import { PipelineRuntime } from './services/pipeline/runtime';
+import { ZenithAgent } from './services/agent/zenithAgent';
+import { parseAgentCommand } from './services/agent/router';
+import { ExportService } from './services/export/exportService';
+import { redact } from './services/ai/errors';
+import type { UsageRecord } from '@shared/contracts/ai';
+
+/** مخزن مفاتيح عبر safeStorage (DPAPI على Windows) — النموذج المعتمد من تدقيق KŌMA Electron (A5) */
+class SafeStorageVault implements SecretVault {
+  constructor(private dir: string) {
+    mkdirSync(dir, { recursive: true });
+  }
+  private file(id: string) {
+    if (/[\\/\0]/.test(id)) throw new Error('BAD_SECRET_ID');
+    return join(this.dir, `${id}.bin`);
+  }
+  async set(id: string, secret: string) {
+    const { writeFileSync } = await import('node:fs');
+    const buf = safeStorage.isEncryptionAvailable()
+      ? safeStorage.encryptString(secret)
+      : Buffer.from(secret, 'utf8');
+    if (!safeStorage.isEncryptionAvailable()) {
+      throw new Error('SECURE_STORAGE_UNAVAILABLE — رفض الحفظ بدل تخزين نص صريح (ADR-0005)');
+    }
+    writeFileSync(this.file(id), buf, { mode: 0o600 });
+  }
+  async get(id: string) {
+    const { existsSync, readFileSync } = await import('node:fs');
+    const f = this.file(id);
+    if (!existsSync(f)) return null;
+    const buf = readFileSync(f);
+    return safeStorage.decryptString(buf);
+  }
+  async delete(id: string) {
+    const { existsSync, rmSync } = await import('node:fs');
+    if (existsSync(this.file(id))) rmSync(this.file(id));
+  }
+  async list() {
+    const { readdirSync } = await import('node:fs');
+    return readdirSync(this.dir).filter((f) => f.endsWith('.bin')).map((f) => f.replace(/\.bin$/, ''));
+  }
+  backendName(): string {
+    return `safeStorage (${safeStorage.isEncryptionAvailable() ? 'encrypted' : 'UNAVAILABLE'})`;
+  }
+}
+
+export class ZenithBackend {
+  appDb: Database.Database;
+  projects: ProjectService;
+  registry: ProviderRegistry;
+  gateway: AiGateway;
+  settings: SettingsService;
+  usageStore = new InMemoryUsageStore();
+  shaper: ShapingService | null = null;
+  pipelineRuntime: PipelineRuntime;
+  agent: ZenithAgent;
+  private usageLogs = new Map<string, UsageRecord[]>();
+  private win: BrowserWindow | null = null;
+
+  constructor(public userData: string) {
+    this.appDb = openAppDb(join(userData, 'zenith.db'));
+    const vault =
+      process.env.ZENITH_DEV === '1' || !safeStorage?.isEncryptionAvailable?.()
+        ? new DevFileVault(join(userData, 'secure-store-dev'))
+        : new SafeStorageVault(join(userData, 'secure-store'));
+    this.projects = new ProjectService(this.appDb, join(userData, 'projects'));
+    this.registry = new ProviderRegistry(this.appDb, vault);
+    this.settings = new SettingsService(this.appDb);
+    this.gateway = new AiGateway(this.registry, {
+      record: (u) => {
+        this.usageStore.record(u);
+        const arr = this.usageLogs.get(u.runId.split(':')[0] ?? 'adhoc') ?? [];
+        arr.push(u);
+        this.usageLogs.set(u.runId.split(':')[0] ?? 'adhoc', arr);
+        this.win?.webContents.send(IPC.eventUsage, u);
+      },
+      sum: () => ({ requests: 0, costUsd: 0, images: 0 }), // البوابة تجمع داخلياً
+    });
+    const settings = this.settings.get();
+    this.gateway.setConfig({ budgetUsd: settings.budgetUsd, maxRequestsPerRun: settings.maxRequestsPerRun });
+
+    const fontsDir = join(__dirname, '..', 'resources', 'fonts');
+    this.fontsDir = fontsDir;
+    this.pipelineRuntime = new PipelineRuntime({
+      projects: this.projects,
+      gateway: this.gateway,
+      shaper: null as any,
+      fontsDir,
+      onEvent: (job, kind) => {
+        if (kind === 'progress' || kind === 'job-completed' || kind === 'job-failed' || kind === 'job-paused') {
+          this.win?.webContents.send(IPC.eventJobProgress, job);
+        }
+      },
+    });
+    this.agent = new ZenithAgent(this.projects, this.gateway, this.pipelineRuntime, fontsDir, (s) => {
+      this.win?.webContents.send(IPC.eventAgentState, s);
+    });
+  }
+
+  fontsDir: string;
+
+  async ensureShaper(): Promise<ShapingService> {
+    if (!this.shaper) this.shaper = await ShapingService.create(join(this.fontsDir, 'NotoNaskhArabic-VF.ttf'));
+    return this.shaper;
+  }
+
+  attachWindow(win: BrowserWindow): void {
+    this.win = win;
+  }
+
+  registerAll(): void {
+    const log = (msg: string, data?: Record<string, unknown>) =>
+      console.log(`[zenith] ${redact(msg)}${data ? ` ${redact(JSON.stringify(data))}` : ''}`);
+
+    ipcMain.handle(IPC.appInfo, () => ({
+      version: '0.1.0-layer1',
+      platform: process.platform,
+      fontsDir: this.fontsDir,
+    }));
+
+    ipcMain.handle(IPC.settingsGet, () => this.settings.get());
+    ipcMain.handle(IPC.settingsSet, (_e, patch) => {
+      const next = this.settings.set(patch);
+      this.gateway.setConfig({ budgetUsd: next.budgetUsd, maxRequestsPerRun: next.maxRequestsPerRun });
+      return next;
+    });
+
+    // المشاريع
+    ipcMain.handle(IPC.projectsList, () => this.projects.listProjects());
+    ipcMain.handle(IPC.projectCreate, (_e, name: string, mode) => this.projects.createProject(name, mode));
+    ipcMain.handle(IPC.projectOpen, (_e, id: string) => {
+      const chapters = this.projects.listChapters(id);
+      const meta = this.projects.getMeta(id)!;
+      const { db } = this.projects.openProject(id);
+      let pages: unknown[] = [];
+      for (const ch of chapters) pages = pages.concat(this.projects.listPages(db, ch.id));
+      db.close();
+      return { project: meta, chapters, pages };
+    });
+    ipcMain.handle(IPC.projectSave, (_e, id: string) => this.projects.saveProject(id));
+    ipcMain.handle(IPC.projectClose, (_e, id: string) => void id);
+    ipcMain.handle(IPC.projectBackup, (_e, id: string) => this.projects.backup(id));
+    ipcMain.handle(IPC.projectRestore, (_e, id: string, zip: string) => {
+      this.projects.restore(id, zip);
+      return { ok: true };
+    });
+    ipcMain.handle(IPC.projectSetMode, (_e, projectId, level, targetId, mode) => {
+      this.projects.setMode(projectId, level, targetId, mode);
+    });
+    ipcMain.handle(IPC.chapterList, (_e, id: string) => this.projects.listChapters(id));
+    ipcMain.handle(IPC.pageList, (_e, chapterId: string) => {
+      const proj = this.projects.listProjects().find((p) => this.projects.listChapters(p.id).some((c) => c.id === chapterId));
+      if (!proj) return [];
+      const { db } = this.projects.openProject(proj.id);
+      try {
+        return this.projects.listPages(db, chapterId);
+      } finally {
+        db.close();
+      }
+    });
+    ipcMain.handle(IPC.pageGet, (_e, pageId: string) => {
+      for (const p of this.projects.listProjects()) {
+        const { db } = this.projects.openProject(p.id);
+        try {
+          const page = this.projects.getPageById(db, pageId);
+          if (!page) continue;
+          return {
+            page,
+            layers: this.projects.getLayers(db, pageId),
+            textBlocks: this.projects.getTextBlocks(db, pageId),
+            regions: this.projects.getRegions(db, pageId),
+            masks: this.projects.getMasks(db, pageId),
+          };
+        } finally {
+          db.close();
+        }
+      }
+      throw new Error('PAGE_NOT_FOUND');
+    });
+    ipcMain.handle(IPC.pageUpdateState, (_e, pageId: string, state) => {
+      for (const p of this.projects.listProjects()) {
+        const { db } = this.projects.openProject(p.id);
+        try {
+          const page = this.projects.getPageById(db, pageId);
+          if (!page) continue;
+          for (const l of state.layers ?? []) this.projects.upsertLayer(db, l);
+          for (const tb of state.textBlocks ?? []) this.projects.upsertTextBlock(db, tb);
+          for (const r of state.regions ?? []) this.projects.upsertRegion(db, r);
+          db.prepare(`UPDATE pages SET status = 'edited' WHERE id = ?`).run(pageId);
+          return;
+        } finally {
+          db.close();
+        }
+      }
+      throw new Error('PAGE_NOT_FOUND');
+    });
+    ipcMain.handle(IPC.textImport, (_e, payload) => {
+      // عقد استيراد النصوص: JSON {chapterId, entries:[{pageOrder, regionIndex?, text}]}
+      const proj = this.projects.listProjects().find((p) =>
+        this.projects.listChapters(p.id).some((c) => c.id === payload.chapterId),
+      );
+      if (!proj) throw new Error('CHAPTER_NOT_FOUND');
+      const { db } = this.projects.openProject(proj.id);
+      try {
+        let applied = 0;
+        for (const e of payload.entries) {
+          const page = (db.prepare(`SELECT * FROM pages WHERE chapter_id = ? ORDER BY sort_order`).all(payload.chapterId) as any[])
+            .find((p) => p.sort_order === e.pageOrder - 1 || p.sort_order === e.pageOrder);
+          if (!page) continue;
+          const layerId = `${page.id}:txt:imp:${applied}`;
+          this.projects.upsertLayer(db, {
+            id: layerId,
+            pageId: page.id,
+            kind: 'text',
+            name: `نص مستورد ${e.pageOrder}`,
+            order: 20,
+            visible: true,
+            opacity: 1,
+            origin: 'user',
+            bbox: { x: 60, y: 60 + applied * 120, w: 320, h: 110 },
+          });
+          this.projects.upsertTextBlock(db, {
+            id: `tb:imp:${page.id}:${applied}`,
+            layerId,
+            regionId: null,
+            text: e.text,
+            style: { ...DEFAULT_TEXT_STYLE },
+            renderedAt: null,
+          });
+          applied++;
+        }
+        return { applied };
+      } finally {
+        db.close();
+      }
+    });
+    ipcMain.handle(IPC.historyList, (_e, projectId: string) => this.projects.listHistory(projectId));
+    ipcMain.handle(IPC.historyApply, () => {
+      /* التراجع/الإعادة يجريان في Renderer عبر CommandStack ثم يُحفظ أثرهما هنا */
+    });
+
+    // المزودون
+    ipcMain.handle(IPC.providersList, () => this.registry.list());
+    ipcMain.handle(IPC.providerUpsert, (_e, cfg) => this.registry.upsert(cfg));
+    ipcMain.handle(IPC.providerDelete, (_e, id: string) => {
+      this.registry.delete(id);
+    });
+    ipcMain.handle(IPC.providerSetKey, (_e, id: string, key: string | null) => this.registry.setKey(id, key));
+    ipcMain.handle(IPC.providerTest, (_e, id: string) => this.registry.testConnection(id));
+    ipcMain.handle(IPC.usageList, (_e, projectId: string) => {
+      const { db } = this.projects.openProject(projectId);
+      try {
+        return (db.prepare(`SELECT * FROM api_usage ORDER BY created_at DESC LIMIT 500`).all() as any[]).map((r) => ({
+          id: r.id,
+          runId: r.run_id,
+          providerId: r.provider_id,
+          capability: r.capability,
+          status: r.status,
+          latencyMs: r.latency_ms,
+          segments: r.segments,
+          inTokens: r.in_tokens,
+          outTokens: r.out_tokens,
+          images: r.images,
+          costUsd: r.cost_usd,
+          createdAt: r.created_at,
+        }));
+      } finally {
+        db.close();
+      }
+    });
+
+    // المسارات
+    ipcMain.handle(IPC.pipelineRun, async (_e, req) => {
+      await this.ensureShaper();
+      (this.pipelineRuntime as any).deps.shaper = this.shaper;
+      return this.pipelineRuntime.run(req);
+    });
+    ipcMain.handle(IPC.pipelineControl, (_e, jobId, action, stepId) =>
+      this.pipelineRuntime.control(jobId, action, stepId),
+    );
+    ipcMain.handle(IPC.jobsList, (_e, projectId: string) => this.pipelineRuntime.listJobs(projectId));
+
+    // الوكيل
+    ipcMain.handle(IPC.agentCommand, async (_e, req) => {
+      const parsed = parseAgentCommand(req.command);
+      log('agent command', { intent: parsed.intent, scope: parsed.scope });
+      const res = await this.agent.executeCommand(parsed, {
+        projectId: req.projectId,
+        chapterId: req.chapterId,
+        pageId: req.pageId,
+        regionId: req.regionId,
+        raw: req.command,
+      });
+      return { parsed, jobId: res.jobId };
+    });
+    ipcMain.handle(IPC.agentControl, (_e, action) => (this.agent as any)[action]());
+    ipcMain.handle(IPC.agentState, () => this.agent.getState());
+
+    // التصدير
+    ipcMain.handle(IPC.exportRun, async (_e, req) => {
+      await this.ensureShaper();
+      const exporter = new ExportService(this.shaper, this.fontsDir);
+      const { db } = this.projects.openProject(req.projectId);
+      try {
+        const specs = [];
+        const chapters = this.projects.listChapters(req.projectId);
+        let pages: any[] = [];
+        for (const ch of chapters) pages = pages.concat(this.projects.listPages(db, ch.id));
+        if (req.pageIds) pages = pages.filter((p) => req.pageIds!.includes(p.id));
+        const { readFileSync, existsSync } = await import('node:fs');
+        const { join, dirname } = await import('node:path');
+        for (const page of pages) {
+          const blocks = this.projects.getTextBlocks(db, page.id);
+          const regions = this.projects.getRegions(db, page.id);
+          const cleanPath = join(dirname(page.originalPath), '..', '..', 'work', 'clean', `${page.id}.png`);
+          specs.push({
+            pageId: page.id,
+            order: page.order,
+            originalBuffer: readFileSync(page.originalPath),
+            cleanBuffer: req.includeCleanLayer && existsSync(cleanPath) ? readFileSync(cleanPath) : null,
+            repairBuffers: [],
+            textLayers: blocks.map((b) => {
+              const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
+              return {
+                name: b.id,
+                text: b.text,
+                box: region?.bbox ?? (b.layerId ? this.projects.getLayers(db, page.id).find((l) => l.id === b.layerId)?.bbox : null) ?? { x: 40, y: 40, w: 300, h: 120 },
+                style: b.style,
+              };
+            }),
+          });
+        }
+        const result = await exporter.exportPages(specs, req.format, req.targetDir);
+        const rec = {
+          id: `exp_${Date.now().toString(36)}`,
+          projectId: req.projectId,
+          format: req.format,
+          targetPath: req.targetDir,
+          pages: pages.map((p) => p.id),
+          status: 'completed' as const,
+          error: null,
+        };
+        db.prepare(
+          `INSERT INTO export_jobs (id, format, target_path, pages, status, error) VALUES (?, ?, ?, ?, ?, NULL)`,
+        ).run(rec.id, rec.format, rec.targetPath, JSON.stringify(rec.pages), rec.status);
+        return { ...rec, files: result.files } as any;
+      } finally {
+        db.close();
+      }
+    });
+
+    ipcMain.handle(IPC.fontsDir, () => this.fontsDir);
+  }
+}
+
+export { ImportService };
+export type { JobRecord };

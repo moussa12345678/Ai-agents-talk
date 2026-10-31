@@ -1,0 +1,530 @@
+// ProjectService — إنشاء/فتح/حفظ/استرجاع المشاريع + نسخ احتياطي + لقطات ذرية (PHASE 14)
+// لا تستورد electron — تُختبر في Node مباشرة (قاعدة DEVELOPMENT.md).
+import Database from 'better-sqlite3';
+import { createHash } from 'node:crypto';
+import {
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { join, basename, dirname } from 'node:path';
+import { zipSync, unzipSync } from 'fflate';
+import type {
+  Chapter,
+  HistoryEntry,
+  Layer,
+  Mask,
+  Page,
+  ProjectMeta,
+  TextBlock,
+  TextRegion,
+  WorkMode,
+  AutonomyLevel,
+  StepState,
+  JobRecord,
+} from '@shared/domain/types';
+import { openProjectDb, jsonParse, newId } from '../../db/database';
+import { PROJECT_SCHEMA } from '../../db/schema';
+
+const SCHEMA = PROJECT_SCHEMA;
+const SNAPSHOT_A = 'state-a.json';
+const SNAPSHOT_B = 'state-b.json';
+
+export interface OpenProject {
+  meta: ProjectMeta;
+  db: Database.Database;
+}
+
+export class ProjectService {
+  constructor(
+    private appDb: Database.Database,
+    private projectsRoot: string, // <userData>/projects
+  ) {
+    mkdirSync(projectsRoot, { recursive: true });
+  }
+
+  // ---- فهرس المشاريع ----
+
+  listProjects(): ProjectMeta[] {
+    const rows = this.appDb
+      .prepare(
+        `SELECT id, name, dir_path, created_at, updated_at, mode, source_lang, autonomy, revision
+         FROM project_index ORDER BY updated_at DESC`,
+      )
+      .all() as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      dirPath: r.dir_path,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      mode: r.mode as WorkMode,
+      sourceLang: r.source_lang,
+      targetLang: 'ar',
+      autonomy: r.autonomy as AutonomyLevel,
+      revision: r.revision,
+    }));
+  }
+
+  createProject(name: string, mode: WorkMode): ProjectMeta {
+    const id = newId('proj');
+    const dir = join(this.projectsRoot, id);
+    for (const sub of ['originals', 'work', 'backups']) mkdirSync(join(dir, sub), { recursive: true });
+    const now = new Date().toISOString();
+    this.appDb
+      .prepare(
+        `INSERT INTO project_index (id, name, dir_path, mode, autonomy, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'manual', ?, ?)`,
+      )
+      .run(id, name, dir, mode, now, now);
+    const db = openProjectDb(join(dir, 'zenith.db'), SCHEMA);
+    db.prepare(`INSERT INTO project_state (key, value) VALUES ('meta', ?)`).run(
+      JSON.stringify({ name, mode }),
+    );
+    db.close();
+    this.writeSnapshot(dir, { revision: 0, savedAt: now });
+    return this.getMeta(id)!;
+  }
+
+  getMeta(id: string): ProjectMeta | null {
+    const all = this.listProjects();
+    return all.find((p) => p.id === id) ?? null;
+  }
+
+  openProject(id: string): OpenProject {
+    const meta = this.getMeta(id);
+    if (!meta) throw new Error(`PROJECT_NOT_FOUND:${id}`);
+    const db = openProjectDb(join(meta.dirPath, 'zenith.db'), SCHEMA);
+    return { meta, db };
+  }
+
+  // ---- لقطات ذرية A/B (تعافٍ من كتابة مقطوعة — نمط koharu-storage) ----
+
+  private writeSnapshot(dir: string, snap: { revision: number; savedAt: string }): void {
+    const a = join(dir, SNAPSHOT_A);
+    const b = join(dir, SNAPSHOT_B);
+    // تناوب A/B: اكتب دائماً في الخانة الأقدم (تبقى نسخة سليمة واحدة على الأقل دائماً)
+    const revA = this.readSnapshot(a)?.revision ?? -1;
+    const revB = this.readSnapshot(b)?.revision ?? -1;
+    const target = revA >= revB ? b : a;
+    const tmp = `${target}.tmp`;
+    writeFileSync(tmp, JSON.stringify(snap), 'utf8');
+    renameSync(tmp, target); // ذري على مستوى نظام الملفات
+  }
+
+  private readSnapshot(file: string): { revision: number; savedAt: string } | null {
+    try {
+      return jsonParse(readFileSync(file, 'utf8'), null as any);
+    } catch {
+      return null; // ملف تالف → تجاهل
+    }
+  }
+
+  loadSnapshotRevision(dir: string): { revision: number; recoveredFromTornWrite: boolean } {
+    const a = this.readSnapshot(join(dir, SNAPSHOT_A));
+    const b = this.readSnapshot(join(dir, SNAPSHOT_B));
+    const valid = [a, b].filter(Boolean) as { revision: number; savedAt: string }[];
+    if (valid.length === 0) return { revision: -1, recoveredFromTornWrite: false };
+    valid.sort((x, y) => y.revision - x.revision);
+    return { revision: valid[0]!.revision, recoveredFromTornWrite: valid.length === 1 };
+  }
+
+  // ---- حفظ/إغلاق ----
+
+  saveProject(id: string): { revision: number } {
+    const meta = this.getMeta(id);
+    if (!meta) throw new Error(`PROJECT_NOT_FOUND:${id}`);
+    const rev = meta.revision + 1;
+    const now = new Date().toISOString();
+    this.appDb
+      .prepare(`UPDATE project_index SET revision = ?, updated_at = ? WHERE id = ?`)
+      .run(rev, now, id);
+    this.writeSnapshot(meta.dirPath, { revision: rev, savedAt: now });
+    return { revision: rev };
+  }
+
+  closeProject(db: Database.Database): void {
+    db.close();
+  }
+
+  setMode(
+    projectId: string,
+    level: 'project' | 'chapter' | 'page',
+    targetId: string | null,
+    mode: WorkMode | null,
+  ): void {
+    if (level === 'project') {
+      this.appDb.prepare(`UPDATE project_index SET mode = ? WHERE id = ?`).run(mode ?? 'editing', projectId);
+      return;
+    }
+    if (!targetId) throw new Error('TARGET_ID_REQUIRED');
+    const { db } = this.openProject(projectId);
+    try {
+      const table = level === 'chapter' ? 'chapters' : 'pages';
+      db.prepare(`UPDATE ${table} SET mode = ? WHERE id = ?`).run(mode, targetId);
+    } finally {
+      db.close();
+    }
+  }
+
+  // ---- فصول/صفحات ----
+
+  addChapter(projectId: string, title: string): Chapter {
+    const { db } = this.openProject(projectId);
+    try {
+      const id = newId('ch');
+      const order =
+        ((db.prepare(`SELECT MAX(sort_order) m FROM chapters`).get() as any)?.m ?? -1) + 1;
+      db.prepare(`INSERT INTO chapters (id, title, sort_order) VALUES (?, ?, ?)`).run(id, title, order);
+      return { id, title, order, mode: null };
+    } finally {
+      db.close();
+    }
+  }
+
+  listChapters(projectId: string): Chapter[] {
+    const { db } = this.openProject(projectId);
+    try {
+      const rows = db.prepare(`SELECT * FROM chapters ORDER BY sort_order`).all() as any[];
+      return rows.map((r) => ({ id: r.id, title: r.title, order: r.sort_order, mode: r.mode }));
+    } finally {
+      db.close();
+    }
+  }
+
+  insertPage(
+    db: Database.Database,
+    p: {
+      chapterId: string;
+      order: number;
+      fileName: string;
+      originalPath: string;
+      width: number;
+      height: number;
+      hash: string;
+      mode?: WorkMode | null;
+    },
+  ): Page {
+    const id = newId('pg');
+    db.prepare(
+      `INSERT INTO pages (id, chapter_id, sort_order, file_name, original_path, width, height, hash, mode)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, p.chapterId, p.order, p.fileName, p.originalPath, p.width, p.height, p.hash, p.mode ?? null);
+    return {
+      id,
+      chapterId: p.chapterId,
+      order: p.order,
+      fileName: p.fileName,
+      originalPath: p.originalPath,
+      width: p.width,
+      height: p.height,
+      hash: p.hash,
+      mode: p.mode ?? null,
+      status: 'imported',
+    };
+  }
+
+  listPages(db: Database.Database, chapterId: string): Page[] {
+    const rows = db.prepare(`SELECT * FROM pages WHERE chapter_id = ? ORDER BY sort_order`).all(chapterId) as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      chapterId: r.chapter_id,
+      order: r.sort_order,
+      fileName: r.file_name,
+      originalPath: r.original_path,
+      width: r.width,
+      height: r.height,
+      hash: r.hash,
+      mode: r.mode,
+      status: r.status,
+    }));
+  }
+
+  getPageDb(projectId: string, pageId: string): Page | null {
+    const { db } = this.openProject(projectId);
+    try {
+      return this.getPageById(db, pageId);
+    } finally {
+      db.close();
+    }
+  }
+
+  getPageById(db: Database.Database, pageId: string): Page | null {
+    const r = db.prepare(`SELECT * FROM pages WHERE id = ?`).get(pageId) as any;
+    if (!r) return null;
+    return {
+      id: r.id,
+      chapterId: r.chapter_id,
+      order: r.sort_order,
+      fileName: r.file_name,
+      originalPath: r.original_path,
+      width: r.width,
+      height: r.height,
+      hash: r.hash,
+      mode: r.mode,
+      status: r.status,
+    };
+  }
+
+  // ---- حالة الصفحة (طبقات/نصوص/مناطق/أقنعة) ----
+
+  getLayers(db: Database.Database, pageId: string): Layer[] {
+    const rows = db
+      .prepare(`SELECT * FROM layers WHERE page_id = ? ORDER BY sort_order`)
+      .all(pageId) as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      pageId: r.page_id,
+      kind: r.kind,
+      name: r.name,
+      order: r.sort_order,
+      visible: !!r.visible,
+      opacity: r.opacity,
+      origin: r.origin,
+      bbox: r.bbox ? jsonParse(r.bbox, null) : null,
+    }));
+  }
+
+  upsertLayer(db: Database.Database, l: Layer): void {
+    db.prepare(
+      `INSERT INTO layers (id, page_id, kind, name, sort_order, visible, opacity, origin, bbox)
+       VALUES (@id, @pageId, @kind, @name, @order, @visible, @opacity, @origin, @bbox)
+       ON CONFLICT(id) DO UPDATE SET name=@name, sort_order=@order, visible=@visible,
+         opacity=@opacity, bbox=@bbox`,
+    ).run({
+      ...l,
+      visible: l.visible ? 1 : 0,
+      bbox: l.bbox ? JSON.stringify(l.bbox) : null,
+    });
+  }
+
+  getTextBlocks(db: Database.Database, pageId: string): (TextBlock & { layerId: string })[] {
+    const rows = db
+      .prepare(
+        `SELECT tb.* FROM text_blocks tb JOIN layers l ON l.id = tb.layer_id WHERE l.page_id = ?`,
+      )
+      .all(pageId) as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      layerId: r.layer_id,
+      regionId: r.region_id,
+      text: r.text,
+      style: jsonParse(r.style, {} as any),
+      renderedAt: r.rendered_at,
+    }));
+  }
+
+  upsertTextBlock(db: Database.Database, tb: TextBlock): void {
+    db.prepare(
+      `INSERT INTO text_blocks (id, layer_id, region_id, text, style, rendered_at)
+       VALUES (@id, @layerId, @regionId, @text, @style, @renderedAt)
+       ON CONFLICT(id) DO UPDATE SET text=@text, style=@style, rendered_at=@renderedAt`,
+    ).run({ ...tb, style: JSON.stringify(tb.style) });
+  }
+
+  deleteTextBlock(db: Database.Database, id: string): void {
+    db.prepare(`DELETE FROM text_blocks WHERE id = ?`).run(id);
+  }
+
+  getRegions(db: Database.Database, pageId: string): TextRegion[] {
+    const rows = db.prepare(`SELECT * FROM regions WHERE page_id = ?`).all(pageId) as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      pageId: r.page_id,
+      type: r.type,
+      bbox: jsonParse(r.bbox, { x: 0, y: 0, w: 0, h: 0 }),
+      polygon: r.polygon ? jsonParse(r.polygon, null) : null,
+      direction: r.direction,
+      script: r.script,
+      orientation: r.orientation,
+      language: r.language,
+      bubbleId: r.bubble_id,
+      confidence: r.confidence,
+      locked: !!r.locked,
+      editStatus: r.edit_status,
+      procStatus: r.proc_status,
+    }));
+  }
+
+  upsertRegion(db: Database.Database, r: TextRegion): void {
+    db.prepare(
+      `INSERT INTO regions (id, page_id, type, bbox, polygon, direction, script, orientation,
+         language, bubble_id, confidence, locked, edit_status, proc_status)
+       VALUES (@id, @pageId, @type, @bbox, @polygon, @direction, @script, @orientation,
+         @language, @bubbleId, @confidence, @locked, @editStatus, @procStatus)
+       ON CONFLICT(id) DO UPDATE SET type=@type, bbox=@bbox, polygon=@polygon,
+         confidence=@confidence
+       -- عمداً: إعادة الاكتشاف لا تمسح locked/edit_status/proc_status (قرارات المستخدم محفوظة)`,
+    ).run({
+      ...r,
+      bbox: JSON.stringify(r.bbox),
+      polygon: r.polygon ? JSON.stringify(r.polygon) : null,
+      locked: r.locked ? 1 : 0,
+    });
+  }
+
+  getMasks(db: Database.Database, pageId: string): Mask[] {
+    const rows = db.prepare(`SELECT * FROM masks WHERE page_id = ?`).all(pageId) as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      pageId: r.page_id,
+      layerId: r.layer_id,
+      regionId: r.region_id,
+      kind: r.kind,
+      polygon: jsonParse(r.polygon, []),
+      source: r.source,
+    }));
+  }
+
+  // ---- سجل التراجع (يبقى بعد الإغلاق — درس R8) ----
+
+  addHistory(db: Database.Database, e: Omit<HistoryEntry, 'id'>): HistoryEntry {
+    const id = newId('h');
+    db.prepare(
+      `INSERT INTO history (id, page_id, kind, payload, inverse, label, actor, provider_id, ts, revision)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      e.pageId,
+      e.kind,
+      JSON.stringify(e.payload),
+      JSON.stringify(e.inverse),
+      e.label,
+      e.actor,
+      e.providerId,
+      e.ts,
+      e.revision,
+    );
+    return { ...e, id };
+  }
+
+  listHistory(projectId: string): HistoryEntry[] {
+    const { db } = this.openProject(projectId);
+    try {
+      const rows = db
+        .prepare(`SELECT * FROM history ORDER BY ts ASC LIMIT 500`)
+        .all() as any[];
+      return rows.map((r) => ({
+        id: r.id,
+        projectId,
+        pageId: r.page_id,
+        kind: r.kind,
+        payload: jsonParse(r.payload, {}),
+        inverse: jsonParse(r.inverse, {}),
+        label: r.label,
+        actor: r.actor,
+        providerId: r.provider_id,
+        ts: r.ts,
+        revision: r.revision,
+      }));
+    } finally {
+      db.close();
+    }
+  }
+
+  // ---- الوظائف ----
+
+  upsertJob(db: Database.Database, job: JobRecord): void {
+    db.prepare(
+      `INSERT INTO jobs (id, chapter_id, page_ids, pipeline, mode, status, steps, current_step,
+         current_page_id, progress, error, started_at, ended_at)
+       VALUES (@id, @chapterId, @pageIds, @pipeline, @mode, @status, @steps, @currentStep,
+         @currentPageId, @progress, @error, @startedAt, @endedAt)
+       ON CONFLICT(id) DO UPDATE SET status=@status, steps=@steps, current_step=@currentStep,
+         current_page_id=@currentPageId, progress=@progress, error=@error, ended_at=@endedAt`,
+    ).run({
+      ...job,
+      pageIds: JSON.stringify(job.pageIds),
+      steps: JSON.stringify(job.steps),
+      progress: JSON.stringify(job.progress),
+      startedAt: job.startedAt,
+      endedAt: job.endedAt,
+    });
+  }
+
+  addJobEvent(db: Database.Database, jobId: string, kind: string, data: Record<string, unknown>): void {
+    db.prepare(`INSERT INTO job_events (id, job_id, ts, kind, data) VALUES (?, ?, ?, ?, ?)`).run(
+      newId('ev'),
+      jobId,
+      Date.now(),
+      kind,
+      JSON.stringify(data),
+    );
+  }
+
+  listJobs(projectId: string): JobRecord[] {
+    const { db } = this.openProject(projectId);
+    try {
+      const rows = db.prepare(`SELECT * FROM jobs ORDER BY started_at DESC LIMIT 100`).all() as any[];
+      return rows.map((r) => ({
+        id: r.id,
+        projectId,
+        chapterId: r.chapter_id,
+        pageIds: jsonParse(r.page_ids, []),
+        pipeline: r.pipeline,
+        mode: r.mode,
+        status: r.status,
+        steps: jsonParse(r.steps, []) as StepState[],
+        currentStep: r.current_step,
+        currentPageId: r.current_page_id,
+        progress: jsonParse(r.progress, { done: 0, total: 0 }),
+        error: r.error,
+        startedAt: r.started_at,
+        endedAt: r.ended_at,
+      }));
+    } finally {
+      db.close();
+    }
+  }
+
+  // ---- نسخ احتياطي/استرجاع (non-destructive) ----
+
+  backup(projectId: string): { file: string } {
+    const meta = this.getMeta(projectId);
+    if (!meta) throw new Error(`PROJECT_NOT_FOUND:${projectId}`);
+    const files: Record<string, Uint8Array> = {};
+    const walk = (rel: string) => {
+      const abs = join(meta.dirPath, rel);
+      const st = statSync(abs);
+      if (st.isDirectory()) {
+        for (const e of readdirSync(abs)) walk(join(rel, e));
+      } else if (st.isFile() && st.size < 64 * 1024 * 1024) {
+        files[rel] = new Uint8Array(readFileSync(abs));
+      }
+    };
+    for (const entry of readdirSync(meta.dirPath)) {
+      if (entry === 'backups') continue; // لا نسخ احتياطية داخل النسخ الاحتياطية
+      walk(entry);
+    }
+    const zipped = zipSync(files, { level: 6 });
+    const file = join(meta.dirPath, 'backups', `backup-${Date.now()}.zip`);
+    writeFileSync(file, zipped);
+    return { file };
+  }
+
+  restore(projectId: string, zipFile: string): void {
+    const meta = this.getMeta(projectId);
+    if (!meta) throw new Error(`PROJECT_NOT_FOUND:${projectId}`);
+    const entries = unzipSync(new Uint8Array(readFileSync(zipFile)));
+    // السلامة: لا مسارات خارجة (المفاتيح نسبية دائماً في أرشيفنا) — نتحقق مع ذلك
+    for (const key of Object.keys(entries)) {
+      if (key.includes('..') || key.startsWith('/') || key.includes('\\')) {
+        throw new Error(`UNSAFE_BACKUP_ENTRY:${key}`);
+      }
+    }
+    for (const [rel, data] of Object.entries(entries)) {
+      const target = join(meta.dirPath, rel);
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, data);
+    }
+  }
+}
+
+export function hashFile(path: string): string {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+export { newId, basename };

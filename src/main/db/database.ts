@@ -1,0 +1,67 @@
+// App-level database (فهرس المشاريع + مزودو الخدمة) — PHASE 14
+import Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export const APP_SCHEMA = `
+CREATE TABLE IF NOT EXISTS project_index (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  dir_path TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  source_lang TEXT NOT NULL DEFAULT 'unknown',
+  autonomy TEXT NOT NULL DEFAULT 'manual',
+  revision INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS provider_configs (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  capabilities TEXT NOT NULL,
+  production INTEGER NOT NULL,
+  enabled INTEGER NOT NULL,
+  base_url TEXT,
+  model TEXT,
+  key_ref TEXT,
+  pricing TEXT
+);
+CREATE TABLE IF NOT EXISTS app_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`;
+
+export function openAppDb(file: string): Database.Database {
+  mkdirSync(dirname(file), { recursive: true });
+  const db = new Database(file);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.exec(APP_SCHEMA);
+  db.pragma('user_version = 1');
+  return db;
+}
+
+/** قاعدة بيانات مشروع + migrations (تصاعدية عبر user_version) */
+export function openProjectDb(file: string, schemaSql: string): Database.Database {
+  mkdirSync(dirname(file), { recursive: true });
+  const db = new Database(file);
+  db.pragma('journal_mode = WAL');
+  db.pragma('foreign_keys = ON');
+  db.exec(schemaSql);
+  db.pragma('user_version = 1');
+  return db;
+}
+
+export function jsonParse<T>(s: string, fallback: T): T {
+  try {
+    return JSON.parse(s) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function newId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}

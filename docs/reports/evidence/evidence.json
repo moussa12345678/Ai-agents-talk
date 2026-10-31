@@ -1,0 +1,40 @@
+[
+  {
+    "evidence": "arabic-shaping",
+    "joinedFormGidDiffers": true,
+    "seenIsolatedGid": 32,
+    "seenJoinedGid": 35,
+    "rtlVisualOrder": true,
+    "xOfSeen": 110,
+    "xOfMeem": 0
+  },
+  {
+    "evidence": "arabic-layout-raster",
+    "fontSize": 30,
+    "lines": 2,
+    "overflow": false,
+    "inkPixels": 2106,
+    "inkSpanPx": 336,
+    "inkRatio": 0.03,
+    "stdev": 38.7
+  },
+  {
+    "evidence": "composite-page-text",
+    "darkPixelsInTextBox": 1808,
+    "stdev": 41.3
+  },
+  {
+    "evidence": "pdf",
+    "pages": 2,
+    "bytes": 25028
+  },
+  {
+    "evidence": "psd-layers",
+    "names": [
+      "original",
+      "text:ar:dialogue"
+    ],
+    "width": 420,
+    "height": 620
+  }
+]

@@ -1,0 +1,196 @@
+// ExportService — ست صيغ: PSD/PNG/JPG/PDF/CBZ/ZIP (PHASE 21)
+// PSD: طبقات منفصلة (الأصل + النظيف + النص العربي) عبر ag-psd — يُقرأ برمجياً للتحقق،
+// وفتحه في فوتوشوب يبقى "بانتظار تحقق Windows" (قاعدة الصدق §H).
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { PDFDocument } from 'pdf-lib';
+import { zipSync } from 'fflate';
+import { writePsdBuffer, readPsd, initializeCanvas } from 'ag-psd';
+
+// shim خفيف لـ ag-psd في Node (بلا مكتبة canvas): القراءة للتحقق البنيوي فقط —
+// بيانات البكسل الحقيقية تعالج بـ sharp مباشرة.
+initializeCanvas(
+  ((width: number, height: number) => ({
+    width,
+    height,
+    getContext: () => ({
+      canvas: null,
+      fillStyle: '',
+      fillRect() {},
+      putImageData() {},
+      getImageData: (_x: number, _y: number, w: number, h: number) => ({
+        width: w,
+        height: h,
+        data: new Uint8ClampedArray(w * h * 4),
+      }),
+      createImageData: (w: number, h: number) => ({
+        width: w,
+        height: h,
+        data: new Uint8ClampedArray(w * h * 4),
+      }),
+    }),
+  })) as any,
+);
+import { toPng, toJpg } from '../images/imageService';
+import type { ShapingService } from '../typesetting/shaping';
+import { TextLayoutEngine, layoutToSvg } from '../typesetting/layout';
+
+export interface TextLayerSpec {
+  name: string;
+  text: string;
+  box: { x: number; y: number; w: number; h: number };
+  style: {
+    fontFamily: string;
+    fontSize: number;
+    minFontSize: number;
+    lineHeight: number;
+    align: 'start' | 'center' | 'end';
+    direction: 'rtl' | 'ltr';
+    autofit: boolean;
+    color: string;
+  };
+}
+
+export interface PageExportSpec {
+  pageId: string;
+  order: number;
+  originalBuffer: Buffer;
+  cleanBuffer?: Buffer | null; // خلفية منظفة (من Inpainting API في L2)
+  repairBuffers?: { name: string; buffer: Buffer }[];
+  textLayers: TextLayerSpec[];
+}
+
+export interface ExportResult {
+  files: string[];
+  format: 'psd' | 'png' | 'jpg' | 'pdf' | 'cbz' | 'zip';
+}
+
+export class ExportService {
+  constructor(
+    private shaper: ShapingService | null,
+    private fontsDir: string,
+  ) {}
+
+  /** تنقيط طبقة نص عربية عبر مسارات الغليفات الحقيقية (نفس محرك التشكيل) */
+  async rasterizeTextLayer(
+    spec: TextLayerSpec,
+    pageW: number,
+    pageH: number,
+  ): Promise<Buffer> {
+    if (!this.shaper) throw new Error('SHAPER_UNAVAILABLE');
+    const fontPath = `${this.fontsDir}/NotoNaskhArabic-VF.ttf`;
+    const engine = new TextLayoutEngine(this.shaper, fontPath);
+    const result = await engine.layout(spec.text, { w: spec.box.w, h: spec.box.h }, {
+      fontSize: spec.style.fontSize,
+      minFontSize: spec.style.minFontSize,
+      lineHeight: spec.style.lineHeight,
+      align: spec.style.align,
+      direction: spec.style.direction,
+      autofit: spec.style.autofit,
+    });
+    const svg = await layoutToSvg(this.shaper, result, { x0: spec.box.x, y0: spec.box.y, color: spec.style.color });
+    const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" width="${pageW}" height="${pageH}">${svg.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`;
+    return sharp(Buffer.from(wrapped)).png().toBuffer();
+  }
+
+  /** الصورة المركبة النهائية (أصل + نظيف + نصوص) — للعرض في PNG/JPG/PDF */
+  async composite(spec: PageExportSpec): Promise<Buffer> {
+    const base = spec.cleanBuffer ?? spec.originalBuffer;
+    if (spec.textLayers.length === 0) return toPng(base);
+    const meta = await sharp(base).metadata();
+    const w = meta.width ?? 0;
+    const h = meta.height ?? 0;
+    const positioned = await Promise.all(
+      spec.textLayers.map(async (tl) => ({ input: await this.rasterizeTextLayer(tl, w, h), left: 0, top: 0 })),
+    );
+    return sharp(base).composite(positioned).png().toBuffer();
+  }
+
+  async exportPages(pages: PageExportSpec[], format: ExportResult['format'], targetDir: string): Promise<ExportResult> {
+    mkdirSync(targetDir, { recursive: true });
+    const files: string[] = [];
+    const name = (p: PageExportSpec, ext: string) => `${String(p.order + 1).padStart(4, '0')}.${ext}`;
+
+    if (format === 'png' || format === 'jpg') {
+      for (const p of pages) {
+        const composed = await this.composite(p);
+        const out = format === 'png' ? composed : await toJpg(composed);
+        const f = join(targetDir, name(p, format));
+        writeFileSync(f, out);
+        files.push(f);
+      }
+    } else if (format === 'pdf') {
+      const doc = await PDFDocument.create();
+      for (const p of pages) {
+        const png = await this.composite(p);
+        const img = await doc.embedPng(png);
+        const page = doc.addPage([img.width, img.height]);
+        page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+      }
+      const bytes = await doc.save();
+      const f = join(targetDir, 'chapter.pdf');
+      writeFileSync(f, bytes);
+      files.push(f);
+    } else if (format === 'cbz' || format === 'zip') {
+      const entries: Record<string, Uint8Array> = {};
+      for (const p of pages) {
+        const composed = await this.composite(p);
+        entries[name(p, format === 'cbz' ? 'jpg' : 'png')] =
+          format === 'cbz' ? new Uint8Array(await toJpg(composed)) : new Uint8Array(composed);
+      }
+      const zipped = zipSync(entries, { level: 4 });
+      const f = join(targetDir, `chapter.${format}`);
+      writeFileSync(f, zipped);
+      files.push(f);
+    } else if (format === 'psd') {
+      for (const p of pages) {
+        const psd: any = {
+          width: (await sharp(p.originalBuffer).metadata()).width,
+          height: (await sharp(p.originalBuffer).metadata()).height,
+          children: [] as any[],
+        };
+        // الطبقات منفصلة قدر الإمكان: الأصل → النظيف → الترميمات → النصوص
+        psd.children.push(await this.rasterLayer('original', p.originalBuffer));
+        if (p.cleanBuffer) psd.children.push(await this.rasterLayer('clean', p.cleanBuffer));
+        for (const r of p.repairBuffers ?? []) {
+          psd.children.push(await this.rasterLayer(`repair:${r.name}`, r.buffer));
+        }
+        const meta = await sharp(p.originalBuffer).metadata();
+        for (const tl of p.textLayers) {
+          const raster = await this.rasterizeTextLayer(tl, meta.width ?? 100, meta.height ?? 100);
+          psd.children.push(await this.rasterLayer(`text:ar:${tl.name}`, raster));
+        }
+        const buf = writePsdBuffer(psd);
+        const f = join(targetDir, `${String(p.order + 1).padStart(4, '0')}.psd`);
+        writeFileSync(f, buf);
+        files.push(f);
+        // تحقق برمجي فوري (Round-trip)
+        readPsd(buf, { useImageData: true });
+      }
+    }
+    return { files, format };
+  }
+
+  private async rasterLayer(name: string, buffer: Buffer | Uint8Array): Promise<any> {
+    const png = await toPng(buffer);
+    const { data, info } = await sharp(png)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return {
+      name,
+      imageData: { width: info.width, height: info.height, data: new Uint8ClampedArray(data) },
+    };
+  }
+}
+
+/** قراءة PSD للتحقق (اختبارات) */
+export function readPsdLayers(buffer: Buffer): { names: string[]; width: number; height: number } {
+  const psd: any = readPsd(buffer, { useImageData: true });
+  return {
+    names: (psd.children ?? []).map((c: any) => c.name as string),
+    width: psd.width,
+    height: psd.height,
+  };
+}

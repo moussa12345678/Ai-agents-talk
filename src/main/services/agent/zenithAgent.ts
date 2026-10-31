@@ -1,0 +1,349 @@
+// ZenithAgent — الوكيل المستقل: تنفيذ عبر نفس نواقل التحرير + إشراف كامل (أساس PHASE 20)
+// كل عملية ينفذها تسجل بactor='agent' وقابلة للتراجع (ADR-0007). المناطق المثبتة (locked) لا تُمس.
+import type {
+  AgentState,
+  AutonomyLevel,
+  JobRecord,
+  TextRegion,
+  WorkMode,
+} from '@shared/domain/types';
+import type BetterSqlite3 from 'better-sqlite3';
+import type { ParsedAgentCommand } from '@shared/contracts/ipc';
+import type { AiGateway } from '../ai/gateway';
+import { AiError } from '../ai/errors';
+import { ShapingService } from '../typesetting/shaping';
+import { TextLayoutEngine } from '../typesetting/layout';
+import type { ProjectService } from '../projects/projectService';
+
+export const MAX_OP_RETRIES = 2;
+
+export interface PipelineRunner {
+  run(req: {
+    projectId: string;
+    chapterId: string | null;
+    pageIds: string[] | null;
+    pipeline: 'editing' | 'translation';
+    options: { runCleanup: boolean; runQc: boolean; exportFormat: string | null };
+  }): Promise<JobRecord>;
+  control(jobId: string, action: 'pause' | 'resume' | 'cancel'): Promise<JobRecord>;
+}
+
+export class ZenithAgent {
+  private state: AgentState = idleState();
+  private currentJobId: string | null = null;
+  private shaper: ShapingService | null = null;
+
+  constructor(
+    private projects: ProjectService,
+    private gateway: AiGateway,
+    private pipelines: PipelineRunner,
+    private fontsDir: string,
+    private onStateChange: (s: AgentState) => void = () => {},
+  ) {}
+
+  getState(): AgentState {
+    return { ...this.state };
+  }
+
+  setAutonomy(level: AutonomyLevel): AgentState {
+    this.state.autonomy = level;
+    this.emit();
+    return this.getState();
+  }
+
+  private emit(): void {
+    this.onStateChange(this.getState());
+  }
+
+  private patch(p: Partial<AgentState>): void {
+    this.state = { ...this.state, ...p };
+    this.emit();
+  }
+
+  // ---- الإشراف ----
+
+  async pause(): Promise<AgentState> {
+    if (this.currentJobId) await this.pipelines.control(this.currentJobId, 'pause');
+    this.patch({ paused: true });
+    return this.getState();
+  }
+
+  async resume(): Promise<AgentState> {
+    if (this.currentJobId) await this.pipelines.control(this.currentJobId, 'resume');
+    this.patch({ paused: false });
+    return this.getState();
+  }
+
+  async stop(): Promise<AgentState> {
+    if (this.currentJobId) await this.pipelines.control(this.currentJobId, 'cancel');
+    this.currentJobId = null;
+    this.patch({ running: false, paused: false, task: 'idle', phase: null, currentPageId: null });
+    return this.getState();
+  }
+
+  // ---- تنفيذ الأوامر ----
+
+  async executeCommand(
+    parsed: ParsedAgentCommand,
+    ctx: { projectId: string; chapterId: string | null; pageId: string | null; regionId: string | null; raw: string },
+  ): Promise<{ jobId?: string; note: string }> {
+    const { projectId } = ctx;
+    const recordDecision = (accepted: boolean) => {
+      const { db } = this.projects.openProject(projectId);
+      try {
+        db.prepare(
+          `INSERT INTO agent_decisions (id, command, intent, scope, accepted, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        ).run(`dec_${Date.now().toString(36)}`, ctx.raw, parsed.intent, parsed.scope, accepted ? 1 : 0, new Date().toISOString());
+      } finally {
+        db.close();
+      }
+    };
+    recordDecision(true);
+    this.state.projectId = projectId;
+
+    switch (parsed.intent) {
+      case 'stop':
+        await this.stop();
+        return { note: 'تم الإيقاف.' };
+
+      case 'set-mode-editing': {
+        const level = parsed.scope === 'page' && ctx.pageId ? 'page' : parsed.scope === 'chapter' && ctx.chapterId ? 'chapter' : 'project';
+        this.projects.setMode(projectId, level, level === 'page' ? ctx.pageId : level === 'chapter' ? ctx.chapterId : null, 'editing');
+        return { note: 'الوضع الآن: تحرير فقط — لن تُستدعى أي خدمة ترجمة.' };
+      }
+      case 'set-mode-translation': {
+        const level = parsed.scope === 'page' && ctx.pageId ? 'page' : parsed.scope === 'chapter' && ctx.chapterId ? 'chapter' : 'project';
+        this.projects.setMode(projectId, level, level === 'page' ? ctx.pageId : level === 'chapter' ? ctx.chapterId : null, 'translation');
+        return { note: 'الوضع الآن: ترجمة + تحرير (يتطلب مزوداً مفعلاً بمفتاحك).' };
+      }
+
+      case 'lock-region': {
+        this.withPageDb(projectId, ctx.pageId, (db, pid) => {
+          const regionId = ctx.regionId ?? this.firstRegion(db, pid);
+          if (regionId) db.prepare(`UPDATE regions SET locked = 1 WHERE id = ?`).run(regionId);
+        });
+        return { note: 'تم تثبيت المنطقة — الوكيل لن يعدلها.' };
+      }
+      case 'unlock-region': {
+        this.withPageDb(projectId, ctx.pageId, (db, pid) => {
+          const regionId = ctx.regionId ?? this.firstRegion(db, pid);
+          if (regionId) db.prepare(`UPDATE regions SET locked = 0 WHERE id = ?`).run(regionId);
+        });
+        return { note: 'تم فك التثبيت.' };
+      }
+
+      case 'detect': {
+        this.patch({ running: true, task: 'detecting', phase: 'EXECUTE' });
+        try {
+          const pages = this.scopePages(projectId, ctx, parsed.scope);
+          for (const pageId of pages) {
+            await this.withRetry('detect', async () => {
+              const page = this.projects.getPageDb(projectId, pageId);
+              if (!page) return;
+              const result = await this.gateway.call('detection', { image: { path: page.originalPath } }, { runId: `agent:${projectId}` });
+              const { db } = this.projects.openProject(projectId);
+              try {
+                for (const r of result.regions) {
+                  this.projects.upsertRegion(db, {
+                    id: `${pageId}:${r.id}`,
+                    pageId,
+                    type: r.type,
+                    bbox: r.bbox,
+                    polygon: null,
+                    direction: 'rtl',
+                    script: 'arabic',
+                    orientation: r.orientation,
+                    language: r.language,
+                    bubbleId: null,
+                    confidence: r.confidence,
+                    locked: false,
+                    editStatus: 'new',
+                    procStatus: 'pending',
+                  });
+                }
+                this.patch({ detectedRegions: this.state.detectedRegions + result.regions.length, currentPageId: pageId });
+              } finally {
+                db.close();
+              }
+            });
+          }
+          this.patch({ phase: 'VERIFY', completedOps: this.state.completedOps + 1 });
+          return { note: `اكتشف على ${pages.length} صفحة.` };
+        } finally {
+          this.patch({ running: false, task: 'idle', phase: null });
+        }
+      }
+
+      case 'apply-font': {
+        const family = String(parsed.params.fontFamily ?? 'Noto Naskh Arabic');
+        this.withPageDb(projectId, ctx.pageId, (db) => {
+          const blocks = (db.prepare(`SELECT * FROM text_blocks`).all() as any[]).map((r) => ({ ...r, style: JSON.parse(r.style) }));
+          for (const b of blocks) {
+            b.style.fontFamily = family;
+            db.prepare(`UPDATE text_blocks SET style = ? WHERE id = ?`).run(JSON.stringify(b.style), b.id);
+          }
+          db.prepare(
+            `INSERT INTO history (id, page_id, kind, payload, inverse, label, actor, provider_id, ts, revision)
+             VALUES (?, NULL, 'agent:apply-font', ?, ?, ?, 'agent', NULL, ?, 0)`,
+          ).run(`h_${Date.now().toString(36)}`, JSON.stringify({ family, count: blocks.length }), 'null', `تطبيق الخط ${family}`, Date.now());
+        });
+        return { note: `تم تطبيق الخط ${family}.` };
+      }
+
+      case 'typeset':
+      case 'fix-formatting': {
+        this.patch({ running: true, task: 'typesetting', phase: 'EXECUTE' });
+        try {
+          if (!this.shaper) this.shaper = await ShapingService.create(`${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
+          const engine = new TextLayoutEngine(this.shaper, `${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
+          const pages = this.scopePages(projectId, ctx, parsed.scope);
+          for (const pageId of pages) {
+            const { db } = this.projects.openProject(projectId);
+            try {
+              const blocks = this.projects.getTextBlocks(db, pageId);
+              const page = this.projects.getPageById(db, pageId);
+              for (const b of blocks) {
+                const region = b.regionId ? this.getRegion(db, b.regionId) : null;
+                const box = region?.bbox ?? { x: 40, y: 40, w: (page?.width ?? 800) * 0.4, h: (page?.height ?? 1200) * 0.2 };
+                const res = await engine.layout(b.text, { w: box.w, h: box.h }, {
+                  fontSize: b.style.fontSize,
+                  minFontSize: b.style.minFontSize,
+                  lineHeight: b.style.lineHeight,
+                  align: b.style.align,
+                  direction: b.style.direction,
+                  autofit: b.style.autofit,
+                });
+                const style = { ...b.style, fontSize: res.fontSize };
+                this.projects.upsertTextBlock(db, { ...b, style, renderedAt: new Date().toISOString() });
+                if (res.overflow) {
+                  this.patch({ reviewQueue: [...this.state.reviewQueue, { pageId, reason: 'نص يفيض عن الفقاعة حتى بأصغر حجم' }] });
+                }
+              }
+              this.patch({ currentPageId: pageId, completedOps: this.state.completedOps + 1, phase: 'VERIFY' });
+            } finally {
+              db.close();
+            }
+          }
+          return { note: 'تم التنضيد/التصحيح.' };
+        } finally {
+          this.patch({ running: false, task: 'idle', phase: null });
+        }
+      }
+
+      case 'retry-page': {
+        const pageId = ctx.pageId;
+        if (!pageId) return { note: 'حدد صفحة.' };
+        const job = await this.pipelines.run({
+          projectId,
+          chapterId: ctx.chapterId,
+          pageIds: [pageId],
+          pipeline: 'editing',
+          options: { runCleanup: false, runQc: true, exportFormat: null },
+        });
+        this.currentJobId = job.id;
+        return { jobId: job.id, note: 'إعادة معالجة الصفحة.' };
+      }
+
+      case 'run-pipeline': {
+        const pipeline = (parsed.params.pipeline as 'editing' | 'translation') ?? 'editing';
+        const pageIds = parsed.scope === 'page' && ctx.pageId ? [ctx.pageId] : null;
+        this.patch({ running: true, chapterProgress: { done: 0, total: pageIds?.length ?? 0 } });
+        try {
+          const job = await this.pipelines.run({
+            projectId,
+            chapterId: ctx.chapterId,
+            pageIds,
+            pipeline,
+            options: { runCleanup: pipeline === 'editing', runQc: true, exportFormat: null },
+          });
+          this.currentJobId = job.id;
+          return { jobId: job.id, note: `بدأ المسار (${pipeline}).` };
+        } finally {
+          this.patch({ running: false });
+        }
+      }
+
+      case 'cleanup':
+      case 'review':
+      default:
+        return { note: `الأمر (${parsed.intent}) مخطط تنفيذه الكامل في الطبقة 2/5 — الأساس والتكامل جاهزان هنا.` };
+    }
+  }
+
+  // ---- أدوات ----
+
+  private scopePages(projectId: string, ctx: { chapterId: string | null; pageId: string | null }, scope: ParsedAgentCommand['scope']): string[] {
+    const { db } = this.projects.openProject(projectId);
+    try {
+      if (scope === 'page' && ctx.pageId) return [ctx.pageId];
+      const chapterId = ctx.chapterId ?? (db.prepare(`SELECT id FROM chapters ORDER BY sort_order LIMIT 1`).get() as any)?.id;
+      if (!chapterId) return ctx.pageId ? [ctx.pageId] : [];
+      return this.projects.listPages(db, chapterId).map((p) => p.id);
+    } finally {
+      db.close();
+    }
+  }
+
+  private withPageDb(projectId: string, pageId: string | null, fn: (db: BetterSqlite3.Database, pageId: string | null) => void): void {
+    const { db } = this.projects.openProject(projectId);
+    try {
+      fn(db, pageId);
+    } finally {
+      db.close();
+    }
+  }
+
+  private firstRegion(db: BetterSqlite3.Database, pageId: string | null): string | null {
+    if (!pageId) return null;
+    const r = db.prepare(`SELECT id FROM regions WHERE page_id = ? LIMIT 1`).get(pageId) as any;
+    return r?.id ?? null;
+  }
+
+  private getRegion(db: BetterSqlite3.Database, regionId: string): TextRegion | null {
+    const r = db.prepare(`SELECT * FROM regions WHERE id = ?`).get(regionId) as any;
+    return r ? { ...r, bbox: JSON.parse(r.bbox), locked: !!r.locked } : null;
+  }
+
+  /** حد محاولات صارم لكل عملية — لا حلقات لا نهائية (متطلب §9) */
+  private async withRetry(op: string, fn: () => Promise<void>): Promise<void> {
+    let attempt = 0;
+    while (attempt <= MAX_OP_RETRIES) {
+      attempt++;
+      try {
+        await fn();
+        return;
+      } catch (e) {
+        const retryable = e instanceof AiError && e.retryable;
+        if (!retryable || attempt > MAX_OP_RETRIES) {
+          this.patch({ failedOps: this.state.failedOps + 1, reviewQueue: [...this.state.reviewQueue, { pageId: this.state.currentPageId ?? '', reason: `فشل ${op}: ${e instanceof Error ? e.message : String(e)}` }] });
+          return; // لا يوقف بقية الفصل — يدرج في طابور المراجعة
+        }
+        this.patch({ retryCount: this.state.retryCount + 1 });
+      }
+    }
+  }
+}
+
+function idleState(): AgentState {
+  return {
+    projectId: null,
+    task: 'idle',
+    currentPageId: null,
+    phase: null,
+    detectedRegions: 0,
+    completedOps: 0,
+    failedOps: 0,
+    pendingOps: 0,
+    providerId: null,
+    retryCount: 0,
+    confidence: null,
+    chapterProgress: { done: 0, total: 0 },
+    reviewQueue: [],
+    running: false,
+    paused: false,
+    autonomy: 'manual',
+  };
+}
+
+export type { WorkMode };

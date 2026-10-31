@@ -1,0 +1,353 @@
+// Zenith unified domain model — المصدر الوحيد للحقيقة للكيانات (PHASE 10)
+// قواعد: كل كيان نصي يحمل direction/script · النص الأصلي منفصل عن المترجم · غياب الترجمة لا يبطل المشروع.
+
+export type WorkMode = 'editing' | 'translation';
+export type AutonomyLevel = 'full-auto' | 'ai-assisted' | 'manual';
+export type Actor = 'user' | 'agent';
+
+export type RegionType =
+  | 'dialogue'
+  | 'narration'
+  | 'caption'
+  | 'thought'
+  | 'sfx'
+  | 'small-text'
+  | 'outside-bubble'
+  | 'signature';
+
+export type TextDirection = 'rtl' | 'ltr';
+export type TextOrientation = 'horizontal' | 'vertical';
+export type TextLanguage = 'ja' | 'ko' | 'zh' | 'en' | 'ar' | 'mixed' | 'unknown';
+
+export interface BBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface ProjectMeta {
+  id: string;
+  name: string;
+  dirPath: string;
+  createdAt: string;
+  updatedAt: string;
+  mode: WorkMode;
+  sourceLang: TextLanguage;
+  targetLang: 'ar';
+  autonomy: AutonomyLevel;
+  revision: number;
+}
+
+export interface Chapter {
+  id: string;
+  title: string;
+  order: number;
+  mode: WorkMode | null;
+}
+
+export interface Page {
+  id: string;
+  chapterId: string;
+  order: number;
+  fileName: string;
+  originalPath: string;
+  width: number;
+  height: number;
+  hash: string;
+  mode: WorkMode | null;
+  status: 'imported' | 'edited' | 'typeset' | 'exported';
+}
+
+export interface TextRegion {
+  id: string;
+  pageId: string;
+  type: RegionType;
+  bbox: BBox;
+  polygon: number[][] | null;
+  direction: TextDirection;
+  script: 'arabic' | 'latin' | 'cjk' | 'mixed';
+  orientation: TextOrientation;
+  language: TextLanguage;
+  bubbleId: string | null;
+  confidence: number | null;
+  locked: boolean;
+  editStatus: 'new' | 'edited' | 'approved';
+  procStatus: 'pending' | 'ocr' | 'translated' | 'typeset' | 'failed';
+}
+
+export interface SpeechBubble {
+  id: string;
+  pageId: string;
+  kind: 'speech' | 'thought' | 'box';
+  polygon: number[][];
+}
+
+export type LayerKind = 'original' | 'clean' | 'repair' | 'text' | 'mask-overlay';
+
+export interface Layer {
+  id: string;
+  pageId: string;
+  kind: LayerKind;
+  name: string;
+  order: number;
+  visible: boolean;
+  opacity: number;
+  origin: Actor;
+  bbox: BBox | null;
+}
+
+export interface TextStyle {
+  fontFamily: string;
+  fontSize: number;
+  bold: boolean;
+  italic: boolean;
+  align: 'start' | 'center' | 'end';
+  color: string;
+  outlineColor: string | null;
+  outlineWidth: number;
+  lineHeight: number;
+  letterSpacing: number;
+  direction: TextDirection;
+  autofit: boolean;
+  minFontSize: number;
+}
+
+export interface TextBlock {
+  id: string;
+  layerId: string;
+  regionId: string | null;
+  text: string;
+  style: TextStyle;
+  renderedAt: string | null;
+}
+
+export interface OcrResult {
+  id: string;
+  regionId: string;
+  sourceText: string;
+  language: TextLanguage;
+  confidence: number;
+  providerId: string;
+  createdAt: string;
+}
+
+export type TranslationStatus = 'draft' | 'approved' | 'rejected';
+
+export interface Translation {
+  id: string;
+  regionId: string;
+  ocrResultId: string | null;
+  sourceText: string;
+  arabicText: string;
+  providerId: string;
+  model: string | null;
+  status: TranslationStatus;
+  alternatives: string[];
+  createdAt: string;
+}
+
+export interface Character {
+  id: string;
+  projectId: string;
+  name: string;
+  names: string[];
+  gender: string | null;
+  relationships: { toCharacter: string; kind: string }[];
+  speechStyle: string | null;
+}
+
+export interface GlossaryEntry {
+  id: string;
+  projectId: string;
+  source: string;
+  targetAr: string;
+  note: string | null;
+}
+
+export interface StoryContext {
+  id: string;
+  projectId: string;
+  chapterId: string | null;
+  summary: string;
+  keywords: string[];
+  createdAt: string;
+}
+
+export interface Mask {
+  id: string;
+  pageId: string;
+  layerId: string | null;
+  regionId: string | null;
+  kind: 'clean' | 'repair' | 'inpaint';
+  polygon: number[][];
+  source: 'ai' | 'manual';
+}
+
+export interface FontProfile {
+  id: string;
+  projectId: string | null;
+  name: string;
+  family: string;
+  size: number;
+  fallbackChain: string[];
+}
+
+export interface SerializedCommand {
+  kind: string;
+  payload: unknown;
+  inverse: unknown;
+  label: string;
+  actor: Actor;
+  providerId: string | null;
+  ts: number;
+}
+
+export interface HistoryEntry extends SerializedCommand {
+  id: string;
+  projectId: string;
+  pageId: string | null;
+  revision: number;
+}
+
+export type JobStatus =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'awaiting-user'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'stopped';
+
+export type PipelineKind = 'editing' | 'translation';
+export type StepId =
+  | 'import'
+  | 'editing'
+  | 'detection'
+  | 'ocr'
+  | 'context'
+  | 'translation'
+  | 'cleanup'
+  | 'typesetting'
+  | 'qc'
+  | 'export';
+
+export interface StepState {
+  id: StepId;
+  status: 'pending' | 'running' | 'done' | 'skipped' | 'failed' | 'awaiting-user';
+  retries: number;
+  error: string | null;
+  providerId: string | null;
+}
+
+export interface JobRecord {
+  id: string;
+  projectId: string;
+  chapterId: string | null;
+  pageIds: string[];
+  pipeline: PipelineKind;
+  mode: WorkMode;
+  status: JobStatus;
+  steps: StepState[];
+  currentStep: StepId | null;
+  currentPageId: string | null;
+  progress: { done: number; total: number };
+  error: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+}
+
+export interface JobEvent {
+  id: string;
+  jobId: string;
+  ts: number;
+  kind:
+    | 'job-started'
+    | 'step-started'
+    | 'step-done'
+    | 'step-skipped'
+    | 'step-failed'
+    | 'page-started'
+    | 'page-done'
+    | 'progress'
+    | 'job-paused'
+    | 'job-resumed'
+    | 'job-cancelled'
+    | 'job-failed'
+    | 'job-completed'
+    | 'warn';
+  data: Record<string, unknown>;
+}
+
+export interface ExportJob {
+  id: string;
+  projectId: string;
+  format: 'psd' | 'png' | 'jpg' | 'pdf' | 'cbz' | 'zip';
+  targetPath: string;
+  pages: string[];
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  error: string | null;
+}
+
+// ---- Agent ----
+
+export type AgentTask =
+  | 'idle'
+  | 'analyzing'
+  | 'detecting'
+  | 'translating'
+  | 'cleaning'
+  | 'typesetting'
+  | 'reviewing'
+  | 'exporting';
+
+export interface AgentState {
+  projectId: string | null;
+  task: AgentTask;
+  currentPageId: string | null;
+  phase: string | null;
+  detectedRegions: number;
+  completedOps: number;
+  failedOps: number;
+  pendingOps: number;
+  providerId: string | null;
+  retryCount: number;
+  confidence: number | null;
+  chapterProgress: { done: number; total: number };
+  reviewQueue: { pageId: string; reason: string }[];
+  running: boolean;
+  paused: boolean;
+  autonomy: AutonomyLevel;
+}
+
+export interface AgentDecision {
+  id: string;
+  projectId: string;
+  command: string;
+  intent: string;
+  scope: 'region' | 'page' | 'chapter' | 'project';
+  accepted: boolean;
+  createdAt: string;
+}
+
+/** حل الوضع: الصفحة ← الفصل ← المشروع */
+export function resolveMode(page: WorkMode | null, chapter: WorkMode | null, project: WorkMode): WorkMode {
+  return page ?? chapter ?? project;
+}
+
+export const DEFAULT_TEXT_STYLE: TextStyle = {
+  fontFamily: 'Noto Naskh Arabic',
+  fontSize: 18,
+  bold: false,
+  italic: false,
+  align: 'center',
+  color: '#111111',
+  outlineColor: null,
+  outlineWidth: 0,
+  lineHeight: 1.6,
+  letterSpacing: 0,
+  direction: 'rtl',
+  autofit: true,
+  minFontSize: 10,
+};

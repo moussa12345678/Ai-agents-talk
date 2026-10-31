@@ -17,5 +17,8 @@ export default defineConfig({
     testTimeout: 30000,
     hookTimeout: 90000,
     reporters: ['default'],
+    // بيئة sandbox: worker_threads أكثر استقراراً من forks هنا (تجنب SIGABRT)
+    pool: 'threads',
+    fileParallelism: false,
   },
 });

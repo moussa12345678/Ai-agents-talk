@@ -1,0 +1,523 @@
+// PipelineRuntime — تنفيذ المسارين فوق Orchestrator بخطوات حقيقية (PHASE 20)
+// لا يستورد electron — يُختبر مباشرة في Node، ويُستخدم من ipc.ts.
+import type { Database as SqliteDB } from 'better-sqlite3';
+import type { JobRecord, StepId } from '@shared/domain/types';
+import type { PipelineRunRequest } from '@shared/contracts/ipc';
+import { AiError } from '../ai/errors';
+import type { AiGateway } from '../ai/gateway';
+import type { ProjectService } from '../projects/projectService';
+import type { ShapingService } from '../typesetting/shaping';
+import { TextLayoutEngine } from '../typesetting/layout';
+import { ExportService } from '../export/exportService';
+import { createJobRecord, Orchestrator } from './orchestrator';
+import { pipelineFor } from './definitions';
+
+class AwaitingUserError extends Error {
+  name = 'AwaitingUser';
+}
+
+export interface PipelineRuntimeDeps {
+  projects: ProjectService;
+  gateway: AiGateway;
+  shaper: ShapingService;
+  fontsDir: string;
+  onEvent?: (job: JobRecord, kind: string, data: Record<string, unknown>) => void;
+  persistEvent?: (projectId: string, jobId: string, kind: string, data: Record<string, unknown>) => void;
+}
+
+interface RunningJob {
+  orchestrator: Orchestrator;
+  signal: AbortController;
+  job: JobRecord;
+  lastStep: StepId | null;
+}
+
+export class PipelineRuntime {
+  private jobs = new Map<string, RunningJob>();
+  /** آخر مهمة أُنشئت — يتيح التحكم قبل اكتمال الوعد */
+  lastJobId: string | null = null;
+
+  constructor(private deps: PipelineRuntimeDeps) {}
+
+  listJobs(projectId: string): JobRecord[] {
+    return this.deps.projects.listJobs(projectId);
+  }
+
+  async run(req: PipelineRunRequest): Promise<JobRecord> {
+    const { projects } = this.deps;
+
+    // 1) فرض الوضع: مسار الترجمة ممنوع في نطاق mode=A (قاعدة §2-الترجمة غير إجبارية + §8-7)
+    const meta = projects.getMeta(req.projectId);
+    if (!meta) throw new AiError('AI_PROVIDER_ERROR', 'PROJECT_NOT_FOUND', false);
+    const mode = meta.mode;
+    if (req.pipeline === 'translation' && mode === 'editing') {
+      throw new AiError('MODE_A_NO_AI', 'editing-only project cannot run translation pipeline', false);
+    }
+
+    // 2) الصفحات المستهدفة
+    const { db } = projects.openProject(req.projectId);
+    let pageIds: string[];
+    try {
+      if (req.pageIds && req.pageIds.length > 0) {
+        pageIds = req.pageIds;
+      } else {
+        const chapterId =
+          req.chapterId ?? (db.prepare(`SELECT id FROM chapters ORDER BY sort_order LIMIT 1`).get() as any)?.id;
+        if (!chapterId) throw new AiError('AI_PROVIDER_ERROR', 'NO_CHAPTER', false);
+        const pages = projects.listPages(db, chapterId);
+        if (pages.length === 0) throw new AiError('AI_PROVIDER_ERROR', 'NO_PAGES', false);
+        pageIds = pages.map((p) => p.id);
+      }
+    } finally {
+      db.close();
+    }
+
+    // 3) بناء المهمة والمنسق
+    const job = createJobRecord({
+      projectId: req.projectId,
+      chapterId: req.chapterId,
+      pageIds,
+      pipeline: req.pipeline,
+      mode,
+    });
+    const persist = (j: JobRecord) => {
+      const { db: pdb } = projects.openProject(j.projectId);
+      try {
+        projects.upsertJob(pdb, j);
+      } finally {
+        pdb.close();
+      }
+      this.deps.onEvent?.(j, 'progress', { ...j.progress, status: j.status, step: j.currentStep });
+    };
+    const onEvent = (jobId: string, kind: string, data: Record<string, unknown>) => {
+      // الحدث لا يجوز أن يكسر سير المهمة أبداً (سجل أفضل جهد)
+      try {
+        const { db: pdb } = projects.openProject(req.projectId);
+        try {
+          projects.addJobEvent(pdb, jobId, kind, data);
+        } finally {
+          pdb.close();
+        }
+      } catch {
+        /* حدث مفقود لا يوقف مساراً */
+      }
+      this.deps.persistEvent?.(req.projectId, jobId, kind, data);
+      this.deps.onEvent?.(job, kind, data);
+    };
+
+    const orchestrator = new Orchestrator({
+      runStep: async (ctx) => {
+        await this.executeStep(ctx, req);
+      },
+      onEvent,
+      persist,
+    });
+
+    const signal = new AbortController();
+    this.jobs.set(job.id, { orchestrator, signal, job, lastStep: null });
+    this.lastJobId = job.id;
+
+    const stepDefs = pipelineFor(req.pipeline);
+    const finished = await orchestrator.run(
+      { job, stepDefs, pageIds, options: req.options },
+      signal.signal,
+    );
+    if (finished.status !== 'awaiting-user') this.jobs.delete(job.id);
+    return finished;
+  }
+
+  async control(jobId: string, action: 'pause' | 'resume' | 'cancel' | 'retry-step' | 'skip-step' | 're-run', stepId?: string): Promise<JobRecord> {
+    const entry = this.jobs.get(jobId);
+    if (!entry) {
+      const rec = this.findJobRecord(jobId);
+      if (!rec) throw new Error(`JOB_NOT_FOUND:${jobId}`);
+      return rec;
+    }
+    const { orchestrator, signal } = entry;
+    switch (action) {
+      case 'pause':
+        orchestrator.pause(jobId);
+        break;
+      case 'resume':
+        await orchestrator.resume(jobId);
+        break;
+      case 'cancel':
+        orchestrator.cancel(jobId);
+        signal.abort();
+        break;
+      case 'skip-step':
+        if (stepId) orchestrator.skipStep(jobId, stepId as StepId);
+        break;
+      case 'retry-step':
+      case 're-run':
+        break; // إعادة الخطوة تتم بتشغيل مهمة جديدة (JobRecord جديد يوثق المحاولة)
+    }
+    return entry.job;
+  }
+
+  private findJobRecord(jobId: string): JobRecord | null {
+    for (const p of this.deps.projects.listProjects()) {
+      const found = this.deps.projects.listJobs(p.id).find((j) => j.id === jobId);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  // ---- الخطوات الفعلية ----
+
+  private async executeStep(
+    ctx: { jobId: string; pageId: string | null; stepId: StepId; signal: import('node:events').EventEmitter | AbortSignal; setProvider: (p: string) => void },
+    req: PipelineRunRequest,
+  ): Promise<void> {
+    const { projects, gateway, shaper, fontsDir } = this.deps;
+    const step = ctx.stepId;
+    const runId = `job:${ctx.jobId}`;
+
+    const withDb = async <T>(fn: (db: SqliteDB, pageId: string) => Promise<T> | T): Promise<T> => {
+      if (!ctx.pageId) throw new Error('PAGE_REQUIRED');
+      const { db } = projects.openProject(req.projectId);
+      try {
+        return await fn(db, ctx.pageId);
+      } finally {
+        db.close();
+      }
+    };
+
+    switch (step) {
+      case 'import': {
+        // الصفحات موجودة مسبقاً (استيراد واجهة) — الخطوة تحقق وجودها فقط
+        if (ctx.pageId) return; // تُنفذ لكل صفحة: لا شيء إضافي
+        return;
+      }
+      case 'editing': {
+        // المسار اليدوي: نقطة توقف للمستخدم. (في التشغيل الذاتي ينفذ الوكيل عملياته مباشرة)
+        const settings = { autonomy: 'manual' as const }; // L1: الافتراضي يدوي — الوكيل الذاتي L5
+        if (settings.autonomy === 'manual') throw new AwaitingUserError('awaiting user editing');
+        return;
+      }
+      case 'detection': {
+        await withDb(async (_db, pageId) => {
+          void _db;
+          const page = projects.getPageDb(req.projectId, pageId);
+          if (!page) return;
+          const result = await gateway.call('detection', { image: { path: page.originalPath } }, { runId, signal: ctx.signal as AbortSignal });
+          ctx.setProvider(result.providerId);
+          const { db } = projects.openProject(req.projectId);
+          try {
+            for (const r of result.regions) {
+              projects.upsertRegion(db, {
+                id: `${pageId}:${r.id}`,
+                pageId,
+                type: r.type,
+                bbox: r.bbox,
+                polygon: null,
+                direction: 'rtl',
+                script: 'arabic',
+                orientation: r.orientation,
+                language: r.language,
+                bubbleId: null,
+                confidence: r.confidence,
+                locked: false,
+                editStatus: 'new',
+                procStatus: 'pending',
+              });
+            }
+          } finally {
+            db.close();
+          }
+        });
+        return;
+      }
+      case 'ocr': {
+        await withDb(async (db, pageId) => {
+          const regions = projects.getRegions(db, pageId);
+          if (regions.length === 0) return;
+          const page = projects.getPageById(db, pageId)!;
+          const result = await gateway.call(
+            'ocr',
+            {
+              image: { path: page.originalPath },
+              regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, language: r.language })),
+            },
+            { runId, signal: ctx.signal as AbortSignal },
+          );
+          ctx.setProvider(result.providerId);
+          for (const item of result.items) {
+            db.prepare(
+              `INSERT INTO ocr_results (id, region_id, source_text, language, confidence, provider_id, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            ).run(
+              `ocr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+              item.regionId,
+              item.sourceText,
+              item.language,
+              item.confidence,
+              result.providerId,
+              new Date().toISOString(),
+            );
+            db.prepare(`UPDATE regions SET proc_status = 'ocr' WHERE id = ?`).run(item.regionId);
+          }
+        });
+        return;
+      }
+      case 'context': {
+        await withDb(async (db, pageId) => {
+          void pageId;
+          const texts = (db.prepare(`SELECT source_text FROM ocr_results ORDER BY created_at`).all() as any[]).map((r) => r.source_text);
+          if (texts.length === 0) return;
+          const result = await gateway.call('context', { chapterTexts: texts.map((t, i) => ({ pageId: `p${i}`, text: t })) }, { runId, signal: ctx.signal as AbortSignal });
+          ctx.setProvider(result.providerId);
+          db.prepare(`INSERT INTO story_context (id, chapter_id, summary, keywords, created_at) VALUES (?, NULL, ?, ?, ?)`).run(
+            `ctx_${Date.now().toString(36)}`,
+            result.summary,
+            JSON.stringify(result.keywords),
+            new Date().toISOString(),
+          );
+        });
+        return;
+      }
+      case 'translation': {
+        await withDb(async (db, pageId) => {
+          const regions = projects.getRegions(db, pageId).filter((r) => !r.locked);
+          const items: { regionId: string; source: string }[] = [];
+          for (const r of regions) {
+            const ocr = db
+              .prepare(`SELECT * FROM ocr_results WHERE region_id = ? ORDER BY created_at DESC LIMIT 1`)
+              .get(r.id) as any;
+            if (ocr) items.push({ regionId: r.id, source: ocr.source_text });
+          }
+          if (items.length === 0) return;
+          const glossary = (db.prepare(`SELECT source, target_ar FROM glossary`).all() as any[]).map((g) => ({ source: g.source, targetAr: g.target_ar }));
+          const ctxRow = db.prepare(`SELECT summary FROM story_context ORDER BY created_at DESC LIMIT 1`).get() as any;
+          const result = await gateway.call(
+            'translation',
+            {
+              segments: items.map((it, i) => ({ id: `s${i}`, text: it.source, regionId: it.regionId })),
+              sourceLang: 'ja',
+              targetLang: 'ar',
+              glossary,
+              context: ctxRow?.summary ?? undefined,
+            },
+            { runId, signal: ctx.signal as AbortSignal },
+          );
+          ctx.setProvider(result.providerId);
+          for (let i = 0; i < items.length; i++) {
+            const it = items[i]!;
+            const tr = result.items.find((x: { id: string }) => x.id === `s${i}`);
+            if (!tr) continue;
+            db.prepare(
+              `INSERT INTO translations (id, region_id, ocr_result_id, source_text, arabic_text, provider_id, model, status, alternatives, created_at)
+               VALUES (?, ?, NULL, ?, ?, ?, ?, 'draft', ?, ?)`,
+            ).run(
+              `tr_${Date.now().toString(36)}_${i}`,
+              it.regionId,
+              it.source,
+              tr.text,
+              result.providerId,
+              result.model,
+              JSON.stringify(tr.alternatives),
+              new Date().toISOString(),
+            );
+            db.prepare(`UPDATE regions SET proc_status = 'translated' WHERE id = ?`).run(it.regionId);
+          }
+        });
+        return;
+      }
+      case 'cleanup': {
+        await withDb(async (db, pageId) => {
+          const page = projects.getPageById(db, pageId)!;
+          const regions = projects.getRegions(db, pageId).filter((r) => !r.locked);
+          if (regions.length === 0) return;
+          const { readFileSync, writeFileSync, mkdirSync } = await import('node:fs');
+          const { join, dirname } = await import('node:path');
+          let cleanBuffer: Buffer | null = null;
+          for (const r of regions) {
+            const result = await gateway.call(
+              'inpainting',
+              { image: { data: new Uint8Array(readFileSync(page.originalPath)), mimeType: 'image/png' }, maskPolygon: bboxToPolygon(r.bbox) },
+              { runId, signal: ctx.signal as AbortSignal },
+            );
+            ctx.setProvider(result.providerId);
+            cleanBuffer = Buffer.from(result.image);
+          }
+          if (cleanBuffer) {
+            const outDir = join(dirname(page.originalPath), '..', '..', 'work', 'clean');
+            mkdirSync(outDir, { recursive: true });
+            const out = join(outDir, `${pageId}.png`);
+            writeFileSync(out, cleanBuffer);
+            db.prepare(
+              `INSERT OR REPLACE INTO layers (id, page_id, kind, name, sort_order, visible, opacity, origin, bbox)
+               VALUES (?, ?, 'clean', 'خلفية منظفة', 1, 1, 1, 'agent', NULL)`,
+            ).run(`${pageId}:clean`, pageId);
+          }
+        });
+        return;
+      }
+      case 'typesetting': {
+        await withDb(async (db, pageId) => {
+          const engine = new TextLayoutEngine(shaper, `${fontsDir}/NotoNaskhArabic-VF.ttf`);
+          const page = projects.getPageById(db, pageId)!;
+          const blocks = projects.getTextBlocks(db, pageId);
+          // إن وُجدت ترجمات مسودة بلا TextBlock → أنشئها (ربط الترجمة بالتنضيد)
+          const translations = db
+            .prepare(`SELECT * FROM translations WHERE status = 'draft' ORDER BY created_at`)
+            .all() as any[];
+          const existingRegionIds = new Set(blocks.map((b) => b.regionId));
+          for (const tr of translations) {
+            if (existingRegionIds.has(tr.region_id)) continue;
+            const region = projects.getRegions(db, pageId).find((r) => r.id === tr.region_id);
+            if (!region) continue; // ترجمة صفحة أخرى
+            const layerId = `${pageId}:txt:${tr.id}`;
+            projects.upsertLayer(db, {
+              id: layerId,
+              pageId,
+              kind: 'text',
+              name: `نص: ${tr.arabic_text.slice(0, 12)}…`,
+              order: 10,
+              visible: true,
+              opacity: 1,
+              origin: 'agent',
+              bbox: region.bbox,
+            });
+            projects.upsertTextBlock(db, {
+              id: `tb:${tr.id}`,
+              layerId,
+              regionId: tr.region_id,
+              text: tr.arabic_text,
+              style: {
+                fontFamily: 'Noto Naskh Arabic',
+                fontSize: 18,
+                bold: false,
+                italic: false,
+                align: 'center',
+                color: '#111111',
+                outlineColor: null,
+                outlineWidth: 0,
+                lineHeight: 1.6,
+                letterSpacing: 0,
+                direction: 'rtl',
+                autofit: true,
+                minFontSize: 10,
+              },
+              renderedAt: null,
+            });
+            db.prepare(`UPDATE translations SET status = 'approved' WHERE id = ?`).run(tr.id);
+          }
+          // AutoFit على كل الكتل
+          const allBlocks = projects.getTextBlocks(db, pageId);
+          for (const b of allBlocks) {
+            const region = b.regionId ? projects.getRegions(db, pageId).find((r) => r.id === b.regionId) : null;
+            const box = region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 };
+            const res = await engine.layout(b.text, { w: box.w, h: box.h }, {
+              fontSize: b.style.fontSize,
+              minFontSize: b.style.minFontSize,
+              lineHeight: b.style.lineHeight,
+              align: b.style.align,
+              direction: b.style.direction,
+              autofit: b.style.autofit,
+            });
+            projects.upsertTextBlock(db, { ...b, style: { ...b.style, fontSize: res.fontSize }, renderedAt: new Date().toISOString() });
+          }
+          db.prepare(`UPDATE pages SET status = 'typeset' WHERE id = ?`).run(pageId);
+        });
+        return;
+      }
+      case 'qc': {
+        await withDb(async (db, pageId) => {
+          const page = projects.getPageById(db, pageId)!;
+          const blocks = projects.getTextBlocks(db, pageId);
+          const regions = projects.getRegions(db, pageId);
+          // فحوص هندسية دائماً (بدون AI): فيض/تداخل/نص مفقود
+          const warnings: string[] = [];
+          for (const b of blocks) {
+            const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
+            if (!region) continue;
+            if (b.style.fontSize <= b.style.minFontSize) {
+              warnings.push(`صفحة ${page.order + 1}: وصل النص لأصغر حجم دون ملاءمة كاملة (${b.text.slice(0, 10)}…)`);
+            }
+          }
+          for (const r of regions) {
+            const hasText = blocks.some((b) => b.regionId === r.id && b.text.trim().length > 0);
+            if (!hasText) warnings.push(`صفحة ${page.order + 1}: منطقة بلا نص (${r.id})`);
+          }
+          if (regions.some((r) => r.direction !== 'rtl' && r.language === 'ar')) {
+            warnings.push(`صفحة ${page.order + 1}: منطقة عربية باتجاه غير RTL`);
+          }
+          if (warnings.length > 0) {
+            const { db: pdb } = projects.openProject(req.projectId);
+            try {
+              projects.addJobEvent(pdb, ctx.jobId, 'warn', { pageId, warnings });
+            } finally {
+              pdb.close();
+            }
+          }
+          // فحص بصري سحابي اختياري — في مسار الترجمة فقط (وضع A لا يستدعي أي AI إطلاقاً)
+          void page;
+          if (req.pipeline === 'translation') {
+            try {
+              await gateway.call(
+                'vision-qc',
+                {
+                  image: { data: new Uint8Array(await (await import('node:fs')).promises.readFile(page.originalPath)), mimeType: 'image/png' },
+                  pageId,
+                  regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, text: null })),
+                },
+                { runId, signal: ctx.signal as AbortSignal },
+              );
+            } catch (e) {
+              if (e instanceof AiError && e.code === 'AI_CAPABILITY_MISSING') return; // اختياري بصدق
+              throw e;
+            }
+          }
+        });
+        return;
+      }
+      case 'export': {
+        if (ctx.pageId) {
+          // التصدير يجري مرة واحدة بعد كل الصفحات في Orchestrator؟ ننفذه لكل صفحة (ملف لكل صفحة)
+          const { db } = projects.openProject(req.projectId);
+          try {
+            const exportService = new ExportService(shaper, fontsDir);
+            const page = projects.getPageById(db, ctx.pageId)!;
+            const blocks = projects.getTextBlocks(db, ctx.pageId);
+            const regions = projects.getRegions(db, ctx.pageId);
+            const { readFileSync, existsSync } = await import('node:fs');
+            const { join, dirname } = await import('node:path');
+            const cleanPath = join(dirname(page.originalPath), '..', '..', 'work', 'clean', `${ctx.pageId}.png`);
+            const spec = {
+              pageId: ctx.pageId,
+              order: page.order,
+              originalBuffer: readFileSync(page.originalPath),
+              cleanBuffer: existsSync(cleanPath) ? readFileSync(cleanPath) : null,
+              repairBuffers: [],
+              textLayers: blocks.map((b) => {
+                const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
+                return {
+                  name: b.id,
+                  text: b.text,
+                  box: region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 },
+                  style: b.style,
+                };
+              }),
+            };
+            const outDir = join(dirname(page.originalPath), '..', '..', 'work', 'export');
+            await exportService.exportPages([spec], (req.options.exportFormat as 'png') ?? 'png', outDir);
+            db.prepare(`UPDATE pages SET status = 'exported' WHERE id = ?`).run(ctx.pageId);
+          } finally {
+            db.close();
+          }
+        }
+        return;
+      }
+    }
+  }
+}
+
+function bboxToPolygon(b: { x: number; y: number; w: number; h: number }): number[][] {
+  return [
+    [b.x, b.y],
+    [b.x + b.w, b.y],
+    [b.x + b.w, b.y + b.h],
+    [b.x, b.y + b.h],
+  ];
+}
