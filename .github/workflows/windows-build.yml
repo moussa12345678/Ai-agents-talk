@@ -1,0 +1,37 @@
+name: Windows Build & Smoke
+on:
+  push:
+    branches: [main, 'layer-**']
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies (locked, with Electron binary)
+        run: npm ci
+      - name: Typecheck + Build
+        run: |
+          npm run typecheck
+          npm run build
+      - name: Automated tests
+        run: npm test
+      - name: Package (unpacked, unsigned — signing is a user decision, see docs/legal)
+        run: npx electron-builder --win --dir --config electron-builder.yml
+        env:
+          # Unsigned in CI by default. To enable signing: add CSC_LINK/CSC_KEY_PASSWORD secrets.
+          CSC_LINK: ''
+          CSC_KEY_PASSWORD: ''
+      - name: Launch smoke test (packaged dir)
+        run: powershell -ExecutionPolicy Bypass -File scripts/windows-smoke-test.ps1 -SkipInstall -SkipTests
+        continue-on-error: false
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenith-windows-unpacked
+          path: release/win-unpacked
+          if-no-files-found: warn

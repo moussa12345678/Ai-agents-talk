@@ -1,0 +1,50 @@
+{
+  "name": "zenith-ai-manga-studio",
+  "productName": "ZENITH AI Manga Studio",
+  "version": "0.1.0",
+  "description": "Windows desktop studio for editing and Arabic typesetting of manga/manhwa/manhua — cloud-AI-only, single app.",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "Zenith Project",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\" \"scripts/**/*.mjs\"",
+    "build": "node scripts/build.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "node scripts/build.mjs && electron .",
+    "dist:win": "electron-builder --win --config electron-builder.yml",
+    "smoke:win": "powershell -ExecutionPolicy Bypass -File scripts/windows-smoke-test.ps1"
+  },
+  "dependencies": {
+    "ag-psd": "^34.1.0",
+    "better-sqlite3": "^13.0.3",
+    "fflate": "^0.8.3",
+    "harfbuzzjs": "^1.6.4",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.5",
+    "zustand": "^5.0.16"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "electron": "^45.2.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.14.0",
+    "jsdom": "^30.1.3",
+    "prettier": "^3.9.10",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.72.1",
+    "vitest": "^5.0.5"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

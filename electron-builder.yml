@@ -1,0 +1,29 @@
+appId: ai.zenith.mangastudio
+productName: ZENITH AI Manga Studio
+copyright: Copyright (c) 2026 Zenith Project
+directories:
+  output: release
+  buildResources: resources
+files:
+  - dist/**/*
+  - package.json
+  - resources/fonts/**/*
+asar: true
+asarUnpack:
+  - node_modules/sharp/**
+  - node_modules/better-sqlite3/**
+  - node_modules/harfbuzzjs/**
+win:
+  target:
+    - nsis
+    - portable
+  # التوقيع: يُفعّل عبر متغيرات البيئة CSC_LINK / CSC_KEY_PASSWORD (قرار مالي للمستخدم — L6)
+  requestedExecutionLevel: asInvoker
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  artifactName: ZenithAIMangaStudio-Setup-${version}.${ext}
+portable:
+  artifactName: ZenithAIMangaStudio-Portable-${version}.${ext}
