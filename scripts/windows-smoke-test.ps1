@@ -1,4 +1,4 @@
-# ZENITH AI MANGA STUDIO — Windows Build Smoke Test
+﻿# ZENITH AI MANGA STUDIO — Windows Build Smoke Test
 # ----------------------------------------------------
 # Purpose: on a real Windows machine, verify the app builds, tests pass, launches,
 # stays alive, and can be terminated cleanly.
