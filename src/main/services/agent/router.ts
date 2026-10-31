@@ -22,6 +22,14 @@ const RULES: Rule[] = [
   { re: /ألغ[ِ]?\s*التثبيت|فك\s*تثبيت/, intent: 'unlock-region', defaultScope: 'region' },
   { re: /أعد\s*معالجة\s*(الصفحات\s*التي\s*فشل|هذه\s*الصفحة)?/, intent: 'retry-page', defaultScope: 'page' },
   { re: /^(توقف|أوقف|اقطع)$/, intent: 'stop', defaultScope: 'page' },
+  // ---- LAYER 2 · PHASE 19: قواعد الوكيل الموسعة (تحرير متقدم/أقنعة/فقاعات/تدقيق) ----
+  { re: /طب[ّق]?\s*(التنسيق|النمط)\s*(على\s*(الكل|الصفحة|الفصل))?|وح[ّد]?\s*التنسيق/, intent: 'batch-format', defaultScope: 'page' },
+  { re: /(ابحث|استبدل|استبدلي)\s*(عن)?\s*.+\s+(ب|بال|إلى)\S*|استبدل\s+الكل/, intent: 'find-replace', defaultScope: 'page' },
+  { re: /(امسح|أزل|غط[ّى]?)\s+(هذه\s*)?(المنطقة|الفقاعة)\s*(بالفرشاة|بالتعبئة)?|فرشاة\s*(الإصلاح|التلبيس)/, intent: 'mask-op', defaultScope: 'region' },
+  { re: /(لف[ّي]?|اجعل)\s*(النص\s*)?(يلائم|داخل)\s*(هذه\s*)?(الفقاعة|المربع)|ملاءمة\s*(النص\s*)?(للفقاعة|للمربع)/, intent: 'bubble-fit', defaultScope: 'region' },
+  { re: /(اربط|أسر)\s*(هذه\s*)?(المنطقة|النص)\s*(بالفقاعة)?|اربط\s*(النص\s*)?بالفقاعة/, intent: 'region-edit', defaultScope: 'region' },
+  { re: /دق[ّق]?\s*(الترجمات|الترجمة)|راجع\s*(الترجمات\s*)?لغويا/, intent: 'proofread', defaultScope: 'chapter' },
+  { re: /(اقترح|أرني)\s*(بدائل|صياغات\s*بديلة)|راجع\s*البدائل/, intent: 'review-alternatives', defaultScope: 'page' },
 ];
 
 export function parseAgentCommand(raw: string): ParsedAgentCommand {

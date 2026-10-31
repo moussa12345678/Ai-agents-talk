@@ -179,6 +179,14 @@ export interface ParsedAgentCommand {
     | 'unlock-region'
     | 'retry-page'
     | 'stop'
+    // ---- LAYER 2 · PHASE 19: قصدود التحرير المتقدم ----
+    | 'batch-format'
+    | 'find-replace'
+    | 'mask-op'
+    | 'bubble-fit'
+    | 'region-edit'
+    | 'proofread'
+    | 'review-alternatives'
     | 'unknown';
   scope: 'region' | 'page' | 'chapter' | 'project';
   params: Record<string, unknown>;

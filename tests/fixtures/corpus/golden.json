@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "owned": true,
+  "pages": {
+    "manga-flat": {
+      "size": {
+        "width": 1200,
+        "height": 1800
+      },
+      "bytes": 72521,
+      "backgroundFlat": {
+        "color": "#c8c8c8"
+      },
+      "bubbles": [
+        {
+          "seed": [
+            320,
+            300
+          ],
+          "expectPolygon": [
+            [
+              130,
+              180
+            ],
+            [
+              510,
+              180
+            ],
+            [
+              510,
+              420
+            ],
+            [
+              130,
+              420
+            ]
+          ],
+          "flatFill": "#ffffff"
+        },
+        {
+          "seed": [
+            850,
+            760
+          ],
+          "expectPolygon": [
+            [
+              640,
+              630
+            ],
+            [
+              1060,
+              630
+            ],
+            [
+              1060,
+              890
+            ],
+            [
+              640,
+              890
+            ]
+          ],
+          "flatFill": "#ffffff"
+        }
+      ],
+      "narrationBox": {
+        "seed": [
+          100,
+          1530
+        ],
+        "flatFill": "#ffffff"
+      },
+      "sfx": {
+        "at": [
+          900,
+          1360
+        ]
+      },
+      "wandOnBackground": {
+        "seed": [
+          10,
+          10
+        ],
+        "tolerance": 12
+      }
+    },
+    "complex-bg": {
+      "size": {
+        "width": 1200,
+        "height": 1800
+      },
+      "bytes": 130263,
+      "backgroundFlat": null,
+      "bubbles": [
+        {
+          "seed": [
+            600,
+            900
+          ],
+          "expectPolygon": [
+            [
+              360,
+              750
+            ],
+            [
+              840,
+              750
+            ],
+            [
+              840,
+              1050
+            ],
+            [
+              360,
+              1050
+            ]
+          ],
+          "flatFill": "#ffffff"
+        }
+      ]
+    },
+    "webtoon-tall": {
+      "size": {
+        "width": 800,
+        "height": 2400
+      },
+      "bytes": 76083,
+      "backgroundFlat": {
+        "color": "#dcd2c2"
+      },
+      "bubbles": [
+        {
+          "seed": [
+            400,
+            300
+          ],
+          "expectPolygon": [
+            [
+              220,
+              190
+            ],
+            [
+              580,
+              190
+            ],
+            [
+              580,
+              410
+            ],
+            [
+              220,
+              410
+            ]
+          ],
+          "flatFill": "#ffffff"
+        },
+        {
+          "seed": [
+            400,
+            2100
+          ],
+          "expectPolygon": [
+            [
+              230,
+              2000
+            ],
+            [
+              570,
+              2000
+            ],
+            [
+              570,
+              2200
+            ],
+            [
+              230,
+              2200
+            ]
+          ],
+          "flatFill": "#ffffff"
+        }
+      ],
+      "tiling": {
+        "maxSide": 1800,
+        "overlap": 160,
+        "expectMinTiles": 2
+      }
+    }
+  }
+}
