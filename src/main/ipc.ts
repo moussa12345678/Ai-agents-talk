@@ -12,7 +12,7 @@ import { ImportService } from './services/import/importService';
 import { ProviderRegistry } from './services/ai/providerRegistry';
 import { AiGateway, InMemoryUsageStore } from './services/ai/gateway';
 import type { SecretVault } from './services/ai/secureStore';
-import { DevFileVault } from './services/ai/secureStore';
+import { MemoryVault, DevFileVault } from './services/ai/secureStore';
 import { SettingsService } from './services/settings/settingsService';
 import { ShapingService } from './services/typesetting/shaping';
 import { PipelineRuntime } from './services/pipeline/runtime';
@@ -76,16 +76,44 @@ export class ZenithBackend {
 
   constructor(public userData: string) {
     this.appDb = openAppDb(join(userData, 'zenith.db'));
-    const vault =
-      process.env.ZENITH_DEV === '1' || !safeStorage?.isEncryptionAvailable?.()
+    // مراجعة R5: في الإنتاج لا نكتفٍ أبداً بمخزن نص صريح — إن تعذر safeStorage
+    // نستخدم MemoryVault (الجلسة فقط) — الرفض بدل النص الصريح (ADR-0005)
+    const vault: SecretVault =
+      process.env.ZENITH_DEV === '1'
         ? new DevFileVault(join(userData, 'secure-store-dev'))
-        : new SafeStorageVault(join(userData, 'secure-store'));
+        : safeStorage?.isEncryptionAvailable?.()
+          ? new SafeStorageVault(join(userData, 'secure-store'))
+          : new MemoryVault();
     this.projects = new ProjectService(this.appDb, join(userData, 'projects'));
     this.registry = new ProviderRegistry(this.appDb, vault);
     this.settings = new SettingsService(this.appDb);
     this.gateway = new AiGateway(this.registry, {
       record: (u) => {
         this.usageStore.record(u);
+        // مراجعة R2: الاستهلاك يُثبّت في قاعدة التطبيق (يبقى بعد الإغلاق)
+        try {
+          this.appDb
+            .prepare(
+              `INSERT OR IGNORE INTO api_usage (id, run_id, provider_id, capability, status, latency_ms, segments, in_tokens, out_tokens, images, cost_usd, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .run(
+              u.id,
+              u.runId,
+              u.providerId,
+              u.capability,
+              u.status,
+              u.latencyMs,
+              u.segments,
+              u.inTokens,
+              u.outTokens,
+              u.images,
+              u.costUsd,
+              u.createdAt,
+            );
+        } catch {
+          /* جدول الاستخدام قد لا يكون بعد الترقية — يُنشأ أدناه */
+        }
         const arr = this.usageLogs.get(u.runId.split(':')[0] ?? 'adhoc') ?? [];
         arr.push(u);
         this.usageLogs.set(u.runId.split(':')[0] ?? 'adhoc', arr);
@@ -93,6 +121,12 @@ export class ZenithBackend {
       },
       sum: () => ({ requests: 0, costUsd: 0, images: 0 }), // البوابة تجمع داخلياً
     });
+    // جدول استخدام على مستوى التطبيق (يبقى بعد إعادة التشغيل)
+    this.appDb.exec(`CREATE TABLE IF NOT EXISTS api_usage (
+      id TEXT PRIMARY KEY, run_id TEXT NOT NULL, provider_id TEXT NOT NULL, capability TEXT NOT NULL,
+      status TEXT NOT NULL, latency_ms INTEGER NOT NULL, segments INTEGER NOT NULL DEFAULT 0,
+      in_tokens INTEGER, out_tokens INTEGER, images INTEGER NOT NULL DEFAULT 0,
+      cost_usd REAL, created_at TEXT NOT NULL)`);
     const settings = this.settings.get();
     this.gateway.setConfig({ budgetUsd: settings.budgetUsd, maxRequestsPerRun: settings.maxRequestsPerRun });
 
@@ -137,7 +171,15 @@ export class ZenithBackend {
 
     ipcMain.handle(IPC.settingsGet, () => this.settings.get());
     ipcMain.handle(IPC.settingsSet, (_e, patch) => {
-      const next = this.settings.set(patch);
+      // مراجعة R5: تحقق من القيم — NaN يعطّل الحدود بصمت
+      const safe = { ...patch };
+      if ('budgetUsd' in safe && safe.budgetUsd !== null && !Number.isFinite(Number(safe.budgetUsd))) {
+        safe.budgetUsd = null;
+      }
+      if ('maxRequestsPerRun' in safe && safe.maxRequestsPerRun !== null && !Number.isFinite(Number(safe.maxRequestsPerRun))) {
+        safe.maxRequestsPerRun = null;
+      }
+      const next = this.settings.set(safe);
       this.gateway.setConfig({ budgetUsd: next.budgetUsd, maxRequestsPerRun: next.maxRequestsPerRun });
       return next;
     });
@@ -252,6 +294,27 @@ export class ZenithBackend {
       }
     });
     ipcMain.handle(IPC.historyList, (_e, projectId: string) => this.projects.listHistory(projectId));
+    ipcMain.handle(IPC.historyPush, (_e, entry) => {
+      // مراجعة R2: تثبيت سجل التراجع من الواجهة (يبقى بعد الإغلاق)
+      const { db } = this.projects.openProject(entry.projectId);
+      try {
+        const rev = (db.prepare(`SELECT COALESCE(MAX(revision), 0) r FROM history`).get() as any).r as number;
+        this.projects.addHistory(db, {
+          projectId: entry.projectId,
+          pageId: entry.pageId,
+          kind: entry.kind,
+          payload: entry.payload,
+          inverse: entry.inverse,
+          label: entry.label,
+          actor: entry.actor,
+          providerId: entry.providerId,
+          ts: Date.now(),
+          revision: rev + 1,
+        });
+      } finally {
+        db.close();
+      }
+    });
     ipcMain.handle(IPC.historyApply, () => {
       /* التراجع/الإعادة يجريان في Renderer عبر CommandStack ثم يُحفظ أثرهما هنا */
     });
@@ -264,26 +327,22 @@ export class ZenithBackend {
     });
     ipcMain.handle(IPC.providerSetKey, (_e, id: string, key: string | null) => this.registry.setKey(id, key));
     ipcMain.handle(IPC.providerTest, (_e, id: string) => this.registry.testConnection(id));
-    ipcMain.handle(IPC.usageList, (_e, projectId: string) => {
-      const { db } = this.projects.openProject(projectId);
-      try {
-        return (db.prepare(`SELECT * FROM api_usage ORDER BY created_at DESC LIMIT 500`).all() as any[]).map((r) => ({
-          id: r.id,
-          runId: r.run_id,
-          providerId: r.provider_id,
-          capability: r.capability,
-          status: r.status,
-          latencyMs: r.latency_ms,
-          segments: r.segments,
-          inTokens: r.in_tokens,
-          outTokens: r.out_tokens,
-          images: r.images,
-          costUsd: r.cost_usd,
-          createdAt: r.created_at,
-        }));
-      } finally {
-        db.close();
-      }
+    ipcMain.handle(IPC.usageList, () => {
+      // من قاعدة التطبيق (استهلاك مثبت — مراجعة R2)
+      return (this.appDb.prepare(`SELECT * FROM api_usage ORDER BY created_at DESC LIMIT 500`).all() as any[]).map((r) => ({
+        id: r.id,
+        runId: r.run_id,
+        providerId: r.provider_id,
+        capability: r.capability,
+        status: r.status,
+        latencyMs: r.latency_ms,
+        segments: r.segments,
+        inTokens: r.in_tokens,
+        outTokens: r.out_tokens,
+        images: r.images,
+        costUsd: r.cost_usd,
+        createdAt: r.created_at,
+      }));
     });
 
     // المسارات
@@ -301,6 +360,9 @@ export class ZenithBackend {
     ipcMain.handle(IPC.agentCommand, async (_e, req) => {
       const parsed = parseAgentCommand(req.command);
       log('agent command', { intent: parsed.intent, scope: parsed.scope });
+      // مراجعة R2: مسارات الوكيل تحتاج المشكّل أيضاً (لا pipelineRun وحده)
+      await this.ensureShaper();
+      (this.pipelineRuntime as any).deps.shaper = this.shaper;
       const res = await this.agent.executeCommand(parsed, {
         projectId: req.projectId,
         chapterId: req.chapterId,
@@ -310,11 +372,22 @@ export class ZenithBackend {
       });
       return { parsed, jobId: res.jobId };
     });
-    ipcMain.handle(IPC.agentControl, (_e, action) => (this.agent as any)[action]());
+    ipcMain.handle(IPC.agentControl, (_e, action) => {
+      // مراجعة R5: قائمة سماح صريحة — لا dispatch ديناميكي من الواجهة
+      const allowed = { pause: this.agent.pause, resume: this.agent.resume, stop: this.agent.stop } as const;
+      const fn = (allowed as any)[action];
+      if (typeof fn !== 'function') throw new Error(`BAD_ACTION:${action}`);
+      return fn.call(this.agent);
+    });
     ipcMain.handle(IPC.agentState, () => this.agent.getState());
 
     // التصدير
     ipcMain.handle(IPC.exportRun, async (_e, req) => {
+      // مراجعة R5: وجهة التصدير داخل مساحة مشاريع التطبيق فقط
+      const projectsRoot = join(this.userData, 'projects');
+      if (!req.targetDir.startsWith(projectsRoot)) {
+        throw new Error('EXPORT_PATH_MUST_BE_INSIDE_PROJECTS');
+      }
       await this.ensureShaper();
       const exporter = new ExportService(this.shaper, this.fontsDir);
       const { db } = this.projects.openProject(req.projectId);

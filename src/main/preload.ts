@@ -20,6 +20,7 @@ const api: ZenithApi = {
   pageUpdateState: (pageId, state) => ipcRenderer.invoke(IPC.pageUpdateState, pageId, state),
   textImport: (payload) => ipcRenderer.invoke(IPC.textImport, payload),
   historyList: (projectId) => ipcRenderer.invoke(IPC.historyList, projectId),
+  historyPush: (entry) => ipcRenderer.invoke(IPC.historyPush, entry),
   historyApply: (projectId, entryId, direction) =>
     ipcRenderer.invoke(IPC.historyApply, projectId, entryId, direction),
   providersList: () => ipcRenderer.invoke(IPC.providersList),
@@ -27,7 +28,7 @@ const api: ZenithApi = {
   providerDelete: (id) => ipcRenderer.invoke(IPC.providerDelete, id),
   providerSetKey: (id, key) => ipcRenderer.invoke(IPC.providerSetKey, id, key),
   providerTest: (id) => ipcRenderer.invoke(IPC.providerTest, id),
-  usageList: (projectId) => ipcRenderer.invoke(IPC.usageList, projectId),
+  usageList: () => ipcRenderer.invoke(IPC.usageList),
   pipelineRun: (req) => ipcRenderer.invoke(IPC.pipelineRun, req),
   pipelineControl: (jobId, action, stepId) =>
     ipcRenderer.invoke(IPC.pipelineControl, jobId, action, stepId),

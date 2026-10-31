@@ -1,6 +1,6 @@
 // ImportService — استيراد آمن: مجلدات + ZIP/CBZ + تحقق + ترتيب طبيعي + تكرار/فقدان (PHASE 15)
 // قاعدة: لا صيغة تُعلن مدعومة إلا بعد اختبار فعلي — المدعوم هنا مُختبَر: PNG/JPG/JPEG/WEBP + ZIP/CBZ.
-import { mkdirSync, copyFileSync, statSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, copyFileSync, statSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { extname, join, basename } from 'node:path';
 import { unzipSync } from 'fflate';
 import sharp from 'sharp';
@@ -127,6 +127,7 @@ export class ImportService {
     const candidates: ImportCandidate[] = [];
     const rejected: { file: string; reason: string }[] = [];
     for (const name of names) {
+      if (name.endsWith('/')) continue; // مدخل مجلد — يتخطى بصمت
       const check = safeEntryName(name);
       if (!check.ok) {
         rejected.push({ file: name, reason: `UNSAFE_ENTRY:${check.reason}` });
@@ -145,9 +146,18 @@ export class ImportService {
       candidates.push({ fileName: basename(name), sourcePath: tmp, tempFile: true });
     }
     candidates.sort((a, b) => naturalCompare(a.fileName, b.fileName));
-    const report = await this.ingest(chapterId, candidates, opts);
-    report.rejected.push(...rejected);
-    return report;
+    try {
+      const report = await this.ingest(chapterId, candidates, opts);
+      report.rejected.push(...rejected);
+      return report;
+    } finally {
+      // مراجعة R2: تنظيف الملفات المؤقتة دائماً (نجاحاً أو فشلاً)
+      try {
+        rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        /* أفضل جهد */
+      }
+    }
   }
 
   /** الالتقاط المشترك: تحقق sharp → نسخ إلى originals/ (للقراءة فقط) → صف DB */

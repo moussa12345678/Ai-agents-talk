@@ -1,6 +1,7 @@
 // BidiService — تقسيم اتجاهي UAX#9-lite + إعادة ترتيب بصرية (ADR-0006)
-// استراتيجية (نمط Koharu المؤكد): لف الكلمات على النص المنطقي، ثم لكل سطر: تقسيم runs
-// ثابتة الاتجاه، تشكيل كل run باتجاهه، إعادة ترتيب L2 للسطر.
+// استراتيجية (نمط Koharu): لف الكلمات على النص المنطقي، ثم لكل سطر: تقسيم runs
+// ثابتة الاتجاه، تشكيل كل run باتجاهه (setDirection)، إعادة ترتيب L2 للسطر.
+// مراجعة R4: المحايد بين اتجاهين متعاكسين يُحل إلى اتجاه الفقرة (N1/N2-lite).
 
 export interface BidiRun {
   text: string;
@@ -36,9 +37,10 @@ export function charClass(ch: string): 'R' | 'L' | 'N' {
   return 'N'; // محايد: مسافات، ترقيم
 }
 
-/** تقسيم سطر منطقي إلى runs ثابتة الاتجاه (UAX#9-lite)
- *  المنهج: كل run يستهلك حروف اتجاهه + كل المحايد اللاحق حتى أول قوي معاكس
- *  (المحايد ينضم للـ run الحالي دائماً — بذلك لا توجد حلقة تعطل ولا محايد يتيم).
+/** تقسيم سطر منطقي إلى runs ثابتة الاتجاه.
+ *  القواعد: الحروف القوية تحدد اتجاه الـ run؛ المحايد اللاحق ينضم للـ run إن كان
+ *  التالي قوياً بنفس الاتجاه أو كان اتجاه الـ run هو اتجاه الفقرة (N1-lite)؛
+ *  أما المحايد بين اتجاهين متعاكسين (والأساس مخالف) فيُحل إلى اتجاه الفقرة (N2-lite).
  */
 export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] {
   const chars = [...line];
@@ -47,27 +49,36 @@ export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] 
   let i = 0;
   while (i < chars.length) {
     if (classes[i] === 'N' && runs.length > 0) {
-      // محايد في بداية run جديد: ألحقه بالـ run السابق (أدق بصرياً وأبسط)
-      const last = runs[runs.length - 1]!;
+      // محايد توقف عنده دورة سابقة (بين متعاكسين / نهاية سطر بأساس مخالف) → اتجاه الفقرة
       let j = i;
       while (j < chars.length && classes[j] === 'N') j++;
-      // لو تلا المحايدَ قويٌّ بنفس اتجاه السابق فهو امتداد له، وإلا فهو فاصل يتبع السابق أيضاً في L1-lite
-      last.text += chars.slice(i, j).join('');
+      runs.push({ text: chars.slice(i, j).join(''), dir: base, start: i });
       i = j;
       continue;
     }
-    // اتجاه هذا الـ run من أول حرف قوي (أو أساس الفقرة لو الكل محايد)
+    // اتجاه الـ run من أول حرف قوي (أو اتجاه الفقرة لو الكل محايد) — المحايد البادئ يدخل معه
     let k = i;
     while (k < chars.length && classes[k] === 'N') k++;
     const strongAt = k < chars.length ? classes[k]! : base === 'rtl' ? 'R' : 'L';
     const dir: 'rtl' | 'ltr' = strongAt === 'R' ? 'rtl' : 'ltr';
-    // استهلك: نفس الاتجاه + كل محايد لاحق
+    // استهلك الحروف بنفس الاتجاه، وحل المحايد اللاحق وفق N1/N2-lite
     let j = k;
     while (j < chars.length) {
       const cj = classes[j]!;
       if (cj === 'N') {
-        j++;
-        continue;
+        let m = j;
+        while (m < chars.length && classes[m] === 'N') m++;
+        const nextDir: 'rtl' | 'ltr' | null = m < chars.length ? (classes[m] === 'R' ? 'rtl' : 'ltr') : null;
+        if (nextDir === null) {
+          // نهاية السطر: يتبع اتجاه الفقرة — يُستهلك فقط إن كنا باتجاه الفقرة
+          if (dir === base) j = m;
+          break; // وإلا يبقى المحايد للدورة الخارجية (اتجاه الفقرة)
+        }
+        if (nextDir === dir || base === dir) {
+          j = m; // امتداد بنفس الاتجاه، أو بين متعاكسين لكن الأساس = اتجاهنا (N1)
+          continue;
+        }
+        break; // بين متعاكسين والأساس مخالف → الدورة الخارجية تحله للأساس
       }
       if ((cj === 'R' ? 'rtl' : 'ltr') === dir) {
         j++;
@@ -78,7 +89,7 @@ export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] 
     runs.push({ text: chars.slice(i, j).join(''), dir, start: i });
     i = j;
   }
-  // دمج المتجاورات بنفس الاتجاه (المحايد الملحق أنشأ تقطعاً)
+  // دمج المتجاورات بنفس الاتجاه
   const merged: BidiRun[] = [];
   for (const r of runs) {
     const last = merged[merged.length - 1];
@@ -87,11 +98,6 @@ export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] 
   }
   return merged;
 }
-
-function dirOfRun(r: BidiRun): 'rtl' | 'ltr' {
-  return r.dir;
-}
-void dirOfRun;
 
 /**
  * إعادة الترتيب البصرية لسطر (UAX#9 L2-lite): لعنصر أساس RTL تُعكس مراتب runs.

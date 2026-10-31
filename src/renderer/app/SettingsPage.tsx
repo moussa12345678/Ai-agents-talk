@@ -14,8 +14,7 @@ export function SettingsPage() {
 
   const refresh = async () => {
     setProviders(await win.zenith.providersList());
-    const projects = await win.zenith.projectsList();
-    if (projects[0]) setUsage(await win.zenith.usageList(projects[0].id));
+    setUsage(await win.zenith.usageList());
   };
   useEffect(() => {
     void refresh();

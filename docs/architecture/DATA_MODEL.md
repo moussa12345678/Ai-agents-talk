@@ -63,7 +63,7 @@ erDiagram
 
 ## 3. الخرائط إلى SQLite (تنفيذ فعلي في `src/main/db/schema.sql`)
 
-قاعدة التخزين: **DB واحدة لكل مشروع** (`projects/<id>/zenith.db`) + أصول على القرص:
+قاعدة التخزين: **DB واحدة لكل مشروع** (`projects/<id>/zenith.db`) + أصول على القرص. ملاحظة مطابقة (مراجعة R6): الكيانات `RenderStyle` و`FontProfile` تُخزن كـ JSON داخل `text_blocks.style`/جدول `font_profiles`، و`AgentState` حالة حية (تُوثق قراراتها في `agent_decisions`)، و`ProviderConfig` في **قاعدة التطبيق** لا قاعدة المشروع، و`Translation Memory` كيان مخطط يُنشأ جدوله في L3.
 ```
 projects/<projectId>/
 ├── zenith.db              # كل الكيانات أعلاه

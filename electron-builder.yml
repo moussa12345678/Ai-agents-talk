@@ -11,9 +11,12 @@ files:
 asar: true
 asarUnpack:
   - node_modules/sharp/**
+  - node_modules/@img/** # الثنائي الحقيقي لـ sharp (مراجعة R3)
   - node_modules/better-sqlite3/**
   - node_modules/harfbuzzjs/**
+npmRebuild: false # الترجمات N-API مضمّنة مسبقاً — لا حاجة لأدوات بناء على أجهزة المستخدمين (مراجعة R3)
 win:
+  icon: resources/icon.ico
   target:
     - nsis
     - portable

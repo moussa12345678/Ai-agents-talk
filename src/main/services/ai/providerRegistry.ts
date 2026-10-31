@@ -72,12 +72,21 @@ export class ProviderRegistry {
   }
 
   upsert(cfg: Omit<ProviderInfo, 'hasKey'>): ProviderInfo {
-    const existing = this.appDb.prepare(`SELECT key_ref FROM provider_configs WHERE id = ?`).get(cfg.id) as any;
+    const existing = this.appDb.prepare(`SELECT * FROM provider_configs WHERE id = ?`).get(cfg.id) as any;
+    // مراجعة R5: تغيير baseUrl/kind يسقط المفتاح المحفوظ — يمنع إعادة توجيه المفتاح لمزورد آخر
+    const keepKey =
+      existing &&
+      existing.base_url === (cfg.baseUrl ?? null) &&
+      existing.kind === cfg.kind;
+    const keyRef = keepKey ? existing.key_ref : null;
+    if (existing?.key_ref && !keepKey) {
+      void this.vault.delete(existing.key_ref);
+    }
     this.appDb
       .prepare(
         `INSERT INTO provider_configs (id, label, kind, capabilities, production, enabled, base_url, model, key_ref, pricing)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
-         ON CONFLICT(id) DO UPDATE SET label=?, kind=?, capabilities=?, production=?, enabled=?, base_url=?, model=?`,
+         ON CONFLICT(id) DO UPDATE SET label=?, kind=?, capabilities=?, production=?, enabled=?, base_url=?, model=?, key_ref=?`,
       )
       .run(
         cfg.id,
@@ -88,7 +97,7 @@ export class ProviderRegistry {
         cfg.enabled ? 1 : 0,
         cfg.baseUrl,
         cfg.model,
-        (existing?.key_ref as string | null) ?? null,
+        keyRef,
         cfg.label,
         cfg.kind,
         JSON.stringify(cfg.capabilities),
@@ -96,6 +105,7 @@ export class ProviderRegistry {
         cfg.enabled ? 1 : 0,
         cfg.baseUrl,
         cfg.model,
+        keyRef,
       );
     return this.list().find((p) => p.id === cfg.id)!;
   }

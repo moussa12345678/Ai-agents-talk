@@ -112,6 +112,10 @@ export class AiGateway {
     let lastErr: AiError | null = null;
     while (attempt < this.config.maxAttempts) {
       attempt++;
+      // مراجعة R2: إشارة ملغاة مسبقاً (قبل الإرفاق/أثناء backoff) لا يجوز تجاوزها
+      if (opts.signal?.aborted) {
+        throw new AiError('AI_CANCELLED', 'cancelled before attempt', false, null);
+      }
       const timeoutCtrl = new AbortController();
       const timer = setTimeout(() => timeoutCtrl.abort(new Error('TIMEOUT')), this.config.timeoutMs);
       const onOuterAbort = () => timeoutCtrl.abort(new Error('CANCELLED'));

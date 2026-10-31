@@ -36,6 +36,7 @@ export const IPC = {
   pageUpdateState: 'page:update-state',
   textImport: 'text:import',
   historyList: 'history:list',
+  historyPush: 'history:push',
   historyApply: 'history:apply',
   providersList: 'providers:list',
   providerUpsert: 'provider:upsert',
@@ -143,13 +144,14 @@ export interface ZenithApi {
   pageUpdateState(pageId: string, state: Partial<PageState>): Promise<void>;
   textImport(payload: TextImportPayload): Promise<{ applied: number }>;
   historyList(projectId: string): Promise<HistoryEntry[]>;
+  historyPush(entry: { projectId: string; pageId: string | null; kind: string; payload: unknown; inverse: unknown; label: string; actor: 'user' | 'agent'; providerId: string | null }): Promise<void>;
   historyApply(projectId: string, entryId: string, direction: 'undo' | 'redo'): Promise<void>;
   providersList(): Promise<ProviderInfo[]>;
   providerUpsert(cfg: Omit<ProviderInfo, 'hasKey'>): Promise<ProviderInfo>;
   providerDelete(id: string): Promise<void>;
   providerSetKey(id: string, key: string | null): Promise<{ hasKey: boolean }>;
   providerTest(id: string): Promise<{ ok: boolean; message: string }>;
-  usageList(projectId: string): Promise<UsageRecord[]>;
+  usageList(): Promise<UsageRecord[]>;
   pipelineRun(req: PipelineRunRequest): Promise<JobRecord>;
   pipelineControl(jobId: string, action: PipelineControlAction, stepId?: string): Promise<JobRecord>;
   jobsList(projectId: string): Promise<JobRecord[]>;

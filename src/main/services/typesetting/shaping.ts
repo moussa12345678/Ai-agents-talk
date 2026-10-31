@@ -70,13 +70,16 @@ export class ShapingService {
     font.setScale(opts.sizePx, opts.sizePx);
     const buf = new this.hb.Buffer();
     buf.addText(text);
+    // أولاً التخمين (يعطي السكربت/اللغة)، ثم فرض الاتجاه صراحة — مراجعة R4:
+    // حقل direction غير موجود في harfbuzzjs v1.6 (كان يصير expando صامتاً)
+    // والواجهة الصحيحة setDirection — بدونه تنعكس الأرقام الهندية المتعددة (٣٤→٤٣).
     buf.guessSegmentProperties();
-    if (opts.direction) {
-      try {
-        buf.direction = opts.direction;
-      } catch {
-        /* بعض الإصدارات: يبقى التخمين — كافٍ للعربية */
+    try {
+      if (opts.direction) {
+        buf.setDirection(opts.direction === 'rtl' ? this.hb.Direction.RTL : this.hb.Direction.LTR);
       }
+    } catch {
+      /* إصدارات أقدم بلا setDirection — يبقى التخمين */
     }
     this.hb.shape(font, buf);
     const infos = buf.getGlyphInfos() as any[];
@@ -88,7 +91,8 @@ export class ShapingService {
       xOffset: poss[i]?.xOffset ?? 0,
       yOffset: poss[i]?.yOffset ?? 0,
     }));
-    const direction: 'rtl' | 'ltr' = /rtl/i.test(String(buf.direction ?? '')) ? 'rtl' : 'ltr';
+    // نبلّغ الاتجاه المطلوب بصدق (لا قارئ getter موثوق بعد التشكيل)
+    const direction: 'rtl' | 'ltr' = opts.direction ?? 'rtl';
     const width = glyphs.reduce((s, g) => s + g.xAdvance, 0);
     return { glyphs, width, direction, text };
   }

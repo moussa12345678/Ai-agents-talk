@@ -197,8 +197,8 @@ export class PipelineRuntime {
       }
       case 'detection': {
         await withDb(async (_db, pageId) => {
-          void _db;
-          const page = projects.getPageDb(req.projectId, pageId);
+          const page = this.deps.projects.getPageById(_db, pageId);
+          if (page?.mode === 'editing') return; // إيقاف ترجمة صفحة منفردة (Mode A صفحة)
           if (!page) return;
           const result = await gateway.call('detection', { image: { path: page.originalPath } }, { runId, signal: ctx.signal as AbortSignal });
           ctx.setProvider(result.providerId);
@@ -211,8 +211,9 @@ export class PipelineRuntime {
                 type: r.type,
                 bbox: r.bbox,
                 polygon: null,
-                direction: 'rtl',
-                script: 'arabic',
+                // بيانات النص المصدر يابانية عادة — الاتجاه للسكربت الأصلي لا للترجمة
+                direction: r.language === 'ar' ? 'rtl' : 'ltr',
+                script: r.language === 'ar' ? 'arabic' : r.language === 'en' ? 'latin' : 'cjk',
                 orientation: r.orientation,
                 language: r.language,
                 bubbleId: null,
@@ -230,9 +231,10 @@ export class PipelineRuntime {
       }
       case 'ocr': {
         await withDb(async (db, pageId) => {
+          const page = projects.getPageById(db, pageId)!;
+          if (page.mode === 'editing') return; // Mode A صفحة: لا OCR
           const regions = projects.getRegions(db, pageId);
           if (regions.length === 0) return;
-          const page = projects.getPageById(db, pageId)!;
           const result = await gateway.call(
             'ocr',
             {
@@ -278,6 +280,8 @@ export class PipelineRuntime {
       }
       case 'translation': {
         await withDb(async (db, pageId) => {
+          const pageRow = projects.getPageById(db, pageId)!;
+          if (pageRow.mode === 'editing') return; // Mode A صفحة: لا ترجمة
           const regions = projects.getRegions(db, pageId).filter((r) => !r.locked);
           const items: { regionId: string; source: string }[] = [];
           for (const r of regions) {
@@ -326,15 +330,18 @@ export class PipelineRuntime {
       case 'cleanup': {
         await withDb(async (db, pageId) => {
           const page = projects.getPageById(db, pageId)!;
+          if (page.mode === 'editing') return; // Mode A صفحة: لا تنظيف AI
           const regions = projects.getRegions(db, pageId).filter((r) => !r.locked);
           if (regions.length === 0) return;
           const { readFileSync, writeFileSync, mkdirSync } = await import('node:fs');
           const { join, dirname } = await import('node:path');
+          // مراجعة R2: تسلسل النتائج — كل منطقة تُنظف على مخرجات سابقتها (لا آخر واحدة فقط)
           let cleanBuffer: Buffer | null = null;
           for (const r of regions) {
-            const result = await gateway.call(
+            const input: Buffer = cleanBuffer ?? readFileSync(page.originalPath);
+            const result: any = await gateway.call(
               'inpainting',
-              { image: { data: new Uint8Array(readFileSync(page.originalPath)), mimeType: 'image/png' }, maskPolygon: bboxToPolygon(r.bbox) },
+              { image: { data: new Uint8Array(input), mimeType: 'image/png' }, maskPolygon: bboxToPolygon(r.bbox) },
               { runId, signal: ctx.signal as AbortSignal },
             );
             ctx.setProvider(result.providerId);

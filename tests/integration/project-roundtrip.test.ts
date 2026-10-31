@@ -25,6 +25,7 @@ describe('Project round-trip & durability', () => {
       origin: 'user',
       bbox: { x: 10, y: 20, w: 300, h: 100 },
     });
+    // تحرير: طبقة نص + قناع (مراجعة R6: round-trip الأقنعة)
     ctx.projects.upsertTextBlock(db, {
       id: `tb:${layerId}`,
       layerId,
@@ -33,6 +34,9 @@ describe('Project round-trip & durability', () => {
       style: { ...DEFAULT_TEXT_STYLE },
       renderedAt: null,
     });
+    db.prepare(
+      `INSERT INTO masks (id, page_id, layer_id, region_id, kind, polygon, source) VALUES (?, ?, NULL, NULL, 'clean', ?, 'manual')`,
+    ).run('mask-1', page.id, JSON.stringify([[1, 2], [3, 4], [5, 6], [1, 2]]));
     ctx.projects.addHistory(db, {
       projectId: meta.id,
       pageId: page.id,
@@ -60,6 +64,9 @@ describe('Project round-trip & durability', () => {
       const blocks = ctx.projects.getTextBlocks(reopened.db, page.id);
       expect(blocks[0]!.text).toBe('تجربة الحفظ والاسترجاع');
       expect(blocks[0]!.style.direction).toBe('rtl');
+      const masks = ctx.projects.getMasks(reopened.db, page.id);
+      expect(masks.length).toBe(1); // القناع باقٍ
+      expect(masks[0]!.polygon).toEqual([[1, 2], [3, 4], [5, 6], [1, 2]]);
       const history = ctx.projects.listHistory(meta.id);
       expect(history.length).toBe(1);
       expect(history[0]!.kind).toBe('layer:add');

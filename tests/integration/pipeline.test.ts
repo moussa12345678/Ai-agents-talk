@@ -64,7 +64,8 @@ describe('MODE B — Translation pipeline (mock provider)', () => {
       for (const p of pages) {
         const regions = ctx.projects.getRegions(db, p.id);
         expect(regions.length).toBe(3); // مناطق المزود الوهمي
-        expect(regions.every((r) => r.direction === 'rtl' && r.script === 'arabic')).toBe(true); // الحقول الإجبارية
+        // بيانات الاتجاه صادقة للغة المصدر (مراجعة R2): ياباني → ltr/cjk (والعربي وحده rtl/arabic)
+        expect(regions.every((r) => (r.language === 'ar' ? r.direction === 'rtl' && r.script === 'arabic' : r.direction === 'ltr'))).toBe(true);
       }
       const ocrCount = (db.prepare(`SELECT COUNT(*) c FROM ocr_results`).get() as any).c;
       expect(ocrCount).toBe(6); // 3 مناطق × صفحتان

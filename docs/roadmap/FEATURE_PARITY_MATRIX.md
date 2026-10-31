@@ -33,7 +33,7 @@
 | 21 | OCR Correction | B+Z | B: llm context | سلوك | ✓ | **نعم** | L2/P10 | تصحيح OCR مقصود في اختبار |
 | 22 | AI Translation | K+H+B | 8+13+24 مزود سحابي | أنماط (OpenAI-compat كناقل موحد) | ✓ | **نعم** | L1/P18 عقد / L3/P2 تنفيذ | عقد + Mock الآن؛ حقيقي بمفاتيح المستخدم |
 | 23 | Context-Aware Translation | B | B: `modules/context/*` | سلوك clean-room | ✓ | **نعم** | L1/P10 كيانات / L3/P4 | حقن سياق في طلب وهمي والتحقق |
-| 24 | Translation Memory | B | B: history window + checkpoints | سلوك | ✓ | **نعم** | L1/P10 كيان / L3/P5 | إعادة استخدام ترجمة سابقة |
+| 24 | Translation Memory | B | B: history window + checkpoints | سلوك | ✓ | **نعم** | L1/P10 (تصميم الكيان) / L3/P5 (التنفيذ والجدول) | إعادة استخدام ترجمة سابقة |
 | 25 | Character Memory | B+Z | B: context | سلوك | ✓ | **نعم** | L1/P10 / L3/P5 | شخصية تحفظ وتُسترجع |
 | 26 | Character Relationships | Z | — (جديد) | — | ✓ | **نعم** | L3/P6 | علاقة تؤثر على الضمائر |
 | 27 | Glossary | B | B: `context/glossary.py` | سلوك | ✓ | **نعم** | L1/P10 / L3/P3 | مصطلح يُفرض في الناتج |
@@ -80,7 +80,7 @@
 | 68 | Mask Quality / Cleanup Defects | Z | — | — | ✓ | **نعم** | L5/P5 | عيب تنظيف مزروع |
 | 69 | Automatic Retry Suggestions | Z | — | — | ✓ | **نعم** | L5/P6 | اقتراح إعادة محاولة |
 | 70 | Review Queue | Z | — | — | ✓ | لا | L5/P6 | عنصر يُدرج في الطابور |
-| 71 | PSD Export (طبقات) | H | H: `koharu-psd/writer.rs` (MIT) | فكرة (ag-psd) | ✓ | لا | **L1/P21** | `export-psd-layered` + تحفظ فوتوشوب موثق |
+| 71 | PSD Export (طبقات) | H | H: `koharu-psd/writer.rs` (MIT) | فكرة (ag-psd) | ✓ | لا | **L1/P21** | `export-psd-layered` (تحقق برمجي ag-psd)؛ فتح فوتوشوب: بانتظار التحقق على Windows |
 | 72 | PNG Export | الجميع | — | — | ✓ | لا | **L1/P21** | `export-png-jpg-non-blank` |
 | 73 | JPG Export | الجميع | — | — | ✓ | لا | **L1/P21** | كذلك |
 | 74 | PDF Export | K | K: e2e exports | — | ✓ | لا | **L1/P21** | `export-pdf-opens` + رسترة فعلية |
@@ -94,7 +94,7 @@
 | 82 | استيراد PSD | H | H: import + psd crate | — | ✓ | لا | L2/P13 | قراءة PSD مولّد |
 | 83 | استيراد PDF | H | H: import pdf | — | ✓ | لا | L2/P14 | رسترة صفحات PDF |
 | 84 | استيراد 7z | B | B: py7zr (LGPL — بديل مطلوب) | — | ✓ | لا | L2/P15 (بتقييم بديل متساهل) | أرشيف 7z تجريبي |
-| 85 | File Validation / Corrupt / Size Limits | Z | — | — | ✓ | لا | **L1/P15** | `import-rejects-corrupt-and-oversize` |
+| 85 | File Validation / Corrupt / Size Limits | Z | — | — | ✓ | لا | **L1/P15** | `import-rejects-corrupt` + `import-rejects-oversize` + `zip-rejects-path-traversal` |
 | 86 | Path Traversal Protection | K | K: resolveSafeZipEntryTarget | مواصفة | ✓ | لا | **L1/P15** | `zip-rejects-path-traversal` |
 
 ## ميزات ZENITH AUTONOMOUS AI AGENT

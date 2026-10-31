@@ -175,7 +175,9 @@ export const useStore = create<AppState>((set, get) => {
 
     async openPage(pageId) {
       const st: PageState = await api().pageGet(pageId);
-      set({ currentPageId: pageId, layers: st.layers, textBlocks: st.textBlocks, regions: st.regions, masks: st.masks, selectedLayerId: null });
+      // مراجعة R2: سجل التراجع خاص بالصفحة — لا يعبر الصفحات
+      cmdStack?.clear();
+      set({ currentPageId: pageId, layers: st.layers, textBlocks: st.textBlocks, regions: st.regions, masks: st.masks, selectedLayerId: null, historyLen: 0, redoLen: 0 });
     },
 
     async addTextLayer(x = 60, y = 60) {
@@ -235,11 +237,14 @@ export const useStore = create<AppState>((set, get) => {
       const idx = layers.findIndex((l) => l.id === selectedLayerId);
       if (idx < 0) return;
       const before = { ...layers[idx]! };
+      if (!before.bbox) return; // مراجعة R2: طبقات بلا bbox (مثل clean) لا تُحرّك
       const l = layers[idx]!;
       const next = [...layers];
-      next[idx] = { ...l, bbox: { ...l.bbox!, x: l.bbox!.x + dx, y: l.bbox!.y + dy } };
+      const newBbox = { ...l.bbox!, x: l.bbox!.x + dx, y: l.bbox!.y + dy };
+      next[idx] = { ...l, bbox: newBbox };
       set({ layers: next });
-      get().applyCmd('layer:move', { id: selectedLayerId, bbox: next[idx]!.bbox }, { id: selectedLayerId, bbox: before.bbox }, 'تحريك طبقة');
+      // مراجعة R2: صيغة موحدة {id, patch} ليعمل undo/redo فعلاً
+      get().applyCmd('layer:move', { id: selectedLayerId, patch: { bbox: newBbox } }, { id: selectedLayerId, patch: { bbox: before.bbox } }, 'تحريك طبقة');
       void persistPage();
     },
 
@@ -270,7 +275,7 @@ export const useStore = create<AppState>((set, get) => {
       const next = [...layers];
       next[idx] = { ...next[idx]!, visible: !before };
       set({ layers: next });
-      get().applyCmd('layer:visible', { id: layerId, visible: !before }, { id: layerId, visible: before }, 'إظهار/إخفاء');
+      get().applyCmd('layer:visible', { id: layerId, patch: { visible: !before } }, { id: layerId, patch: { visible: before } }, 'إظهار/إخفاء');
       void persistPage();
     },
 
@@ -325,8 +330,24 @@ export const useStore = create<AppState>((set, get) => {
     },
 
     applyCmd(kind, payload, inverse, label) {
-      cmdStack?.execute(kind, payload, inverse, label);
+      const cmd = cmdStack?.execute(kind, payload, inverse, label);
       set({ historyLen: cmdStack?.undoCount ?? 0, redoLen: cmdStack?.canRedo ? 1 : 0 });
+      // مراجعة R2: تثبيت السجل في قاعدة المشروع (يبقى بعد الإغلاق)
+      if (cmd) {
+        const { currentProject, currentPageId } = get();
+        if (currentProject) {
+          void api().historyPush({
+            projectId: currentProject.id,
+            pageId: currentPageId,
+            kind: cmd.kind,
+            payload: cmd.payload,
+            inverse: cmd.inverse,
+            label: cmd.label,
+            actor: cmd.actor,
+            providerId: cmd.providerId,
+          });
+        }
+      }
     },
   };
 });

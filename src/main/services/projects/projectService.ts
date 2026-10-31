@@ -404,10 +404,11 @@ export class ProjectService {
   listHistory(projectId: string): HistoryEntry[] {
     const { db } = this.openProject(projectId);
     try {
+      // الأحدث أولاً ثم نعيد الترتيب الزمني — مراجعة R2 (كان يعرض الأقدم ٥٠٠ فقط)
       const rows = db
-        .prepare(`SELECT * FROM history ORDER BY ts ASC LIMIT 500`)
+        .prepare(`SELECT * FROM history ORDER BY ts DESC LIMIT 500`)
         .all() as any[];
-      return rows.map((r) => ({
+      return rows.reverse().map((r) => ({
         id: r.id,
         projectId,
         pageId: r.page_id,
@@ -486,18 +487,19 @@ export class ProjectService {
     const meta = this.getMeta(projectId);
     if (!meta) throw new Error(`PROJECT_NOT_FOUND:${projectId}`);
     const files: Record<string, Uint8Array> = {};
-    const walk = (rel: string) => {
-      const abs = join(meta.dirPath, rel);
+    // مفاتيح POSIX دائماً ('/') — مراجعة R3: join ينتج '\' على Windows فيكسر restore
+    const walk = (relParts: string[]) => {
+      const abs = join(meta.dirPath, ...relParts);
       const st = statSync(abs);
       if (st.isDirectory()) {
-        for (const e of readdirSync(abs)) walk(join(rel, e));
+        for (const e of readdirSync(abs)) walk([...relParts, e]);
       } else if (st.isFile() && st.size < 64 * 1024 * 1024) {
-        files[rel] = new Uint8Array(readFileSync(abs));
+        files[relParts.join('/')] = new Uint8Array(readFileSync(abs));
       }
     };
     for (const entry of readdirSync(meta.dirPath)) {
       if (entry === 'backups') continue; // لا نسخ احتياطية داخل النسخ الاحتياطية
-      walk(entry);
+      walk([entry]);
     }
     const zipped = zipSync(files, { level: 6 });
     const file = join(meta.dirPath, 'backups', `backup-${Date.now()}.zip`);

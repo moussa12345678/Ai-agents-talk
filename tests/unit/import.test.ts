@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { zipSync } from 'fflate';
-import { naturalCompare, safeEntryName, isJunkPath, ImportService } from '@main/services/import/importService';
+import { naturalCompare, safeEntryName, isJunkPath, ImportService, LIMITS } from '@main/services/import/importService';
 import { generateSamplePage } from '@main/services/images/imageService';
 import { makeContext, makeProjectWithPages } from '../helpers/context';
 
@@ -138,6 +138,27 @@ describe('ImportService', () => {
       const report = await importer.importFolder(chapterId, src);
       expect(report.imported).toEqual(['good.png']);
       expect(report.rejected.some((r) => r.reason.startsWith('CORRUPT'))).toBe(true);
+    } finally {
+      opened.db.close();
+    }
+  });
+
+  it('import-rejects-oversize: ملف يتجاوز حد الحجم يرفض (بلا قراءة)', async () => {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 0, names: [] });
+    const src = join(meta.dirPath, 'work', 'src-big');
+    mkdirSync(src, { recursive: true });
+    // ملف أكبر من الحد (100MB) — كتابة سريعة بمحتوى متكرر (بدون ضغط واقعي)
+    const big = Buffer.alloc(LIMITS.maxImageBytes + 1024, 7);
+    writeFileSync(join(src, 'huge.png'), big);
+    const good = await generateSamplePage(60, 90, 3);
+    writeFileSync(join(src, 'ok.png'), good);
+    const opened = ctx.projects.openProject(meta.id);
+    const importer = new ImportService(meta.dirPath, opened.db, ctx.projects.insertPage.bind(ctx.projects));
+    try {
+      const report = await importer.importFolder(chapterId, src);
+      expect(report.imported).toEqual(['ok.png']);
+      expect(report.rejected.some((r) => r.reason === 'FILE_TOO_LARGE')).toBe(true);
     } finally {
       opened.db.close();
     }

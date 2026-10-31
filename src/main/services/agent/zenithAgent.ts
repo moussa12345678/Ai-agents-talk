@@ -135,12 +135,17 @@ export class ZenithAgent {
 
       case 'detect': {
         this.patch({ running: true, task: 'detecting', phase: 'EXECUTE' });
+        // حرس الوضع (مراجعة R2): مشروع/صفحة editing-only لا تستدعي كشفاً — لا استثناء
+        const metaDetect = this.projects.getMeta(projectId);
+        if (metaDetect?.mode === 'editing') {
+          return { note: 'المشروع في وضع التحرير فقط — الاكتشاف متاح عند تفعيل وضع الترجمة.' };
+        }
         try {
           const pages = this.scopePages(projectId, ctx, parsed.scope);
           for (const pageId of pages) {
             await this.withRetry('detect', async () => {
               const page = this.projects.getPageDb(projectId, pageId);
-              if (!page) return;
+              if (!page || page.mode === 'editing') return; // Mode A صفحة: تخطي صامت موثق
               const result = await this.gateway.call('detection', { image: { path: page.originalPath } }, { runId: `agent:${projectId}` });
               const { db } = this.projects.openProject(projectId);
               try {
