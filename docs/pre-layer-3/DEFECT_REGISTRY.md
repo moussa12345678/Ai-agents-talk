@@ -34,6 +34,29 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-022 | INFO | CI | No coverage threshold; eslint warnings pass CI (no --max-warnings=0) | P02-06 | P02 | TBD | OPEN |
 | PL3-023 | INFO | CI | No BOM-regression guard (BOM was a real past defect) | P02-06 | P02 | TBD | OPEN |
 | PL3-024 | INFO | docs/commits | Cosmetic overstatements: L1 gateway "8"→7, "104 files"→108; 4d09c8c mislabeled docs (contains fonts/CI); e2fa5e8 "agent shaper injection" unverifiable | P02-02/03/04 | P02 | n/a | DOCUMENTED |
+| PL3-025 | CRITICAL* | pipeline/agent | AwaitingUserError deadlock: autonomy='manual' hardcoded; orchestrator parks on control(resume) that UI can't send (control no-ops while parked — jobId set only after run returns); ipcMain promise + jobs entry leak; agent stuck running:true (*runtime repro scheduled) | runtime.ts:195, orchestrator.ts:173-175, zenithAgent.ts:249/265 (P03-04) | P03 | analysis done | OPEN |
+| PL3-026 | HIGH | ipc/db | pageUpdateState upsert-only: deletes never persist; deleted layers/textBlocks resurrect on reload; deleteTextBlock never called | ipc.ts:239-255, projectService.ts:328 (P03-09) | P03 | TBD | OPEN |
+| PL3-027 | HIGH | pipeline/db | INSERT OR REPLACE INTO layers cascade-deletes child text_blocks (FK ON DELETE CASCADE) during typesetting step | runtime.ts:356 + schema.ts:68 (P03-06) | P03 | TBD | OPEN |
+| PL3-028 | HIGH | security/export | exportRun startsWith prefix-bypass — PoC VERIFIED (sibling dir + traversal); arbitrary mkdir+write | ipc.ts:388, exportService.ts:111 (P03-08) | P03 | TBD | OPEN (upgrades PL3-005) |
+| PL3-029 | MEDIUM | security/restore | projectRestore: unvalidated absolute zipFile → arbitrary read oracle; no size/entry limits | ipc.ts:202, projectService.ts:510 (P03-08) | P03 | TBD | OPEN (upgrades PL3-007) |
+| PL3-030 | MEDIUM | security/effects | effects.ts esc() identity — SVG XML injection into sharp (user-controlled colors) | effects.ts:25-27 (P03-08) | P03 | TBD | OPEN |
+| PL3-031 | MEDIUM | ipc | Destroyed-window send throws → misclassified AI_NETWORK retryable (billed) + jobs leak; run() lacks try/finally | main.ts:63, ipc.ts:120/142/147/158 (P03-04) | P03 | TBD | OPEN |
+| PL3-032 | MEDIUM | ai gateway | Abort/timeout misclassification (Error('TIMEOUT') ≠ AbortError → retried); backoff sleep ignores signal | openaiCompat.ts:34-41, gateway.ts:154 (P03-04) | P03 | TBD | OPEN |
+| PL3-033 | MEDIUM | agent | Agent detect state leak: early return before try/finally → permanently busy | zenithAgent.ts:137-142 (P03-04) | P03 | TBD | OPEN |
+| PL3-034 | MEDIUM | ipc/menu | 7 menu:* accelerators dead (broadcast, zero listeners); preload on() unknown→eventUsage mis-route | main.ts, preload.ts (P03-05) | P03 | TBD | OPEN |
+| PL3-035 | MEDIUM | db | Zero transactions (torn writes); no migration path; missing page_id/region_id indexes | P03-06 | P03 | TBD | OPEN |
+| PL3-036 | MEDIUM | db/tests | Schema-mirror covers PROJECT_SCHEMA only; APP_SCHEMA + api_usage DDL ×3 untested | database.ts:6-34, ipc.ts:125 (P03-06) | P03 | TBD | OPEN |
+| PL3-037 | MEDIUM | errors/UX | No IPC error envelope; path leakage to UI; job.error never rendered; retry-step/re-run NO-OPs; AiError.toJSON dead; i18n error.* unused | P03-07 | P03 | TBD | OPEN |
+| PL3-038 | MEDIUM | perf | No pixel-count cap; PSD ~960MB/layer OOM; no downscale before cloud upload | importService.ts:17, exportService.ts:175-184, runtime.ts:341 (P03-07) | P03 | TBD | OPEN |
+| PL3-039 | MEDIUM | renderer/db | No optimistic-concurrency version; stale full-snapshot upsert clobbers pipeline writes; no page:updated event | store.ts:69-73 (P03-09) | P03 | TBD | OPEN |
+| PL3-040 | LOW | undo | Redo depth=1; openPage clears stack; 200-cap silent; historyApply/restore dead | commandStack.ts:56/81, store.ts:320-334 (P03-09) | P03 | TBD | OPEN |
+| PL3-041 | LOW | renderer | StrictMode listener leak; ErrorBoundary reload never fires | store.ts:136, App.tsx:22 (P03-09) | P03 | TBD | OPEN |
+| PL3-042 | LOW | dead code | 60% exports dead; mockTypes.ts; debug readFileSync re-export; 18 dead symbols | P03-02 | P03 | TBD | OPEN |
+| PL3-043 | LOW | typesafety | Unvalidated pageIds → `!` deref ×6; style any-corruption; provider json any → '' translations | P03-03 | P03 | TBD | OPEN |
+| PL3-044 | LOW | tests/ui | Fake zenith drift (no historyPush, page:{}, any-typed) — enforce `const fake: ZenithApi` | P03-05 | P03 | TBD | OPEN |
+| PL3-045 | INFO | db schema | Dead tables bubbles/characters/font_profiles; edit_status stuck; ocr_result_id always NULL; glossary/meta never written | P03-06 | P03 | TBD | OPEN |
+| PL3-046 | INFO | i18n | ~40 hardcoded Arabic strings (~30% UI bypasses i18n) | P03-09 | P03 | TBD | OPEN |
+| PL3-047 | INFO | toolchain | Node MODULE_TYPELESS_PACKAGE_JSON warning (cosmetic) | P03-10 | P03 | n/a | DOCUMENTED |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*

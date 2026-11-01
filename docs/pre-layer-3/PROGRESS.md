@@ -5,8 +5,8 @@
 |---|---|---|---|---|
 | 01 | Repository Acquisition & Immutable Baseline | **PASSED** | ✅ P01-01…P01-10 | phase-01/ACQUISITION_REPORT.md |
 | 02 | Complete Git History & PR Audit | **PASSED** | ✅ P02-01…P02-10 | phase-02/GIT_AUDIT_REPORT.md |
-| 03 | Full Static Code Audit | PENDING | | phase-03/ |
-| 04 | Full Test Suite Replay | PENDING | | phase-04/ |
+| 03 | Full Static Code Audit | **PASSED** | ✅ P03-01…P03-10 | phase-03/STATIC_AUDIT_REPORT.md |
+| 04 | Full Test Suite Replay | **PASSED** (177/177 live ×2) | ✅ P04-01…P04-10 | phase-04/TEST_REPLAY_REPORT.md |
 | 05 | GitHub Actions & Workspace Audit | PENDING | | phase-05/ |
 | 06 | Electron & Windows Security Audit | PENDING | | phase-06/ |
 | 07 | SQLite & Data Integrity Audit | PENDING | | phase-07/ |
