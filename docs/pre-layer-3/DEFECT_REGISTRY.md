@@ -86,6 +86,21 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-074 | LOW | packaging | Sourcemaps shipped in prod asar (8.1MB, main source disclosure); no prod build mode/minify | build.mjs + builder files (P06-05/09) | P06 | TBD | OPEN |
 | PL3-075 | LOW | dead code | Version hardcoded '0.1.0-layer1'; devMockProvider setting dead; dead .env vars; subset wasm 683KB unused | ipc.ts:167 etc. (P06-05/09/06) | P06 | TBD | OPEN |
 | PL3-076 | INFO | supply chain | No trustedDependencies allow-list; no prebuild-presence CI guard; renderer state hydration unvalidated (U+202E spoofing) | P06-06/04 | P06 | TBD | OPEN |
+| PL3-077 | HIGH | pipeline | Typesetting stale-snapshot clobber RUNTIME-PROVEN: full stale objects written back after layout await — user text typed meanwhile silently lost | runtime.ts:414-426 (P07-05 live) | P07 | mechanism proven | OPEN (proves PL3-039) |
+| PL3-078 | HIGH | services | No delete APIs (layer/region/page/chapter); deleteTextBlock 0 callers; Mask has NO write API at all | P07-02 CRUD matrix | P07 | TBD | OPEN |
+| PL3-079 | MEDIUM | ipc/textImport | textImport off-by-one: accepts 0-based and 1-based (0-based lands one page early); out-of-range silently skipped | ipc.ts:256-295 (P07-09 static verify) | P07 | TBD | OPEN |
+| PL3-080 | MEDIUM | services | Silent-ignore update gaps: text_blocks drops region_id/layer_id; regions drops language/direction/script; upsertRegion can never update edit_status/locked | projectService.ts:358 (P07-02/05) | P07 | TBD | OPEN |
+| PL3-081 | HIGH | ipc/db | Torn pageUpdateState RUNTIME-PROVEN (layer moved + old text kept = user text lost); transaction wrapper = zero loss (fix proven) | ipc.ts:239-255 (P07-03 kill -9) | P07 | mechanism+fix proven | OPEN |
+| PL3-082 | MEDIUM | pipeline | Rerun duplicates + oldest-draft-wins materialization; orphan ocr_results invisible | runtime.ts (P07-03) | P07 | TBD | OPEN |
+| PL3-083 | MEDIUM | export | Export non-atomic: partial files (torn PDF 69/300MB), job row only on success, no target cleanup | exportService (P07-03) | P07 | TBD | OPEN |
+| PL3-084 | MEDIUM | backup | Backup non-atomic (no temp+rename); no WAL checkpoint pre-zip; >64MB silent skip (strict <, no notify); torn zenith.db = project permanently unopenable | projectService.ts:496-507 (P07-03/04) | P07 | TBD | OPEN |
+| PL3-085 | HIGH | ai pipeline | inpaintPolicy.decideInpaint/perPageUsd = DEAD CODE (tests only); pipeline cleanup bypasses per-page cap entirely | P07-08 live | P07 | TBD | OPEN |
+| PL3-086 | MEDIUM | ai budget | Budget bugs: cost charged on error/cancelled attempts; pre-call check only; per-runId bypass; in-memory restart replenish; negative budget locks gateway | gateway/ipc (P07-08 live) | P07 | TBD | OPEN |
+| PL3-087 | MEDIUM | db schema | Zero CHECK constraints (24 tables); 8 dangling FK cols (orphan vectors); 1 secondary index only; newId non-crypto | P07-01 live probes | P07 | TBD | OPEN |
+| PL3-088 | MEDIUM | restore | No entry/total size caps (10k entries + bomb accepted); C:/x keys accepted; `..` substring false-rejects | projectService (P07-04) | P07 | TBD | OPEN |
+| PL3-089 | MEDIUM | history | History PERSISTED-BUT-INERT: zero readers; historyApply empty stub; ADR-0007 undoability claim false; undo-after-restart impossible | P07-07 | P07 | TBD | OPEN |
+| PL3-090 | LOW | db | busy_timeout implicit 5s = main-thread freeze on contention; DEFERRED txn BUSY_SNAPSHOT hazard | P07-05/10 | P07 | TBD | OPEN |
+| PL3-091 | INFO | db | user_version=1 stamped unconditionally → downgrades v2 DBs (migration blocker; remove first) | database.ts:42/53 (P07-10 live) | P07 | TBD | OPEN |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*
