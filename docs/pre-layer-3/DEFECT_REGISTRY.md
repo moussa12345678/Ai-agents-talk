@@ -34,9 +34,9 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-022 | INFO | CI | No coverage threshold; eslint warnings pass CI (no --max-warnings=0) | P02-06 | P02 | TBD | OPEN |
 | PL3-023 | INFO | CI | No BOM-regression guard (BOM was a real past defect) | P02-06 | P02 | TBD | OPEN |
 | PL3-024 | INFO | docs/commits | Cosmetic overstatements: L1 gateway "8"→7, "104 files"→108; 4d09c8c mislabeled docs (contains fonts/CI); e2fa5e8 "agent shaper injection" unverifiable | P02-02/03/04 | P02 | n/a | DOCUMENTED |
-| PL3-025 | CRITICAL* | pipeline/agent | AwaitingUserError deadlock: autonomy='manual' hardcoded; orchestrator parks on control(resume) that UI can't send (control no-ops while parked — jobId set only after run returns); ipcMain promise + jobs entry leak; agent stuck running:true (*runtime repro scheduled) | runtime.ts:195, orchestrator.ts:173-175, zenithAgent.ts:249/265 (P03-04) | P03 | analysis done | OPEN |
-| PL3-026 | HIGH | ipc/db | pageUpdateState upsert-only: deletes never persist; deleted layers/textBlocks resurrect on reload; deleteTextBlock never called | ipc.ts:239-255, projectService.ts:328 (P03-09) | P03 | TBD | OPEN |
-| PL3-027 | HIGH | pipeline/db | INSERT OR REPLACE INTO layers cascade-deletes child text_blocks (FK ON DELETE CASCADE) during typesetting step | runtime.ts:356 + schema.ts:68 (P03-06) | P03 | TBD | OPEN |
+| PL3-025 | CRITICAL | pipeline/agent | AwaitingUserError deadlock RUNTIME-CONFIRMED: editing step parks unconditionally (autonomy 'manual' hardcoded); run() never returns; renderer calls pipelineControl 0× and jobId invisible until too late; stop() lies (state→idle while parked); jobs-map leak. Restart-only recovery | runtime.ts:194-195, orchestrator.ts:173-175, zenithAgent.ts:249/265; P04-08 runtime proof (5 probes) | P03/P04 | root cause sharpened | OPEN |
+| PL3-026 | HIGH | ipc/db | pageUpdateState upsert-only: deletes never persist — RUNTIME-PROVEN (deleted block+layer resurrect on reopen); deleteTextBlock never called | ipc.ts:239-255, projectService.ts:328; P04-06 live proof | P03/P04 | mechanism proven | OPEN |
+| PL3-027 | HIGH | pipeline/db | OR-REPLACE + FK cascade wipes child text_blocks — CORRECTED: dangerous path is `cleanup` (id ':clean'), NOT typesetting (safe ON CONFLICT); live-proven 1→0 wipe | runtime.ts:356 + schema.ts:68; P04-06 runtime proof | P03/P04 | mechanism proven | OPEN (label corrected) |
 | PL3-028 | HIGH | security/export | exportRun startsWith prefix-bypass — PoC VERIFIED (sibling dir + traversal); arbitrary mkdir+write | ipc.ts:388, exportService.ts:111 (P03-08) | P03 | TBD | OPEN (upgrades PL3-005) |
 | PL3-029 | MEDIUM | security/restore | projectRestore: unvalidated absolute zipFile → arbitrary read oracle; no size/entry limits | ipc.ts:202, projectService.ts:510 (P03-08) | P03 | TBD | OPEN (upgrades PL3-007) |
 | PL3-030 | MEDIUM | security/effects | effects.ts esc() identity — SVG XML injection into sharp (user-controlled colors) | effects.ts:25-27 (P03-08) | P03 | TBD | OPEN |
@@ -57,6 +57,14 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-045 | INFO | db schema | Dead tables bubbles/characters/font_profiles; edit_status stuck; ocr_result_id always NULL; glossary/meta never written | P03-06 | P03 | TBD | OPEN |
 | PL3-046 | INFO | i18n | ~40 hardcoded Arabic strings (~30% UI bypasses i18n) | P03-09 | P03 | TBD | OPEN |
 | PL3-047 | INFO | toolchain | Node MODULE_TYPELESS_PACKAGE_JSON warning (cosmetic) | P03-10 | P03 | n/a | DOCUMENTED |
+| PL3-048 | HIGH | ai gateway | Provider pricing hardcoded NULL in upsert → budgetUsd enforcement UNREACHABLE in production (only requests-cap works) | providerRegistry/ipc upsert, P04-03 V-probe | P04 | TBD | OPEN |
+| PL3-049 | MEDIUM | ai provider | 200-OK with content "" → silent empty translation stored as success | openaiCompat.ts, P04-03 V3 live | P04 | TBD | OPEN |
+| PL3-050 | MEDIUM | ai provider | 200-OK HTML body → res.json() throws → misclassified AI_NETWORK retryable → 3 burned retries | openaiCompat.ts:53, P04-03 V4 live | P04 | TBD | OPEN |
+| PL3-051 | LOW | ai provider | Chat request body lacks max_tokens/response_format; auth+body shape unpinned by tests | P04-03 V5 | P04 | TBD | OPEN |
+| PL3-052 | LOW | agent NLU | Arabic router rigid: diacritics (اِكْتَشِف), lexical variants (اقتل النص), unanchored stop (توقف الآن) all → unknown; ambiguity untested | P04-04 live probes | P04 | TBD | OPEN |
+| PL3-053 | LOW | tests/typography | Assertion traps: rlig-kill escapes shaping tests (lam-alef length===4 coincidental); autofit no-maximality; overlap test misses x-accumulation removal | P04-01 probes | P04 | TBD | OPEN |
+| PL3-054 | INFO | import | unzipSync decompresses fully BEFORE entry-count check (guard order fragile — zip-bomb window) | P04-02 | P04 | TBD | OPEN |
+| PL3-055 | INFO | tests hygiene | tests/tmp accumulates (22 dirs) — no cleanup between runs | P04-02 | P04 | TBD | OPEN |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*
