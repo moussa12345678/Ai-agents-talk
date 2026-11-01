@@ -25,6 +25,15 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-013 | INFO | security | CSP style-src 'unsafe-inline'; no setWindowOpenHandler/will-navigate guard | index.html:5, main.ts (P01-07) | P01 | TBD | OPEN |
 | PL3-014 | INFO | tests | Static test-count discrepancy between two independent counters (176 vs 177); live run to resolve in Phase 04 | P01-09 vs P01-10 | P01 | TBD | OPEN |
 | PL3-015 | INFO | repo hygiene | comms branch = 6 orphan swarm-bus commits (data-only, "never merge"); old local clone had 145 mode-bit-only dirty files (sandbox artifact) | git log origin/comms | P01 | n/a | DOCUMENTED |
+| PL3-016 | HIGH | docs integrity | L2 final report overclaims: §12 "commands available to agent+IPC+tests" false (engines test-only); §6 "7 new Arabic agent commands" = parse-only regex; §16 "mask tools via existing IPC" false (no mask-write IPC) | L2_FINAL_REPORT §12/§6/§16 vs import graph (P02-05) | P02 | TBD | OPEN |
+| PL3-017 | MEDIUM | agent | 7 new agent intents have NO executor: fall through to L1 stub returning "مخطط تنفيذه الكامل في الطبقة 2/5" | zenithAgent.ts:272-275 default branch (P02-05) | P02 | TBD | OPEN |
+| PL3-018 | MEDIUM | multiple | L1-declared defects ALL still open: providerTest bypasses gateway (ipc.ts:329); OCR no dedupe (runtime.ts:249); usage store no eviction; backup >64MB silent skip (projectService.ts:496); hardcoded Arabic App.tsx:22; `any` lint warnings | P02-04 cross-check | P02 | TBD | OPEN |
+| PL3-019 | LOW | CI | Secret scan: 3 prefixes only, misses .md/.env.example/.ps1/.sql/root; local-AI scan only exact quoted package names | ci.yml:27-40 (P02-06) | P02 | TBD | OPEN |
+| PL3-020 | LOW | git hygiene | .gitignore missing `*.db`, `*.sqlite`, `*.sqlite3`, `*.tsbuildinfo` | P02-09 | P02 | TBD | OPEN |
+| PL3-021 | INFO | packaging | NSIS installer never built — only win-unpacked dir; dist:win target not in workflow | P02-03/P02-06 | P02 | TBD | OPEN |
+| PL3-022 | INFO | CI | No coverage threshold; eslint warnings pass CI (no --max-warnings=0) | P02-06 | P02 | TBD | OPEN |
+| PL3-023 | INFO | CI | No BOM-regression guard (BOM was a real past defect) | P02-06 | P02 | TBD | OPEN |
+| PL3-024 | INFO | docs/commits | Cosmetic overstatements: L1 gateway "8"→7, "104 files"→108; 4d09c8c mislabeled docs (contains fonts/CI); e2fa5e8 "agent shaper injection" unverifiable | P02-02/03/04 | P02 | n/a | DOCUMENTED |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*

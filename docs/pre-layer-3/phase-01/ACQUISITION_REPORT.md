@@ -9,13 +9,13 @@
 |---|---|---|
 | Repo | moussa12345678/Ai-agents-talk (private) | GitHub API HTTP 200 |
 | Default branch | main @ `a12ae179f55d7a177aa5ec2e0bb62e688fe2a47d` | fresh clone |
-| PR #1 | MERGED 2026-11-01T09:31:52Z, merge commit `a12ae17`, head `bcebb5e`, 5 commits, 42 files, +4330/−5 | GitHub API |
+| PR #1 | MERGED (GitHub `merged_at` 2026-11-01T09:31:52Z; merge commit author date 09:31:52 +0100), merge commit `a12ae17`, head `bcebb5e`, 5 commits, 42 files, +4330/−5 | GitHub API + git object |
 | Tag `layer-1/baseline` | → `23ece58`, tree byte-identical to `61cddbd` (`3ce938e`) | git rev-parse |
 | Tag `pre-layer-3/baseline-input` | → `a12ae17` (NEW, pushed, immutable reference) | git tag/push |
 | Branches | main, comms (data-only orphan, "never merge"), layer-2/independent-audit | git branch -a |
 | Merge completeness | `a12ae17^{tree}` == `bcebb5e^{tree}` == `f9da5c6` — PR content 100% in main | git rev-parse |
 | Integrity | `git fsck --full` clean; 145 tracked files; 0 empty; 0 >1MB; no submodules/LFS | P01-01 |
-| No secrets in history | full 12-commit `git log --all -p` pattern scan: clean | P01-07 |
+| No secrets in history | full-history `git log --all -p` scan (all 18 commits: 12 main-line + 6 comms): clean | P01-07 |
 | Old local clone | 0 unpushed commits; 145 dirty files are **mode-bit only (644→755)**, zero content changes | verified |
 
 ## 2. The 5 Deletions in PR #1 (explained)
