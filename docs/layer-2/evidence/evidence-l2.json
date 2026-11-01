@@ -1,0 +1,17 @@
+{
+  "evidence": "l2-arabic-text-effects",
+  "font": "NotoSansArabic-VF.ttf",
+  "text": "سلام يا قارئ المانغا",
+  "lines": 1,
+  "fontSize": 44,
+  "overflow": false,
+  "effects": [
+    "shadow",
+    "outline",
+    "gradient"
+  ],
+  "width": 620,
+  "height": 200,
+  "darkInkPixels": 117586,
+  "warmGradientPixels": 449
+}

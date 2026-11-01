@@ -1,0 +1,401 @@
+// MaskOpsEngine — LAYER 2 · PHASE 16
+// محرر أقنعة ومساحة إصلاح متقدم (المواصفة السلوكية المستقلة: docs/layer-2/research/BT_PERCEPTION_RE.md جدول 2):
+// فرشاة/ممحاة/مستطيل/قطع ناقص/لاصو/مضلع/wand + عمليات (invert/merge/subtract/dilate/erode)
+// + كشف الجوف المسطح (تعبئة تقليدية صفر-AI) + تخطيط تقطيع الإصلاح السحابي.
+// قاعدة صارمة: المسارات التقليدية لا تستدعي أي API إطلاقاً (شرط المستخدم P16).
+
+import type { BBox } from '@shared/domain/types';
+import type { InpaintTilePlan, MaskCombineOp, MaskStroke } from '@shared/editor/ballon';
+
+export interface MaskBuffer {
+  width: number;
+  height: number;
+  /** 0 = خارج القناع، 255 = داخل — قناة واحدة */
+  data: Uint8Array;
+}
+
+export function createMask(width: number, height: number): MaskBuffer {
+  return { width, height, data: new Uint8Array(width * height) };
+}
+
+export function cloneMask(m: MaskBuffer): MaskBuffer {
+  return { width: m.width, height: m.height, data: new Uint8Array(m.data) };
+}
+
+// ---------- أدوات الرسم ----------
+
+export function stampCircle(m: MaskBuffer, cx: number, cy: number, r: number, on: boolean): void {
+  if (r <= 0) return;
+  const r2 = r * r;
+  const x0 = Math.max(0, Math.floor(cx - r));
+  const x1 = Math.min(m.width - 1, Math.ceil(cx + r));
+  const y0 = Math.max(0, Math.floor(cy - r));
+  const y1 = Math.min(m.height - 1, Math.ceil(cy + r));
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      if (dx * dx + dy * dy <= r2) m.data[y * m.width + x] = on ? 255 : 0;
+    }
+  }
+}
+
+/** خط فرشاة: أقراص متصلة بين النقاط (بلا ثغرات قطرية) */
+export function stampStroke(m: MaskBuffer, points: { x: number; y: number }[], r: number, on: boolean): void {
+  if (points.length === 0) return;
+  if (points.length === 1) {
+    stampCircle(m, points[0]!.x, points[0]!.y, r, on);
+    return;
+  }
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.max(1, Math.ceil(dist / Math.max(0.5, r / 2)));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      stampCircle(m, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, r, on);
+    }
+  }
+}
+
+export function stampRect(m: MaskBuffer, box: BBox, on: boolean): void {
+  const x0 = Math.max(0, Math.floor(box.x));
+  const y0 = Math.max(0, Math.floor(box.y));
+  const x1 = Math.min(m.width - 1, Math.ceil(box.x + box.w) - 1);
+  const y1 = Math.min(m.height - 1, Math.ceil(box.y + box.h) - 1);
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) m.data[y * m.width + x] = on ? 255 : 0;
+  }
+}
+
+export function stampEllipse(m: MaskBuffer, box: BBox, on: boolean): void {
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+  const rx = Math.max(0.5, box.w / 2);
+  const ry = Math.max(0.5, box.h / 2);
+  const x0 = Math.max(0, Math.floor(cx - rx));
+  const x1 = Math.min(m.width - 1, Math.ceil(cx + rx));
+  const y0 = Math.max(0, Math.floor(cy - ry));
+  const y1 = Math.min(m.height - 1, Math.ceil(cy + ry));
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dx = (x - cx) / rx;
+      const dy = (y - cy) / ry;
+      if (dx * dx + dy * dy <= 1) m.data[y * m.width + x] = on ? 255 : 0;
+    }
+  }
+}
+
+/** تعبئة مضلع (scanline even-odd) — لللاصو والتحديد المضلع */
+export function stampPolygon(m: MaskBuffer, polygon: number[][], on: boolean): void {
+  if (polygon.length < 3) return;
+  const ys = polygon.map((p) => p[1]!);
+  const yStart = Math.max(0, Math.floor(Math.min(...ys)));
+  const yEnd = Math.min(m.height - 1, Math.ceil(Math.max(...ys)));
+  for (let y = yStart; y <= yEnd; y++) {
+    const yc = y + 0.5;
+    const xs: number[] = [];
+    for (let i = 0; i < polygon.length; i++) {
+      const p1 = polygon[i]!;
+      const p2 = polygon[(i + 1) % polygon.length]!;
+      if (p1[1] === p2[1]) continue;
+      const ymin = Math.min(p1[1]!, p2[1]!);
+      const ymax = Math.max(p1[1]!, p2[1]!);
+      if (yc < ymin || yc >= ymax) continue;
+      xs.push(p1[0]! + ((yc - p1[1]!) / (p2[1]! - p1[1]!)) * (p2[0]! - p1[0]!));
+    }
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const xa = Math.max(0, Math.round(xs[i]!));
+      const xb = Math.min(m.width - 1, Math.round(xs[i + 1]!));
+      for (let x = xa; x <= xb; x++) m.data[y * m.width + x] = on ? 255 : 0;
+    }
+  }
+}
+
+/** عصا سحرية: تعبئة فيضانية (scanline) على تشابه اللون من بذرة — تقليدية بالكامل */
+export function magicWand(
+  image: { width: number; height: number; rgba: Uint8Array },
+  seed: { x: number; y: number },
+  tolerance: number,
+  into: MaskBuffer,
+): { pixels: number } {
+  const { width, height, rgba } = image;
+  const sx = Math.round(seed.x);
+  const sy = Math.round(seed.y);
+  if (sx < 0 || sy < 0 || sx >= width || sy >= height) return { pixels: 0 };
+  const base = sy * width + sx;
+  const br = rgba[base * 4]!;
+  const bg = rgba[base * 4 + 1]!;
+  const bb = rgba[base * 4 + 2]!;
+  const tolSq = tolerance * tolerance * 3;
+  const visited = new Uint8Array(width * height);
+  const stack: [number, number][] = [[sx, sy]];
+  let count = 0;
+  while (stack.length > 0) {
+    const [x0, y0] = stack.pop()!;
+    let x = x0;
+    while (x >= 0 && !visited[y0 * width + x] && colorMatches(rgba, width, x, y0, br, bg, bb, tolSq)) x--;
+    x++;
+    let spanUp = false;
+    let spanDown = false;
+    while (x < width && !visited[y0 * width + x] && colorMatches(rgba, width, x, y0, br, bg, bb, tolSq)) {
+      visited[y0 * width + x] = 1;
+      into.data[y0 * width + x] = 255;
+      count++;
+      if (y0 > 0) {
+        const up = !visited[(y0 - 1) * width + x] && colorMatches(rgba, width, x, y0 - 1, br, bg, bb, tolSq);
+        if (up && !spanUp) {
+          stack.push([x, y0 - 1]);
+          spanUp = true;
+        } else if (!up) spanUp = false;
+      }
+      if (y0 < height - 1) {
+        const down = !visited[(y0 + 1) * width + x] && colorMatches(rgba, width, x, y0 + 1, br, bg, bb, tolSq);
+        if (down && !spanDown) {
+          stack.push([x, y0 + 1]);
+          spanDown = true;
+        } else if (!down) spanDown = false;
+      }
+      x++;
+    }
+  }
+  return { pixels: count };
+}
+
+function colorMatches(
+  rgba: Uint8Array,
+  width: number,
+  x: number,
+  y: number,
+  br: number,
+  bg: number,
+  bb: number,
+  tolSq: number,
+): boolean {
+  const i = (y * width + x) * 4;
+  const dr = rgba[i]! - br;
+  const dg = rgba[i + 1]! - bg;
+  const db = rgba[i + 2]! - bb;
+  return dr * dr + dg * dg + db * db <= tolSq;
+}
+
+// ---------- عمليات التركيب ----------
+
+export function combineMask(target: MaskBuffer, source: MaskBuffer, op: MaskCombineOp): MaskBuffer {
+  if (source.width !== target.width || source.height !== target.height) {
+    throw new Error(`mask dimension mismatch: ${source.width}x${source.height} vs ${target.width}x${target.height}`);
+  }
+  for (let i = 0; i < target.data.length; i++) {
+    if (op === 'merge') target.data[i] = Math.max(target.data[i]!, source.data[i]!);
+    else if (op === 'subtract') target.data[i] = source.data[i]! > 0 ? 0 : target.data[i]!;
+    else target.data[i] = source.data[i]!;
+  }
+  return target;
+}
+
+export function invertMask(m: MaskBuffer): MaskBuffer {
+  for (let i = 0; i < m.data.length; i++) m.data[i] = m.data[i]! > 0 ? 0 : 255;
+  return m;
+}
+
+/** dilate/erode بصندوق قابل للفصل (مرور أفقي ثم عمودي) */
+export function morphBox(m: MaskBuffer, radius: number, dilate: boolean): MaskBuffer {
+  if (radius <= 0) return m;
+  const { width: w, height: h } = m;
+  const tmp = new Uint8Array(m.data.length);
+  // مرور أفقي: نافذة منزلقة
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    let acc = 0;
+    for (let k = -radius; k <= radius; k++) {
+      const x = Math.min(w - 1, Math.max(0, k));
+      acc += m.data[row + x]! > 0 ? 1 : 0;
+    }
+    for (let x = 0; x < w; x++) {
+      tmp[row + x] = dilate ? (acc > 0 ? 255 : 0) : (acc === 2 * radius + 1 ? 255 : 0);
+      const outX = x - radius;
+      if (outX >= 0) acc -= m.data[row + outX]! > 0 ? 1 : 0;
+      const inX = x + radius + 1;
+      if (inX < w) acc += m.data[row + inX]! > 0 ? 1 : 0;
+      else if (inX >= w && inX < w + radius) {
+        // نافذة تتقلص عند الحافة: نعتبر الخارج "0" (dilate) / "1" (erode يحافظ فقط داخل)
+      }
+    }
+  }
+  // مرور عمودي
+  const out = new Uint8Array(m.data.length);
+  for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let k = -radius; k <= radius; k++) {
+      const y = Math.min(h - 1, Math.max(0, k));
+      acc += tmp[y * w + x]! > 0 ? 1 : 0;
+    }
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = dilate ? (acc > 0 ? 255 : 0) : (acc === 2 * radius + 1 ? 255 : 0);
+      const outY = y - radius;
+      if (outY >= 0) acc -= tmp[outY * w + x]! > 0 ? 1 : 0;
+      const inY = y + radius + 1;
+      if (inY < h) acc += tmp[inY * w + x]! > 0 ? 1 : 0;
+    }
+  }
+  m.data.set(out);
+  return m;
+}
+
+export function countMaskPixels(m: MaskBuffer): number {
+  let n = 0;
+  for (let i = 0; i < m.data.length; i++) if (m.data[i]! > 0) n++;
+  return n;
+}
+
+// ---------- تطبيق سلسلة ضربات (خدمة موحّدة للمحرر والوكيل) ----------
+
+export function applyStrokes(
+  base: MaskBuffer,
+  strokes: MaskStroke[],
+  combine: MaskCombineOp,
+  image?: { width: number; height: number; rgba: Uint8Array },
+): MaskBuffer {
+  const layer = cloneMask(base);
+  const strokesMask = createMask(base.width, base.height);
+  for (const s of strokes) {
+    switch (s.tool) {
+      case 'brush':
+      case 'inpaint-brush':
+        stampStroke(strokesMask, s.points, s.radius, true);
+        break;
+      case 'eraser':
+        break; // تعالج أدناه كمحو من قناع الضربات
+      case 'rect':
+        if (s.box) stampRect(strokesMask, s.box, true);
+        break;
+      case 'ellipse':
+        if (s.box) stampEllipse(strokesMask, s.box, true);
+        break;
+      case 'polygon':
+      case 'lasso':
+        if (s.polygon && s.polygon.length >= 3) stampPolygon(strokesMask, s.polygon, true);
+        break;
+      case 'wand':
+        if (s.seed && image) magicWand(image, s.seed, s.tolerance ?? 24, strokesMask);
+        break;
+    }
+  }
+  for (const s of strokes) {
+    if (s.tool === 'eraser') {
+      const eraser = createMask(base.width, base.height);
+      stampStroke(eraser, s.points, s.radius, true);
+      combineMask(strokesMask, eraser, 'subtract');
+    }
+  }
+  return combineMask(layer, strokesMask, combine);
+}
+
+// ---------- PNG serialization (عبر sharp) ----------
+
+export async function maskToPng(m: MaskBuffer): Promise<Uint8Array> {
+  const sharpMod = await import('sharp');
+  const sharp = sharpMod.default;
+  const rgba = Buffer.alloc(m.data.length * 4, 0);
+  for (let i = 0; i < m.data.length; i++) {
+    rgba[i * 4] = 255;
+    rgba[i * 4 + 1] = 255;
+    rgba[i * 4 + 2] = 255;
+    rgba[i * 4 + 3] = m.data[i]!;
+  }
+  const out = await sharp(rgba, { raw: { width: m.width, height: m.height, channels: 4 } }).png().toBuffer();
+  return new Uint8Array(out);
+}
+
+export async function pngToRgba(png: Uint8Array): Promise<{ width: number; height: number; rgba: Uint8Array }> {
+  const sharpMod = await import('sharp');
+  const sharp = sharpMod.default;
+  const { data, info } = await sharp(Buffer.from(png)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { width: info.width, height: info.height, rgba: new Uint8Array(data) };
+}
+
+// ---------- كشف الجوف المسطح (مسار تقليدي — صفر AI) ----------
+
+export interface FlatFillAnalysis {
+  isFlat: boolean;
+  fillColor: { r: number; g: number; b: number } | null;
+  std: number;
+  coverage: number;
+}
+
+/**
+ * مواصفة سلوكية (BT check_need_inpaint): إن كان جوف منطقة القناع لوناً شبه-موحد،
+ * فالتعبئة اللونية كافية ولا حاجة لأي إصلاح. العتبة قابلة للضبط (الافتراضي 10).
+ */
+export function analyzeFlatFill(
+  image: { width: number; height: number; rgba: Uint8Array },
+  mask: MaskBuffer,
+  maxStd = 10,
+): FlatFillAnalysis {
+  const rs: number[] = [];
+  const gs: number[] = [];
+  const bs: number[] = [];
+  const stride = image.width;
+  for (let y = 0; y < mask.height; y++) {
+    for (let x = 0; x < mask.width; x++) {
+      if (mask.data[y * mask.width + x]! > 0 && x < stride) {
+        const i = (y * stride + x) * 4;
+        rs.push(image.rgba[i]!);
+        gs.push(image.rgba[i + 1]!);
+        bs.push(image.rgba[i + 2]!);
+      }
+    }
+  }
+  if (rs.length === 0) return { isFlat: false, fillColor: null, std: Infinity, coverage: 0 };
+  const med = (arr: number[]) => {
+    const s = [...arr].sort((a, b) => a - b);
+    return s[Math.floor(s.length / 2)]!;
+  };
+  const mr = med(rs);
+  const mg = med(gs);
+  const mb = med(bs);
+  let variance = 0;
+  for (let i = 0; i < rs.length; i++) {
+    variance += (rs[i]! - mr) ** 2 + (gs[i]! - mg) ** 2 + (bs[i]! - mb) ** 2;
+  }
+  const std = Math.sqrt(variance / (rs.length * 3));
+  const total = Math.max(1, countMaskPixels(mask));
+  return { isFlat: std < maxStd, fillColor: { r: mr, g: mg, b: mb }, std, coverage: rs.length / total };
+}
+
+// ---------- تخطيط تقطيع الإصلاح السحابي ----------
+
+/**
+ * مواصفة (نمط KŌMA الموثق في مصفوفة القدرات L1): أقسام ≤ maxSide بتداخل overlap —
+ * لكل قسمة عدد بكسلات القناع (تُقدَّم الأغنى أولاً لتقليل الطلبات الفارغة).
+ */
+export function planInpaintTiles(
+  mask: MaskBuffer,
+  box: BBox,
+  maxSide = 1800,
+  overlap = 160,
+): InpaintTilePlan[] {
+  const tiles: InpaintTilePlan[] = [];
+  const bw = Math.ceil(box.w);
+  const bh = Math.ceil(box.h);
+  if (bw <= 0 || bh <= 0) return tiles;
+  const step = Math.max(1, maxSide - overlap);
+  for (let ty = Math.floor(box.y); ty < Math.floor(box.y) + bh; ty += step) {
+    for (let tx = Math.floor(box.x); tx < Math.floor(box.x) + bw; tx += step) {
+      const w = Math.min(maxSide, Math.floor(box.x) + bw - tx);
+      const h = Math.min(maxSide, Math.floor(box.y) + bh - ty);
+      if (w <= 0 || h <= 0) continue;
+      let px = 0;
+      for (let y = ty; y < ty + h; y++) {
+        for (let x = tx; x < tx + w; x++) {
+          if (x >= 0 && y >= 0 && x < mask.width && y < mask.height && mask.data[y * mask.width + x]! > 0) px++;
+        }
+      }
+      if (px > 0) tiles.push({ box: { x: tx, y: ty, w, h }, maskPixels: px });
+    }
+  }
+  tiles.sort((a, b) => b.maskPixels - a.maskPixels);
+  return tiles;
+}
