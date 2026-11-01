@@ -10,6 +10,7 @@ import { jsonParse, newId } from '../../db/database';
 import type { SecretVault } from './secureStore';
 import { createMockProvider } from './providers/mock';
 import { createOpenAiCompatProvider } from './providers/openaiCompat';
+import { AiError } from './errors';
 
 export interface ProviderRuntimeConfig {
   id: string;
@@ -71,7 +72,7 @@ export class ProviderRegistry {
     }));
   }
 
-  upsert(cfg: Omit<ProviderInfo, 'hasKey'>): ProviderInfo {
+  upsert(cfg: Omit<ProviderInfo, 'hasKey'> & { pricing?: Record<string, number> | null }): ProviderInfo {
     const existing = this.appDb.prepare(`SELECT * FROM provider_configs WHERE id = ?`).get(cfg.id) as any;
     // مراجعة R5: تغيير baseUrl/kind يسقط المفتاح المحفوظ — يمنع إعادة توجيه المفتاح لمزورد آخر
     const keepKey =
@@ -80,13 +81,23 @@ export class ProviderRegistry {
       existing.kind === cfg.kind;
     const keyRef = keepKey ? existing.key_ref : null;
     if (existing?.key_ref && !keepKey) {
-      void this.vault.delete(existing.key_ref);
+      void this.vaultDeleteSafe(existing.key_ref, cfg.id);
     }
+    // P23/PL3-048: التسعير كان يُكتب NULL دائماً — فرض budgetUsd على المستوى المنتجي
+    // كان متعذراً. الآن: undefined=إبقاء القائمة، null=مسح، كائن=تثبيت JSON.
+    const pricingJson =
+      cfg.pricing === undefined
+        ? (existing?.pricing ?? null)
+        : cfg.pricing === null
+          ? null
+          : JSON.stringify(cfg.pricing);
     this.appDb
       .prepare(
         `INSERT INTO provider_configs (id, label, kind, capabilities, production, enabled, base_url, model, key_ref, pricing)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
-         ON CONFLICT(id) DO UPDATE SET label=?, kind=?, capabilities=?, production=?, enabled=?, base_url=?, model=?, key_ref=?`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET label=excluded.label, kind=excluded.kind,
+           capabilities=excluded.capabilities, production=excluded.production, enabled=excluded.enabled,
+           base_url=excluded.base_url, model=excluded.model, key_ref=excluded.key_ref, pricing=excluded.pricing`,
       )
       .run(
         cfg.id,
@@ -98,14 +109,7 @@ export class ProviderRegistry {
         cfg.baseUrl,
         cfg.model,
         keyRef,
-        cfg.label,
-        cfg.kind,
-        JSON.stringify(cfg.capabilities),
-        cfg.production ? 1 : 0,
-        cfg.enabled ? 1 : 0,
-        cfg.baseUrl,
-        cfg.model,
-        keyRef,
+        pricingJson,
       );
     return this.list().find((p) => p.id === cfg.id)!;
   }
@@ -114,12 +118,17 @@ export class ProviderRegistry {
     const cfg = this.appDb.prepare(`SELECT * FROM provider_configs WHERE id = ?`).get(id) as any;
     if (!cfg) throw new Error(`PROVIDER_NOT_FOUND:${id}`);
     if (key === null) {
-      if (cfg.key_ref) await this.vault.delete(cfg.key_ref);
+      if (cfg.key_ref) await this.vaultDeleteSafe(cfg.key_ref, id);
       this.appDb.prepare(`UPDATE provider_configs SET key_ref = NULL WHERE id = ?`).run(id);
       return { hasKey: false };
     }
     const keyRef = `provider:${id}`;
-    await this.vault.set(keyRef, key);
+    // P23/PL3-069: كتابة مخزن تالف لا تفر خطأ خاماً غير مصنف
+    try {
+      await this.vault.set(keyRef, key);
+    } catch (e) {
+      throw this.vaultError(e, id);
+    }
     this.appDb.prepare(`UPDATE provider_configs SET key_ref = ? WHERE id = ?`).run(keyRef, id);
     return { hasKey: true };
   }
@@ -127,7 +136,7 @@ export class ProviderRegistry {
   delete(id: string): void {
     if (id === 'mock') throw new Error('MOCK_CANNOT_BE_DELETED');
     const cfg = this.appDb.prepare(`SELECT key_ref FROM provider_configs WHERE id = ?`).get(id) as any;
-    if (cfg?.key_ref) void this.vault.delete(cfg.key_ref);
+    if (cfg?.key_ref) void this.vaultDeleteSafe(cfg.key_ref, id);
     this.appDb.prepare(`DELETE FROM provider_configs WHERE id = ?`).run(id);
   }
 
@@ -139,7 +148,16 @@ export class ProviderRegistry {
   private async runtimeConfig(id: string): Promise<ProviderRuntimeConfig | null> {
     const r = this.appDb.prepare(`SELECT * FROM provider_configs WHERE id = ? AND enabled = 1`).get(id) as any;
     if (!r) return null;
-    const apiKey = r.key_ref ? await this.vault.get(r.key_ref) : null;
+    // P23/PL3-069: ملف مخزن تالف كان يفر خطأ خاماً خارج تصنيف AiError —
+    // يقتل قناة providerTest (واجهة ميتة بلا رسالة). الآن خطأ مصنف + إرشاد إعادة الإدخال.
+    let apiKey: string | null = null;
+    if (r.key_ref) {
+      try {
+        apiKey = await this.vault.get(r.key_ref);
+      } catch (e) {
+        throw this.vaultError(e, id);
+      }
+    }
     return {
       id: r.id,
       label: r.label,
@@ -150,6 +168,28 @@ export class ProviderRegistry {
       capabilities: jsonParse(r.capabilities, [] as AiCapability[]),
       pricing: r.pricing ? jsonParse(r.pricing, null) : null,
     };
+  }
+
+  /** P23/PL3-069: تحويل أي خطأ مخزن إلى AiError مصنف مع إرشاد واضح */
+  private vaultError(e: unknown, providerId: string): AiError {
+    return new AiError(
+      'AI_VAULT_ERROR',
+      `مخزن المفاتيح غير قابل للقراءة (${String((e as Error)?.message ?? e).slice(0, 120)}). ` +
+        `أعد إدخال المفتاح من الإعدادات بعد إصلاح المخزن.`,
+      false,
+      providerId,
+    );
+  }
+
+  /** P23/PL3-069: حذف من مخزن تالف لا يفجر استثناء غير مصنف (أفضل جهد + سجل) */
+  private async vaultDeleteSafe(ref: string, providerId: string): Promise<void> {
+    try {
+      await this.vault.delete(ref);
+    } catch (e) {
+      console.warn(
+        `[zenith] vault delete failed (provider=${providerId}): ${String((e as Error)?.message ?? e).slice(0, 80)}`,
+      );
+    }
   }
 
   /** حل المزود لقدرة: الأول المفعّل صاحب القدرة (الإنتاجي مقدم على الوهمي) */
@@ -168,7 +208,14 @@ export class ProviderRegistry {
   }
 
   async testConnection(id: string): Promise<{ ok: boolean; message: string }> {
-    const cfg = await this.runtimeConfig(id);
+    // P23/PL3-069: مخزن تالف = رد {ok:false} مفهوم — لا استثناء خام يقتل الواجهة
+    let cfg: ProviderRuntimeConfig | null;
+    try {
+      cfg = await this.runtimeConfig(id);
+    } catch (e) {
+      if (e instanceof AiError) return { ok: false, message: e.userMessage('ar') };
+      throw e;
+    }
     if (!cfg) return { ok: false, message: 'المزود غير مفعّل أو غير موجود.' };
     if (cfg.kind === 'mock') {
       return { ok: true, message: 'المزود الوهمي يعمل — نتائجه ليست اتصالاً حقيقياً بخدمة AI.' };

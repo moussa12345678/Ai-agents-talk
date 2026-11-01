@@ -35,6 +35,7 @@ export const IPC = {
   pageGet: 'page:get',
   pageUpdateState: 'page:update-state',
   textImport: 'text:import',
+  importRun: 'import:run',
   historyList: 'history:list',
   historyPush: 'history:push',
   historyApply: 'history:apply',
@@ -103,6 +104,13 @@ export interface TextImportPayload {
   entries: { pageOrder: number; regionIndex?: number; text: string }[];
 }
 
+/** P23/PL3-001: طلب استيراد صور (مجلد أو أرشيف) إلى فصل — كان بلا قناة أصلاً */
+export interface ImportRunRequest {
+  projectId: string;
+  chapterId: string;
+  source: { kind: 'folder' | 'archive'; path: string };
+}
+
 export type PipelineControlAction = 'pause' | 'resume' | 'cancel' | 'retry-step' | 'skip-step' | 're-run';
 
 export interface PipelineRunRequest {
@@ -143,6 +151,7 @@ export interface ZenithApi {
   pageGet(pageId: string): Promise<PageState>;
   pageUpdateState(pageId: string, state: Partial<PageState>): Promise<void>;
   textImport(payload: TextImportPayload): Promise<{ applied: number }>;
+  importRun(req: ImportRunRequest): Promise<ImportReport>;
   historyList(projectId: string): Promise<HistoryEntry[]>;
   historyPush(entry: { projectId: string; pageId: string | null; kind: string; payload: unknown; inverse: unknown; label: string; actor: 'user' | 'agent'; providerId: string | null }): Promise<void>;
   historyApply(projectId: string, entryId: string, direction: 'undo' | 'redo'): Promise<void>;

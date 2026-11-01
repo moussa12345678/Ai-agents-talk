@@ -19,6 +19,7 @@ const api: ZenithApi = {
   pageGet: (pageId) => ipcRenderer.invoke(IPC.pageGet, pageId),
   pageUpdateState: (pageId, state) => ipcRenderer.invoke(IPC.pageUpdateState, pageId, state),
   textImport: (payload) => ipcRenderer.invoke(IPC.textImport, payload),
+  importRun: (req) => ipcRenderer.invoke(IPC.importRun, req),
   historyList: (projectId) => ipcRenderer.invoke(IPC.historyList, projectId),
   historyPush: (entry) => ipcRenderer.invoke(IPC.historyPush, entry),
   historyApply: (projectId, entryId, direction) =>

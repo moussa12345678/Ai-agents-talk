@@ -1,6 +1,6 @@
 // ipc.ts — تركيب الخدمات + تسجيل قنوات IPC (طبقة الوصل — تستورد electron عمداً) (PHASE 12)
 import { ipcMain, safeStorage, type BrowserWindow } from 'electron';
-import { join, relative, resolve, isAbsolute } from 'node:path';
+import { join, extname } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { IPC } from '@shared/contracts/ipc';
@@ -8,7 +8,8 @@ import type { JobRecord } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import { openAppDb } from './db/database';
 import { ProjectService } from './services/projects/projectService';
-import { ImportService } from './services/import/importService';
+import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
+import type { ImportRunRequest } from '@shared/contracts/ipc';
 import { ProviderRegistry } from './services/ai/providerRegistry';
 import { AiGateway, InMemoryUsageStore } from './services/ai/gateway';
 import type { SecretVault } from './services/ai/secureStore';
@@ -19,6 +20,7 @@ import { PipelineRuntime } from './services/pipeline/runtime';
 import { ZenithAgent } from './services/agent/zenithAgent';
 import { parseAgentCommand } from './services/agent/router';
 import { ExportService } from './services/export/exportService';
+import { assertExportContainment, isPathInside } from './services/security/containment';
 import { redact } from './services/ai/errors';
 import type { UsageRecord } from '@shared/contracts/ai';
 
@@ -404,13 +406,10 @@ export class ZenithBackend {
 
     // التصدير
     ipcMain.handle(IPC.exportRun, async (_e, req) => {
-      // مراجعة R5: وجهة التصدير داخل مساحة مشاريع التطبيق فقط
-      // P20/PL3-028: startsWith قابل للالتفاف (بادئة شقيقة/عبور) — احتواء بـ relative+resolve
+      // P23/PL3-177: الاحتواء المعجمي وحده لا يرى symlinks — طبقة realpath إلزامية
+      // (PoC حي: symlink داخل projects يشير خارجه — استنسخ مرتين في P21-08/P22-07)
       const projectsRoot = join(this.userData, 'projects');
-      const rel = relative(projectsRoot, resolve(req.targetDir));
-      if (rel.startsWith('..') || isAbsolute(rel)) {
-        throw new Error('EXPORT_PATH_MUST_BE_INSIDE_PROJECTS');
-      }
+      assertExportContainment(projectsRoot, req.targetDir);
       await this.ensureShaper();
       const exporter = new ExportService(this.shaper, this.fontsDir);
       const { db } = this.projects.openProject(req.projectId);
@@ -422,7 +421,13 @@ export class ZenithBackend {
         if (req.pageIds) pages = pages.filter((p) => req.pageIds!.includes(p.id));
         const { readFileSync, existsSync } = await import('node:fs');
         const { join, dirname } = await import('node:path');
+        const projDir = this.projects.getMeta(req.projectId)?.dirPath;
         for (const page of pages) {
+          // P23/PL3-067: احتواء originalPath وقت التنفيذ — قاعدة مسمومة سابقاً
+          // لا تسلّب ملفات خارج المشروع إلى PNG المصدّر (قطع السلسلة من الطرف الثاني)
+          if (!projDir || !isPathInside(projDir, page.originalPath)) {
+            throw new Error(`ORIGINAL_PATH_UNSAFE:${page.id}`);
+          }
           const blocks = this.projects.getTextBlocks(db, page.id);
           const regions = this.projects.getRegions(db, page.id);
           const cleanPath = join(dirname(page.originalPath), '..', '..', 'work', 'clean', `${page.id}.png`);
@@ -432,15 +437,22 @@ export class ZenithBackend {
             originalBuffer: readFileSync(page.originalPath),
             cleanBuffer: req.includeCleanLayer && existsSync(cleanPath) ? readFileSync(cleanPath) : null,
             repairBuffers: [],
-            textLayers: blocks.map((b) => {
-              const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
-              return {
-                name: b.id,
-                text: b.text,
-                box: region?.bbox ?? (b.layerId ? this.projects.getLayers(db, page.id).find((l) => l.id === b.layerId)?.bbox : null) ?? { x: 40, y: 40, w: 300, h: 120 },
-                style: b.style,
-              };
-            }),
+            textLayers: blocks
+              // P23/PL3-145: منطقة مقفلة خام (لم تُترجم ولم تُحرر) لا تُخبز في التصدير —
+              // نصها الأصلي عمل قيد المستخدم؛ المقفلة المُحررة قرار نهائي ويُصدّر كما هو
+              .filter((b) => {
+                const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
+                return !(region?.locked && region.procStatus === 'pending' && region.editStatus === 'new');
+              })
+              .map((b) => {
+                const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
+                return {
+                  name: b.id,
+                  text: b.text,
+                  box: region?.bbox ?? (b.layerId ? this.projects.getLayers(db, page.id).find((l) => l.id === b.layerId)?.bbox : null) ?? { x: 40, y: 40, w: 300, h: 120 },
+                  style: b.style,
+                };
+              }),
           });
         }
         // P20/PL3-142: إعادة ترقيم عامة (موضع الصفحة في مجموعة التصدير) بدل order لكل فصل
@@ -459,6 +471,45 @@ export class ZenithBackend {
           `INSERT INTO export_jobs (id, format, target_path, pages, status, error) VALUES (?, ?, ?, ?, ?, NULL)`,
         ).run(rec.id, rec.format, rec.targetPath, JSON.stringify(rec.pages), rec.status);
         return { ...rec, files: result.files } as any;
+      } catch (err) {
+        // P23/PL3-145: صيغة غير معروفة/فشل تنفيذ = سجل فشل صريح — لا «completed» كاذبة
+        try {
+          db.prepare(
+            `INSERT INTO export_jobs (id, format, target_path, pages, status, error)
+             VALUES (?, ?, ?, ?, 'failed', ?)`,
+          ).run(
+            `exp_${Date.now().toString(36)}`,
+            String(req.format),
+            String(req.targetDir),
+            JSON.stringify([]),
+            String((err as Error)?.message ?? err).slice(0, 300),
+          );
+        } catch {
+          /* أفضل جهد — الفشل الأصلي أهم */
+        }
+        throw err;
+      } finally {
+        db.close();
+      }
+    });
+
+    // P23/PL3-001: قناة استيراد الصور — ImportService كان معزولاً تماماً (لا IPC ولا UI)
+    ipcMain.handle(IPC.importRun, async (_e, req: ImportRunRequest) => {
+      const meta = this.projects.getMeta(req.projectId);
+      if (!meta) throw new Error(`PROJECT_NOT_FOUND:${req.projectId}`);
+      const { db } = this.projects.openProject(req.projectId);
+      try {
+        const importer = new ImportService(meta.dirPath, db, (d, p) => this.projects.insertPage(d, p));
+        if (req.source.kind === 'folder') return importer.importFolder(req.chapterId, req.source.path);
+        const ext = extname(req.source.path).toLowerCase();
+        if (!SUPPORTED_ARCHIVE_EXTENSIONS.includes(ext as any)) {
+          return {
+            chapterId: req.chapterId,
+            imported: [], duplicates: [], missing: [],
+            rejected: [{ file: req.source.path, reason: `UNSUPPORTED_ARCHIVE:${ext}` }],
+          };
+        }
+        return importer.importArchive(req.chapterId, req.source.path);
       } finally {
         db.close();
       }

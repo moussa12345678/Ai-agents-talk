@@ -205,6 +205,7 @@ export type AiErrorCode =
   | 'AI_BUDGET_EXCEEDED'
   | 'AI_CANCELLED'
   | 'AI_PROVIDER_ERROR'
+  | 'AI_VAULT_ERROR'
   | 'MODE_A_NO_AI';
 
 export interface UsageRecord {
