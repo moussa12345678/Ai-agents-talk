@@ -13,13 +13,22 @@ export function EditorWorkspace() {
 
   // اختصارات لوحة المفاتيح
   useEffect(() => {
+    // P20/PL3-065: منع الإسقاط الافتراضي (Drop-to-Navigate) — إسقاط ملف محلي كان يُنقل النافذة إليه
+    const onDragOver = (e: DragEvent) => e.preventDefault();
+    const onDrop = (e: DragEvent) => e.preventDefault();
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const typing = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      // P20/PL3-113: Ctrl+Shift+Z كان يُنفّذ تراجعاً بدل إعادة
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
         undo();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        redo();
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         redo();
       } else if (typing) {
@@ -41,7 +50,11 @@ export function EditorWorkspace() {
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+    };
   }, [zoom, setZoom, undo, redo, nudgeSelected, deleteSelected]);
 
   const visibleBlocks = useMemo(() => {

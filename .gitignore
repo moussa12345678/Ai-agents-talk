@@ -25,3 +25,9 @@ Thumbs.db
 # editors
 .vscode/
 .idea/
+
+# P20/PL3-020: ملفات قواعد البيانات المحلية والبناء
+*.db
+*.sqlite
+*.sqlite3
+*.tsbuildinfo

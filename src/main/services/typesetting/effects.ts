@@ -23,7 +23,8 @@ interface GlyphPlacement {
 }
 
 function esc(s: string): string {
-  return s.replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '"');
+  // P20/PL3-030: كانت الدالة identity (استبدالات لا شيء!) — حقن SVG حقيقي مُثبت (P09-03: 95% من الكانفس اخضرّ بحمولة مهاجم)
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function normalizeAngle(deg: number): { x: number; y: number } {
@@ -144,13 +145,28 @@ export async function renderEffectsSvg(
 
   const gradient = byKind.get('gradient');
   if (!hollow && gradient && gradient.kind === 'gradient') {
-    const c = gradientCoords(gradient.angleDeg, opts.width, opts.height);
-    defs.push(
-      `<linearGradient id="zgrad" x1="${c.x1}" y1="${c.y1}" x2="${c.x2}" y2="${c.y2}">` +
-        `<stop offset="0" stop-color="${esc(gradient.from)}"/><stop offset="1" stop-color="${esc(gradient.to)}"/>` +
-        `</linearGradient>`,
-    );
-    layers.push(`<g fill="url(#zgrad)">${glyphs.map(glyphPath).join('')}</g>`);
+    // P20/PL3-107: كان التدرج يرسم لوناً صلباً — gradientUnits الافتراضية objectBoundingBox
+    // تقرأ إحداثيات البكسل ككسور (≈0) فينهار التدرج إلى لون النهاية.
+    // الإصلاح: userSpaceOnUse لكل غليف، مع إسقاط نقطتي التدرج العالميتين على فضاء الغليف المحلي:
+    // مسار الغليف يحمل transform="translate(x y) scale(1 -1)" فالإحداثي المحلي = (X - x, y - Y).
+    const g = gradientCoords(gradient.angleDeg, opts.width, opts.height);
+    const glyphsForGradient = glyphs as { d: string; x: number; y: number }[];
+    let gi = 0;
+    for (const glyph of glyphsForGradient) {
+      const id = `zgrad-${gi++}`;
+      const x1l = Number(g.x1) - glyph.x;
+      const y1l = glyph.y - Number(g.y1);
+      const x2l = Number(g.x2) - glyph.x;
+      const y2l = glyph.y - Number(g.y2);
+      defs.push(
+        `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1l.toFixed(2)}" y1="${y1l.toFixed(2)}" x2="${x2l.toFixed(2)}" y2="${y2l.toFixed(2)}">` +
+          `<stop offset="0" stop-color="${esc(gradient.from)}"/><stop offset="1" stop-color="${esc(gradient.to)}"/>` +
+          `</linearGradient>`,
+      );
+      layers.push(
+        `<path d="${esc(glyph.d)}" fill="url(#${id})" transform="translate(${glyph.x.toFixed(2)} ${glyph.y.toFixed(2)}) scale(1 -1)"/>`,
+      );
+    }
   } else if (!outline && !hollow && (shadow || glow)) {
     // لا تأثير أمامي: نرسم التعبئة الصلبة كي يعمل الظل/التوهج وحده
     layers.push(`<g fill="${esc(fillColor)}">${glyphs.map(glyphPath).join('')}</g>`);

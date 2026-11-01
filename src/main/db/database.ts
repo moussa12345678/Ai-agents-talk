@@ -39,7 +39,8 @@ export function openAppDb(file: string): Database.Database {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(APP_SCHEMA);
-  db.pragma('user_version = 1');
+  // P20/PL3-091: لا ندوس على user_version (كان يُخفّض قاعدة أحدث إلى 1)
+  if ((db.pragma('user_version', { simple: true }) as number) === 0) db.pragma('user_version = 1');
   return db;
 }
 
@@ -50,7 +51,8 @@ export function openProjectDb(file: string, schemaSql: string): Database.Databas
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(schemaSql);
-  db.pragma('user_version = 1');
+  // P20/PL3-091: ختم نسخة المخطط للقواعد الجديدة فقط — لا تخفيض لقواعد أحدث
+  if ((db.pragma('user_version', { simple: true }) as number) === 0) db.pragma('user_version = 1');
   return db;
 }
 

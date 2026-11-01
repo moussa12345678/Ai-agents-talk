@@ -204,40 +204,37 @@ export function invertMask(m: MaskBuffer): MaskBuffer {
 export function morphBox(m: MaskBuffer, radius: number, dilate: boolean): MaskBuffer {
   if (radius <= 0) return m;
   const { width: w, height: h } = m;
+  // P20/PL3-117 (إصلاح كارثي): كانت النافذة الابتدائية تُقيّد المؤشرات الخارجة إلى الحواف
+  // فتحتسب بكسل الحافة عدة مرات (أشباح) → dilate(نقطة واحدة) يملأ القناع كله،
+  // و erode(قناع كامل) يترك 4 بكسل فقط. دلالات الحدود الآن مطابقة لـ OpenCV:
+  // خارج الحدود محايد — يُحسب مضبوطاً لـ erode (لا تأكل الحواف) وصفراً لـ dilate (لا يمتد خارجها).
+  const neutral = dilate ? 0 : 1;
   const tmp = new Uint8Array(m.data.length);
-  // مرور أفقي: نافذة منزلقة
+  // مرور أفقي: نافذة منزلقة تحسب المؤشرات داخل الحدود فقط + محايد للأطراف
   for (let y = 0; y < h; y++) {
     const row = y * w;
-    let acc = 0;
-    for (let k = -radius; k <= radius; k++) {
-      const x = Math.min(w - 1, Math.max(0, k));
-      acc += m.data[row + x]! > 0 ? 1 : 0;
-    }
+    // N20: كل النافذة افتراضية-محايدة ثم نُبدل الحقيقي الموجود (يعالج w/h أصغر من radius)
+    let acc = neutral * (2 * radius + 1);
+    for (let k = 0; k <= radius && k < w; k++) acc += (m.data[row + k]! > 0 ? 1 : 0) - neutral;
     for (let x = 0; x < w; x++) {
-      tmp[row + x] = dilate ? (acc > 0 ? 255 : 0) : (acc === 2 * radius + 1 ? 255 : 0);
-      const outX = x - radius;
-      if (outX >= 0) acc -= m.data[row + outX]! > 0 ? 1 : 0;
-      const inX = x + radius + 1;
-      if (inX < w) acc += m.data[row + inX]! > 0 ? 1 : 0;
-      else if (inX >= w && inX < w + radius) {
-        // نافذة تتقلص عند الحافة: نعتبر الخارج "0" (dilate) / "1" (erode يحافظ فقط داخل)
-      }
+      tmp[row + x] = dilate ? (acc > 0 ? 255 : 0) : (acc >= 2 * radius + 1 ? 255 : 0);
+      const outIdx = x - radius;
+      acc -= outIdx < 0 ? neutral : m.data[row + outIdx]! > 0 ? 1 : 0;
+      const inIdx = x + radius + 1;
+      acc += inIdx >= w ? neutral : m.data[row + inIdx]! > 0 ? 1 : 0;
     }
   }
-  // مرور عمودي
+  // مرور عمودي بنفس الدلالات
   const out = new Uint8Array(m.data.length);
   for (let x = 0; x < w; x++) {
-    let acc = 0;
-    for (let k = -radius; k <= radius; k++) {
-      const y = Math.min(h - 1, Math.max(0, k));
-      acc += tmp[y * w + x]! > 0 ? 1 : 0;
-    }
+    let acc = neutral * (2 * radius + 1);
+    for (let k = 0; k <= radius && k < h; k++) acc += (tmp[k * w + x]! > 0 ? 1 : 0) - neutral;
     for (let y = 0; y < h; y++) {
-      out[y * w + x] = dilate ? (acc > 0 ? 255 : 0) : (acc === 2 * radius + 1 ? 255 : 0);
-      const outY = y - radius;
-      if (outY >= 0) acc -= tmp[outY * w + x]! > 0 ? 1 : 0;
-      const inY = y + radius + 1;
-      if (inY < h) acc += tmp[inY * w + x]! > 0 ? 1 : 0;
+      out[y * w + x] = dilate ? (acc > 0 ? 255 : 0) : (acc >= 2 * radius + 1 ? 255 : 0);
+      const outIdx = y - radius;
+      acc -= outIdx < 0 ? neutral : tmp[outIdx * w + x]! > 0 ? 1 : 0;
+      const inIdx = y + radius + 1;
+      acc += inIdx >= h ? neutral : tmp[inIdx * w + x]! > 0 ? 1 : 0;
     }
   }
   m.data.set(out);
@@ -334,13 +331,32 @@ export function analyzeFlatFill(
   mask: MaskBuffer,
   maxStd = 10,
 ): FlatFillAnalysis {
+  // P20/PL3-167 (إصلاح انعكاس دلالي): كان يجمع عينات من داخل القناع (الحبر/النص نفسه!)
+  // فترفض الفقاعة المسطحة (std≈138) وتقترح لون النص كتعبئة (أسود).
+  // الصحيح (سلوك BT check_need_inpaint): عيّن خلفية الفقاعة = داخل صندوق القناع وخارج القناع.
+  let minX = -1;
+  let minY = -1;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < mask.height; y++) {
+    for (let x = 0; x < mask.width; x++) {
+      if (mask.data[y * mask.width + x]! > 0) {
+        if (minX < 0 || x < minX) minX = x;
+        if (minY < 0 || y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  const total = Math.max(1, countMaskPixels(mask));
+  if (minX < 0) return { isFlat: false, fillColor: null, std: Infinity, coverage: 0 };
   const rs: number[] = [];
   const gs: number[] = [];
   const bs: number[] = [];
   const stride = image.width;
-  for (let y = 0; y < mask.height; y++) {
-    for (let x = 0; x < mask.width; x++) {
-      if (mask.data[y * mask.width + x]! > 0 && x < stride) {
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (mask.data[y * mask.width + x]! === 0 && x < stride && y < image.height) {
         const i = (y * stride + x) * 4;
         rs.push(image.rgba[i]!);
         gs.push(image.rgba[i + 1]!);
@@ -348,7 +364,8 @@ export function analyzeFlatFill(
       }
     }
   }
-  if (rs.length === 0) return { isFlat: false, fillColor: null, std: Infinity, coverage: 0 };
+  // عيّنات خلفية قليلة جداً = قرار غير موثوق
+  if (rs.length < 16) return { isFlat: false, fillColor: null, std: Infinity, coverage: 0 };
   const med = (arr: number[]) => {
     const s = [...arr].sort((a, b) => a - b);
     return s[Math.floor(s.length / 2)]!;
@@ -361,7 +378,6 @@ export function analyzeFlatFill(
     variance += (rs[i]! - mr) ** 2 + (gs[i]! - mg) ** 2 + (bs[i]! - mb) ** 2;
   }
   const std = Math.sqrt(variance / (rs.length * 3));
-  const total = Math.max(1, countMaskPixels(mask));
   return { isFlat: std < maxStd, fillColor: { r: mr, g: mg, b: mb }, std, coverage: rs.length / total };
 }
 

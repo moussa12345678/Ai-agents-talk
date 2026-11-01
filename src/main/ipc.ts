@@ -1,6 +1,6 @@
 // ipc.ts — تركيب الخدمات + تسجيل قنوات IPC (طبقة الوصل — تستورد electron عمداً) (PHASE 12)
 import { ipcMain, safeStorage, type BrowserWindow } from 'electron';
-import { join } from 'node:path';
+import { join, relative, resolve, isAbsolute } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { IPC } from '@shared/contracts/ipc';
@@ -242,10 +242,31 @@ export class ZenithBackend {
         try {
           const page = this.projects.getPageById(db, pageId);
           if (!page) continue;
-          for (const l of state.layers ?? []) this.projects.upsertLayer(db, l);
-          for (const tb of state.textBlocks ?? []) this.projects.upsertTextBlock(db, tb);
-          for (const r of state.regions ?? []) this.projects.upsertRegion(db, r);
-          db.prepare(`UPDATE pages SET status = 'edited' WHERE id = ?`).run(pageId);
+          // P20/PL3-081: معاملة واحدة ذرّية — لا كتابة ممزقة بين الجداول
+          // P20/PL3-026: حذف الصفوف المفقودة (delete-diff) لطبقات المستخدم وكتل نصّه فقط
+          // (طبقات الوكيل origin='agent' مثل :clean/:txt: لا تُمس — snapshot الواجهة قد يكون قديماً)
+          const tx = db.transaction(() => {
+            for (const l of state.layers ?? []) this.projects.upsertLayer(db, l);
+            for (const tb of state.textBlocks ?? []) this.projects.upsertTextBlock(db, tb);
+            for (const r of state.regions ?? []) this.projects.upsertRegion(db, r);
+            if (Array.isArray(state.layers)) {
+              const ids = (state.layers as { id: string }[]).map((l) => l.id);
+              const ph = ids.length ? ids.map(() => '?').join(',') : "''";
+              db.prepare(
+                `DELETE FROM layers WHERE page_id = ? AND origin = 'user' AND id NOT IN (${ph})`,
+              ).run(pageId, ...ids);
+            }
+            if (Array.isArray(state.textBlocks)) {
+              const ids = (state.textBlocks as { id: string }[]).map((t) => t.id);
+              const ph = ids.length ? ids.map(() => '?').join(',') : "''";
+              db.prepare(
+                `DELETE FROM text_blocks WHERE id NOT IN (${ph}) AND layer_id IN
+                 (SELECT id FROM layers WHERE page_id = ? AND origin = 'user')`,
+              ).run(...ids, pageId);
+            }
+            db.prepare(`UPDATE pages SET status = 'edited' WHERE id = ?`).run(pageId);
+          });
+          tx();
           return;
         } finally {
           db.close();
@@ -384,8 +405,10 @@ export class ZenithBackend {
     // التصدير
     ipcMain.handle(IPC.exportRun, async (_e, req) => {
       // مراجعة R5: وجهة التصدير داخل مساحة مشاريع التطبيق فقط
+      // P20/PL3-028: startsWith قابل للالتفاف (بادئة شقيقة/عبور) — احتواء بـ relative+resolve
       const projectsRoot = join(this.userData, 'projects');
-      if (!req.targetDir.startsWith(projectsRoot)) {
+      const rel = relative(projectsRoot, resolve(req.targetDir));
+      if (rel.startsWith('..') || isAbsolute(rel)) {
         throw new Error('EXPORT_PATH_MUST_BE_INSIDE_PROJECTS');
       }
       await this.ensureShaper();
@@ -420,6 +443,8 @@ export class ZenithBackend {
             }),
           });
         }
+        // P20/PL3-142: إعادة ترقيم عامة (موضع الصفحة في مجموعة التصدير) بدل order لكل فصل
+        specs.forEach((s, i) => { s.order = i; });
         const result = await exporter.exportPages(specs, req.format, req.targetDir);
         const rec = {
           id: `exp_${Date.now().toString(36)}`,

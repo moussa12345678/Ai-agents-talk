@@ -116,6 +116,8 @@ export class AiGateway {
       if (opts.signal?.aborted) {
         throw new AiError('AI_CANCELLED', 'cancelled before attempt', false, null);
       }
+      // P20/PL3-086: فحص الميزانية قبل كل محاولة (كان قبل النداء الأول فقط — المحاولة الأخيرة تتجاوز)
+      this.assertBudget(runId);
       const timeoutCtrl = new AbortController();
       const timer = setTimeout(() => timeoutCtrl.abort(new Error('TIMEOUT')), this.config.timeoutMs);
       const onOuterAbort = () => timeoutCtrl.abort(new Error('CANCELLED'));
@@ -134,11 +136,11 @@ export class AiGateway {
         const aiErr =
           e instanceof AiError
             ? e
-            : e?.name === 'AbortError' || /abort/i.test(String(e?.message))
-              ? /timeout/i.test(String(e?.message))
-                ? new AiError('AI_TIMEOUT', 'timeout', true, info.id)
-                : new AiError('AI_CANCELLED', 'cancelled', false, info.id)
-              : new AiError('AI_NETWORK', String(e?.message ?? e), true, info.id);
+            : /timeout/i.test(String(e?.message))
+              ? new AiError('AI_TIMEOUT', 'timeout', true, info.id)
+              : e?.name === 'AbortError' || /abort|cancel/i.test(String(e?.message))
+                ? new AiError('AI_CANCELLED', 'cancelled', false, info.id)
+                : new AiError('AI_NETWORK', String(e?.message ?? e), true, info.id);
         if (aiErr.code === 'AI_CANCELLED') {
           this.recordUsage(runId, info, capability, 'blocked', latency, request, null, cfg.pricing);
           throw aiErr;
@@ -151,13 +153,34 @@ export class AiGateway {
           provider: info.id,
           code: aiErr.code,
         });
-        await this.sleep(delay);
+        // P20/PL3-032b: الانتظار بين المحاولات يحترم إشارة الإلغاء (كان ينام كامل Retry-After بعد إلغاء المستخدم)
+        await this.sleepCancellable(delay, opts.signal);
       } finally {
         clearTimeout(timer);
         opts.signal?.removeEventListener('abort', onOuterAbort);
       }
     }
     throw lastErr ?? new AiError('AI_PROVIDER_ERROR', 'unreachable', false, info.id);
+  }
+
+  private sleepCancellable(ms: number, signal?: AbortSignal): Promise<void> {
+    if (!signal) return this.sleep(ms);
+    return new Promise<void>((resolveSleep, reject) => {
+      const t = setTimeout(() => {
+        signal.removeEventListener('abort', onAbort);
+        resolveSleep();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(t);
+        reject(new AiError('AI_CANCELLED', 'cancelled during backoff', false, null));
+      };
+      if (signal.aborted) {
+        clearTimeout(t);
+        onAbort();
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
   }
 
   private recordUsage(
@@ -173,7 +196,13 @@ export class AiGateway {
     const segments = Array.isArray(request?.segments) ? request.segments.length : Array.isArray(request?.regions) ? request.regions.length : 0;
     const images = request?.image ? 1 : 0;
     let costUsd: number | null = null;
-    if (pricing && pricing[capability] != null) {
+    // P20/PL3-151: تكلفة الخادم (OpenRouter usage.cost) تتفوق على الحساب المحلي إن وُجدت
+    const serverCost = result?.usage?.cost;
+    if (typeof serverCost === 'number' && Number.isFinite(serverCost) && serverCost >= 0) {
+      costUsd = serverCost;
+    } else if (status === 'ok' && pricing && pricing[capability] != null) {
+      // P20-R2/PL3-086 (مراجعة مستقلة): تقدير التسعير المحلي للمحاولات الفاشلة/الملغاة
+      // كان يحمّل الميزانية تكاليف وهمية (503×2 → $1.20 لم تُحسب فعلياً!) — التقدير للنجاح فقط
       const unit = pricing[capability]!;
       costUsd = unit * Math.max(1, segments || images);
     }

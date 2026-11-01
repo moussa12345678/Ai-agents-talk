@@ -26,10 +26,18 @@ jobs:
         run: npm test
       - name: Secrets scan (must find nothing)
         run: |
-          if grep -rEn "(sk-[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIzaSy[A-Za-z0-9_-]{30,})" \
-               --include='*.ts' --include='*.tsx' --include='*.js' --include='*.mjs' --include='*.json' --include='*.yml' \
-               src tests scripts docs 2>/dev/null; then
-            echo '::error::SECRET DETECTED IN REPOSITORY'; exit 1
+          # P20/PL3-057: كان الفحص يفشل مفتوحاً (2>/dev/null يبتلع أخطاء grep) وتغطية الامتدادات ناقصة
+          set +e
+          OUT=$(grep -rEn "(sk-(proj-)?[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{30,}|AIzaSy[A-Za-z0-9_-]{30,}|xoxb-[A-Za-z0-9-]{10,})" \
+               --include='*.ts' --include='*.tsx' --include='*.js' --include='*.mjs' --include='*.json' --include='*.yml' --include='*.yaml' --include='*.cjs' --include='*.md' --include='*.sql' --include='*.ps1' \
+               src tests scripts docs .github 2>&1)
+          GREP_RC=$?
+          set -e
+          if [ "$GREP_RC" -eq 0 ] && [ -n "$OUT" ]; then
+            echo "::error::SECRET DETECTED IN REPOSITORY"; echo "$OUT"; exit 1
+          fi
+          if [ "$GREP_RC" -gt 1 ]; then
+            echo '::error::SECRET SCAN FAILED (grep error)'; exit 1
           fi
           echo 'No secrets detected.'
       - name: No local-AI packages scan (cloud-only policy)

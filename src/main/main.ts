@@ -60,6 +60,10 @@ function createWindow(): void {
     },
   });
   mainWindow.loadFile(join(__dirname, 'index.html'));
+  // P20/PL3-065 + مراجعة R3 (PoC في Electron حقيقي): السماح بكل file:// كان يترك جسر
+  // preload مكشوفاً على أي HTML محلي مُسقط/مُلاحّ. التطبيق SPA لا يتنقل أبداً → نمنع كل تنقل.
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (e) => e.preventDefault());
   mainWindow.on('closed', () => {
     mainWindow = null;
   });

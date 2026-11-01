@@ -39,6 +39,7 @@ export interface ImageRef {
 export interface DetectedRegion {
   id: string;
   type: RegionType;
+  /** P20/PL3-166: وحدة موحّدة موثّقة — نسب مئوية 0-100 من أبعاد الصفحة (يحوّلها runtime إلى بكسل) */
   bbox: BBox;
   confidence: number;
   language: TextLanguage;
@@ -54,6 +55,8 @@ export interface DetectResponse {
   regions: DetectedRegion[];
   providerId: string;
   model: string | null;
+  /** P20-R2/PL3-151: مغلف الاستخدام من المزود — لكل القدرات لا الترجمة فقط */
+  usage?: { prompt_tokens?: number | null; completion_tokens?: number | null; cost?: number | null };
 }
 
 export interface OcrRequest {
@@ -93,6 +96,8 @@ export interface TranslationResponse {
   items: { id: string; text: string; alternatives: string[] }[];
   providerId: string;
   model: string | null;
+  /** P20/PL3-151: مغلف الاستخدام من المزود (OpenRouter يرسل cost محسوباً من الخادم) */
+  usage?: { prompt_tokens?: number | null; completion_tokens?: number | null; cost?: number | null };
 }
 
 export interface InpaintRequest {
@@ -120,6 +125,8 @@ export interface ContextResponse {
   characters: { name: string; style: string }[];
   keywords: string[];
   providerId: string;
+  /** P20-R2/PL3-151: مغلف الاستخدام من المزود */
+  usage?: { prompt_tokens?: number | null; completion_tokens?: number | null; cost?: number | null };
 }
 
 export interface QcReportItem {

@@ -38,8 +38,18 @@ interface BlockRef {
 
 function buildPattern(find: string, opts: FindReplaceOptions): RegExp | null {
   try {
+    // P20/PL3-109d (ReDoS): حدّ طول النمط والنص — (a+)+b على 26 حرفاً كانت تجمد العملية 5.9 ثانية
+    if (find.length > 1000) return null;
     let src = opts.regex ? find : find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (opts.wholeWord) src = `(?<![\\p{L}\\p{N}])${src}(?![\\p{L}\\p{N}])`;
+    // مراجعة R3: حدود الأطوال لا تكفي — نمط بطول 6 محارف يعلّق 50k نص!
+    // نرفض الأنماط الكارثية في وضع regex فقط: مجموعة مُكمَّمة تحتوي كمّياً داخلياً
+    // أو مجموعة مُكمَّمة بتناوب داخلي ((a+)+b و (a|a)*b و (\w+)+b …)
+    if (opts.regex) {
+      if (/\([^()]*[+*][^()]*\)[+*{]/.test(src) || /\([^()]*\|[^()]*\)[+*{]/.test(src)) {
+        return null;
+      }
+    }
     const flags = opts.caseSensitive ? 'gu' : 'giu';
     return new RegExp(src, flags);
   } catch {
@@ -72,15 +82,18 @@ export function planFindReplace(
   for (const b of blocks) {
     const targets: ('arabic' | 'source')[] =
       opts.field === 'both' ? ['arabic', 'source'] : [opts.field];
+    // P20/PL3-109d: حدّ طول النص المفحوص (ReDoS على النصوص الضخمة)
+    const replaceSafe = opts.regex ? replace : replace.replace(/\$/g, '$$$$');
     for (const field of targets) {
       const value = field === 'arabic' ? b.arabic : b.source;
-      if (!value) continue;
+      if (!value || value.length > 50_000) continue;
       if (!re.test(value)) {
         re.lastIndex = 0;
         continue;
       }
       re.lastIndex = 0;
-      const after = value.replace(re, replace);
+      // P20/PL3-109a: في الوضع الحرفي كان $& يتسرب للنص ("قطار"→"قطارقطار") — نهرّب $ إلى $$
+      const after = value.replace(re, replaceSafe);
       if (after === value) continue;
       matches.push({ blockId: b.id, regionId: b.regionId, before: value, after });
       inverse.push({ blockId: b.id, regionId: b.regionId, before: after, after: value });
@@ -173,6 +186,7 @@ export function importTextsJson(content: string): TextExportEntry[] {
 export function transformCase(text: string, mode: 'upper' | 'lower' | 'capitalize'): string {
   if (mode === 'upper') return text.toUpperCase();
   if (mode === 'lower') return text.toLowerCase();
-  // العربية: capitalize معناها إظهار الألف (همزة/تطويل) في أول الكلمة — نستخدم التحويل المنطقي
-  return text.replace(/\p{L}+/gu, (w) => (w.startsWith('ا') || w.startsWith('أ') || w.startsWith('إ') ? w : 'ا' + w));
+  // P20/PL3-109b: كانت تُلحق ألفاً بكل كلمة ("مرحبا"→"امرحبا") — إفساد نص موثّق.
+  // العربية لا تملك حالة أحرف: capitalize = لا تغيير للكلمات العربية، واللاتينية تُكبّر أول حرف فقط.
+  return text.replace(/\p{L}+/gu, (w) => (/\p{Script=Arabic}/u.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()));
 }

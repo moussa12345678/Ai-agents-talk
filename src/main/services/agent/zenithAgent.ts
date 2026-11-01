@@ -150,14 +150,22 @@ export class ZenithAgent {
               const { db } = this.projects.openProject(projectId);
               try {
                 for (const r of result.regions) {
+                  // P20-R2/PL3-166 (مراجعة مستقلة): مسار الوكيل كان يخزّن النسب المئوية كبكسل!
+                  // نفس تحويل runtime.detect — وحدة العقد موحّدة 0-100
+                  const bbox = {
+                    x: Math.round((r.bbox.x / 100) * page.width),
+                    y: Math.round((r.bbox.y / 100) * page.height),
+                    w: Math.round((r.bbox.w / 100) * page.width),
+                    h: Math.round((r.bbox.h / 100) * page.height),
+                  };
                   this.projects.upsertRegion(db, {
                     id: `${pageId}:${r.id}`,
                     pageId,
                     type: r.type,
-                    bbox: r.bbox,
+                    bbox,
                     polygon: null,
-                    direction: 'rtl',
-                    script: 'arabic',
+                    direction: r.language === 'ar' ? 'rtl' : 'ltr',
+                    script: r.language === 'ar' ? 'arabic' : r.language === 'en' ? 'latin' : 'cjk',
                     orientation: r.orientation,
                     language: r.language,
                     bubbleId: null,
