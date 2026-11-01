@@ -101,6 +101,21 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-089 | MEDIUM | history | History PERSISTED-BUT-INERT: zero readers; historyApply empty stub; ADR-0007 undoability claim false; undo-after-restart impossible | P07-07 | P07 | TBD | OPEN |
 | PL3-090 | LOW | db | busy_timeout implicit 5s = main-thread freeze on contention; DEFERRED txn BUSY_SNAPSHOT hazard | P07-05/10 | P07 | TBD | OPEN |
 | PL3-091 | INFO | db | user_version=1 stamped unconditionally → downgrades v2 DBs (migration blocker; remove first) | database.ts:42/53 (P07-10 live) | P07 | TBD | OPEN |
+| PL3-092 | HIGH | bidi | Arabic decimal separators ٫/٬ classed R → numbers CORRUPTED ("٣٫١٤" renders "١٤٫٣" = reads 14.3) | P08-03/04/10 live | P08 | class bug found | OPEN |
+| PL3-093 | HIGH | bidi | Line-initial neutrals take first-strong dir (N2 violation) → "(mixed) نص" renders "صن ((mixed" — close-paren vanishes | P08-04/05 live | P08 | TBD | OPEN |
+| PL3-094 | HIGH | layout | AutoFit fits() width-blind (returns fs33 for box where fs8-10 fit); overflow unclipped in export; RTL overflow spills wrong side | layout.ts:108-111 (P08-06 confirmed) | P08 | TBD | OPEN |
+| PL3-095 | HIGH | layout | measure() shapes mixed text in ONE direction buffer → wrong glyph forms + width error +7.06% → wrong autofit | P08-05 gid comparison | P08 | TBD | OPEN |
+| PL3-096 | MEDIUM | bidi | W2/AN missing: "2.0 Beta" order swap in RTL context (Chromium mismatch) | P08-05 (1/10 wrong) | P08 | TBD | OPEN |
+| PL3-097 | MEDIUM | bidi | U+060C ، / U+066A ٪ classed R (really CS/ET) → Latin word order reversed around Arabic comma | P08-04 | P08 | TBD | OPEN |
+| PL3-098 | MEDIUM | fonts | No fallback chain: CJK/Greek/Cyrillic/emoji = visible tofu (manga SOURCE is Japanese!); SansArabic identical coverage (useless); CJK font not bundled | P08-07 cmap probe | P08 | TBD | OPEN |
+| PL3-099 | MEDIUM | layout | Baseline 0.8·lineH < descender 0.634em → ink overflows box bottom ~0.31em every block; diacritic collisions @lh≤1.1 | P08-07 metrics | P08 | TBD | OPEN |
+| PL3-100 | MEDIUM | WYSIWYG | 7 measured divergence axes preview-vs-export (font +15%, bidi, autofit none in preview, baseline, LTR align map, bold ignored, bbox source) | P08-09 | P08 | quantified | OPEN |
+| PL3-101 | MEDIUM | WYSIWYG | Preview uses layer.bbox, export prefers region.bbox → nudging agent layers moves preview not export | ipc.ts:417 vs EditorWorkspace (P08-09) | P08 | TBD | OPEN |
+| PL3-102 | LOW | shaping/fonts | VF axes dead (bold preview-only); no features param; لإ GPOS font gap; orphan leading mark floats | P08-01/07 | P08 | TBD | OPEN |
+| PL3-103 | LOW | UI-RTL | Compound Latin numbers reversed (no dir=ltr isolation); 17 hardcoded AR strings break EN; text layers keyboard-inaccessible; no aria-live; numeral inconsistency | P08-10 | P08 | TBD | OPEN |
+| PL3-104 | LOW | layout | Whitespace collapsed (multi-space/tab/NBSP); vertical text absent (BT parity gap); kashida absent (deferred) | P08-06 | P08 | TBD | OPEN |
+| PL3-105 | INFO+ | tests | GOLDEN CORPUS BUILT: 39 entries, 205 assertions, deterministic ×2, 3-tier spec — commit in Phase 20 to tests/fixtures/typography-corpus/ | P08-08 /tmp/p08-corpus | P08 | ready | READY-TO-COMMIT |
+| PL3-106 | INFO | bidi | Intentional UAX#9 divergences (10-20, phone groups, -50) — product decision needed to codify | P08-03 | P08 | n/a | DOCUMENTED |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*
