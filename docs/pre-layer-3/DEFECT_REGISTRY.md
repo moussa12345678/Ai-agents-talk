@@ -74,6 +74,18 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-062 | INFO | deps | 24 npm audit moderate vulns; implicit-publish v27 break warning; deprecations | win-job.log (P05-02) | P05 | TBD | OPEN |
 | PL3-063 | INFO | CI | 5/12 main SHAs never CI-covered (batch-push semantics): 80/80 & 88/88 claims first CI-proven at 23ece58, not at their commits | P05-03 | P05 | n/a | DOCUMENTED |
 | PL3-064 | INFO | repo admin | Branch protection state UNKNOWN (403); direct pushes to main occurred → leans none. USER ACTION: require CI+Windows checks | P05-05/10 | P05 | n/a | USER-ACTION |
+| PL3-065 | HIGH | electron | Drop-to-Navigate: no drop preventDefault + no will-navigate/setWindowOpenHandler → dropped local HTML runs WITH full zenith bridge (no compromise needed) | P06-04; main.ts | P06 | TBD | OPEN |
+| PL3-066 | MEDIUM | renderer/CSP | img-src file: + unvalidated DB originalPath → arbitrary local-file render oracle | EditorWorkspace:104 + CSP | P06 | TBD | OPEN |
+| PL3-067 | HIGH | security/restore | projectRestore can overwrite project zenith.db → poisons originalPath → chained FS writes (exploitation chain extending PL3-029) | P06-03 | P06 | TBD | OPEN |
+| PL3-068 | MEDIUM | ipc/db | pageUpdateState: no pageId-ownership check → cross-page overwrite possible | ipc.ts:239-255 (P06-03) | P06 | TBD | OPEN |
+| PL3-069 | HIGH | secrets | Corrupted vault file → raw non-AiError escapes → providerTest dead UI (no catch); no re-entry guidance | providerRegistry.ts:142/161/171 (P06-07 live) | P06 | TBD | OPEN |
+| PL3-070 | MEDIUM | secrets | MemoryVault silent degradation: key gone after restart while hasKey=true; UI falsely claims secure; backendName dead | P06-07 F2 (live) | P06 | TBD | OPEN |
+| PL3-071 | MEDIUM | lifecycle | No before-quit (no job-cancel/agent.stop/appDb.close); orphan jobs stuck 'running' forever; no startup sweep | main.ts:96 (P06-08) | P06 | TBD | OPEN |
+| PL3-072 | MEDIUM | lifecycle | No render-process-gone handler; uncaughtException dialog leaks stack; NO unhandledRejection handler | main.ts:102 (P06-01/08) | P06 | TBD | OPEN |
+| PL3-073 | LOW | dev/prod | ZENITH_DEV=1 not gated on !isPackaged → packaged app can silently downgrade to plaintext vault; no warning | ipc.ts:82 (P06-09) | P06 | TBD | OPEN |
+| PL3-074 | LOW | packaging | Sourcemaps shipped in prod asar (8.1MB, main source disclosure); no prod build mode/minify | build.mjs + builder files (P06-05/09) | P06 | TBD | OPEN |
+| PL3-075 | LOW | dead code | Version hardcoded '0.1.0-layer1'; devMockProvider setting dead; dead .env vars; subset wasm 683KB unused | ipc.ts:167 etc. (P06-05/09/06) | P06 | TBD | OPEN |
+| PL3-076 | INFO | supply chain | No trustedDependencies allow-list; no prebuild-presence CI guard; renderer state hydration unvalidated (U+202E spoofing) | P06-06/04 | P06 | TBD | OPEN |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*

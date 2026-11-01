@@ -8,7 +8,7 @@
 | 03 | Full Static Code Audit | **PASSED** | ✅ P03-01…P03-10 | phase-03/STATIC_AUDIT_REPORT.md |
 | 04 | Full Test Suite Replay | **PASSED** (177/177 live ×2) | ✅ P04-01…P04-10 | phase-04/TEST_REPLAY_REPORT.md |
 | 05 | GitHub Actions & Workspace Audit | **PASSED** | ✅ P05-01…P05-10 (1 retry) | phase-05/CI_AUDIT_REPORT.md |
-| 06 | Electron & Windows Security Audit | PENDING | | phase-06/ |
+| 06 | Electron & Windows Security Audit | **PASSED** (posture 7/10) | ✅ P06-01…P06-10 | phase-06/ELECTRON_SECURITY_REPORT.md |
 | 07 | SQLite & Data Integrity Audit | PENDING | | phase-07/ |
 | 08 | Arabic Typography & Rendering Audit | PENDING | | phase-08/ |
 | 09 | Advanced Text Editing Audit | PENDING | | phase-09/ |
