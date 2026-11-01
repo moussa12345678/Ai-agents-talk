@@ -22,7 +22,7 @@
 | 17 | BT Translation & Context Parity | **PASSED** (36-row matrix; BT-ahead today, Zenith-after-fixes) | ✅ P17-01…P17-10 | phase-17/TRANSLATION_PARITY_MATRIX.md + REPORT.md |
 | 18 | BT Detection/OCR/Cleaning Parity | **PASSED** (28-row matrix; 0 FULL; honest statement) | ✅ P18-01…P18-10 | phase-18/PERCEPTION_PARITY_MATRIX.md + REPORT.md |
 | 19 | BT License & Reuse Decision | **PASSED** (keep clean-room; zero GPL inside; docs delivered) | ✅ P19-01…P19-10 | phase-19/LICENSE_DECISION_REPORT.md + legal/*.md |
-| 20 | Master Defect Triage & Surgical Repair | PENDING | | phase-20/ |
+| 20 | Master Defect Triage & Surgical Repair | **PASSED** (24 repairs @81edd56 + 6 review findings R1-R4 @9a4dd97; 29 registry IDs closed: 26 FIXED + 3 PARTIAL) | ✅ triage + independent reviewers R1-R4 | phase-20/P20_REPAIR_REPORT.md |
 | 21 | Extreme Adversarial & Stress Testing | PENDING | | phase-21/ |
 | 22 | Final Independent Validation & Acceptance | PENDING | | PRE_LAYER_3_FINAL_AUDIT_REPORT.md |
 
