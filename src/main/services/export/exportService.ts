@@ -66,6 +66,25 @@ export interface ExportResult {
   format: 'psd' | 'png' | 'jpg' | 'pdf' | 'cbz' | 'zip';
 }
 
+/** الصيغ المسموحة — P23/PL3-145: صيغة مجهولة كانت «تنجح» كذباً (لا فرع يلتقطها) */
+export const EXPORT_FORMATS = ['psd', 'png', 'jpg', 'pdf', 'cbz', 'zip'] as const;
+
+/** P23/PL3-145: تزامن محدود — Promise.all غير محدودة كانت تفتح خط sharp لكل طبقة
+ *  نص دفعة واحدة → آلاف الطبقات = SIGKILL (مقاس P12-08). 4 ≈ حجم تجمع sharp الأصلي. */
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]!, i);
+      }
+    }),
+  );
+  return out; // الترتيب محفوظ بالفهرس — حتمي
+}
+
 export class ExportService {
   constructor(
     private shaper: ShapingService | null,
@@ -89,7 +108,13 @@ export class ExportService {
       direction: spec.style.direction,
       autofit: spec.style.autofit,
     });
-    const svg = await layoutToSvg(this.shaper, result, { x0: spec.box.x, y0: spec.box.y, color: spec.style.color });
+    const svg = await layoutToSvg(this.shaper, result, {
+      x0: spec.box.x,
+      y0: spec.box.y,
+      color: spec.style.color,
+      // P23/PL3-094: قص الرسم على حدود الصندوق — الفائض لا ينسكب على بقية الصفحة
+      clip: { w: spec.box.w, h: spec.box.h },
+    });
     const wrapped = `<svg xmlns="http://www.w3.org/2000/svg" width="${pageW}" height="${pageH}">${svg.replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`;
     return sharp(Buffer.from(wrapped)).png().toBuffer();
   }
@@ -101,13 +126,20 @@ export class ExportService {
     const meta = await sharp(base).metadata();
     const w = meta.width ?? 0;
     const h = meta.height ?? 0;
-    const positioned = await Promise.all(
-      spec.textLayers.map(async (tl) => ({ input: await this.rasterizeTextLayer(tl, w, h), left: 0, top: 0 })),
-    );
+    // P23/PL3-145: تزامن محدود (4) بدل Promise.all غير المحدودة
+    const positioned = await mapLimit(spec.textLayers, 4, async (tl) => ({
+      input: await this.rasterizeTextLayer(tl, w, h),
+      left: 0,
+      top: 0,
+    }));
     return sharp(base).composite(positioned).png().toBuffer();
   }
 
   async exportPages(pages: PageExportSpec[], format: ExportResult['format'], targetDir: string): Promise<ExportResult> {
+    // P23/PL3-145: تحقق الصيغة قبل أي عمل — «exe» كانت ترجع نجاحاً كاذباً بملفات صفر
+    if (!EXPORT_FORMATS.includes(format as (typeof EXPORT_FORMATS)[number])) {
+      throw new Error(`INVALID_EXPORT_FORMAT:${String(format)}`);
+    }
     mkdirSync(targetDir, { recursive: true });
     const files: string[] = [];
     // P20/PL3-142: الترقيم عام عبر كل الفصول (order قد يتكرر بين الفصول)
@@ -139,6 +171,15 @@ export class ExportService {
         const composed = await this.composite(p);
         entries[name(p, format === 'cbz' ? 'jpg' : 'png')] =
           format === 'cbz' ? new Uint8Array(await toJpg(composed)) : new Uint8Array(composed);
+      }
+      // P23/PL3-145: fflate 0.8.3 بلا zip64 (حقول 32-بت) — رفض صريح فوق 4GB بدل ملف تالف
+      const ZIP64_LIMIT = 0xffffffff;
+      let totalEntryBytes = 0;
+      for (const [entryName, buf] of Object.entries(entries)) {
+        totalEntryBytes += buf.length;
+        if (buf.length > ZIP64_LIMIT || totalEntryBytes > ZIP64_LIMIT) {
+          throw new Error(`EXPORT_TOO_LARGE:${entryName}:${totalEntryBytes}`);
+        }
       }
       const zipped = zipSync(entries, { level: 4 });
       const f = join(targetDir, `chapter.${format}`);

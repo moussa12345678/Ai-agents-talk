@@ -1,0 +1,49 @@
+{
+  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 39 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: UAX#9-lite (ADR-0006) + مواصفات PL3-092/093/094/095.",
+  "version": 2,
+  "tier1Bidi": [
+    { "id": "T1-01", "text": "مرحبا بالعالم", "base": "rtl", "expectRuns": [["مرحبا بالعالم", "rtl"]] },
+    { "id": "T1-02", "text": "hello world", "base": "rtl", "expectRuns": [["hello world", "ltr"]] },
+    { "id": "T1-03", "text": "٣٫١٤", "base": "rtl", "expectRuns": [["٣٫١٤", "ltr"]], "defect": "PL3-092" },
+    { "id": "T1-04", "text": "١٬٢٣٤", "base": "rtl", "expectRuns": [["١٬٢٣٤", "ltr"]], "defect": "PL3-092" },
+    { "id": "T1-05", "text": "(mixed) نص", "base": "rtl", "expectRuns": [["(", "rtl"], ["mixed", "ltr"], [") نص", "rtl"]], "defect": "PL3-093" },
+    { "id": "T1-06", "text": "نص (mixed)", "base": "rtl", "expectRuns": [["نص (", "rtl"], ["mixed", "ltr"], [")", "rtl"]] },
+    { "id": "T1-07", "text": "الإجابة هي 42", "base": "rtl", "expectRuns": [["الإجابة هي ", "rtl"], ["42", "ltr"]] },
+    { "id": "T1-08", "text": "price: $5 فقط", "base": "rtl", "expectRuns": [["price: $5", "ltr"], [" فقط", "rtl"]] },
+    { "id": "T1-09", "text": "«اقتباس»", "base": "rtl", "expectRuns": [["«اقتباس»", "rtl"]] },
+    { "id": "T1-10", "text": "123ABC", "base": "rtl", "expectRuns": [["123ABC", "ltr"]] },
+    { "id": "T1-11", "text": "--- نص", "base": "rtl", "expectRuns": [["--- نص", "rtl"]] },
+    { "id": "T1-12", "text": "(نص)", "base": "rtl", "expectRuns": [["(نص)", "rtl"]] }
+  ],
+  "tier2Shaping": [
+    { "id": "T2-01", "kind": "basicArabic", "text": "سلام", "size": 24 },
+    { "id": "T2-02", "kind": "latinLtrClusters", "text": "abc", "size": 24 },
+    { "id": "T2-03", "kind": "mixedMeasureEqualsRunSum", "text": "نص abc نص", "size": 24, "dir": "rtl" },
+    { "id": "T2-04", "kind": "digitsAscendingClusters", "text": "٣٫١٤", "size": 24, "defect": "PL3-092" },
+    { "id": "T2-05", "kind": "spaceMonotonic", "text": "a b", "text2": "a  b", "size": 24 },
+    { "id": "T2-06", "kind": "singleChar", "text": "و", "size": 24 },
+    { "id": "T2-07", "kind": "longWordMonotonic", "text": "اااااااااااااااااااااااااا", "half": "ااااااااااااا", "size": 24 },
+    { "id": "T2-08", "kind": "determinism", "text": "تنضيد عربي واضح", "size": 32 },
+    { "id": "T2-09", "kind": "upperLatin", "text": "HELLO", "size": 24 },
+    { "id": "T2-10", "kind": "digitsAscendingClusters", "text": "٣٤", "size": 24, "defect": "R4-setDirection" },
+    { "id": "T2-11", "kind": "mixedMeasureEqualsRunSum", "text": "السعر 120 ريالاً فقط", "size": 24, "dir": "rtl" },
+    { "id": "T2-12", "kind": "bufferPool", "text": "مخزن واحد", "size": 24, "defect": "PL3-176" }
+  ],
+  "tier3Layout": [
+    { "id": "T3-01", "kind": "shrinkToFit", "text": "جملة عربية قصيرة", "box": { "w": 180, "h": 120 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true } },
+    { "id": "T3-02", "kind": "shrinkToFit", "text": "هذه جملة عربية أطول تحتاج تقليل الحجم لتلائم حدود الفقاعة بدقة", "box": { "w": 180, "h": 120 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true } },
+    { "id": "T3-03", "kind": "shrinkToFit", "text": "نص مختلط mixed Arabic 123 نص", "box": { "w": 150, "h": 100 }, "style": { "fontSize": 28, "minFontSize": 8, "lineHeight": 1.6, "align": "start", "direction": "rtl", "autofit": true } },
+    { "id": "T3-04", "kind": "shrinkToFit", "text": "٣٫١٤١٥٩٢٦٥٣٥٨٩٧٩", "box": { "w": 90, "h": 90 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true }, "defect": "PL3-092+094" },
+    { "id": "T3-05", "kind": "shrinkToFit", "text": "supercalifragilisticexpialidocious", "box": { "w": 100, "h": 200 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "ltr", "autofit": true }, "defect": "PL3-094" },
+    { "id": "T3-06", "kind": "noShrinkNeeded", "text": "نص", "box": { "w": 300, "h": 200 }, "style": { "fontSize": 20, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": true } },
+    { "id": "T3-07", "kind": "overflowFlagged", "text": "نص طويل جداً لن يدخل في هذا الصندوق الصغير أبداً", "box": { "w": 60, "h": 20 }, "style": { "fontSize": 24, "minFontSize": 24, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": false } },
+    { "id": "T3-08", "kind": "multiLineWrap", "text": "كلمة أولى كلمة ثانية كلمة ثالثة كلمة رابعة", "box": { "w": 140, "h": 300 }, "style": { "fontSize": 16, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": false } },
+    { "id": "T3-09", "kind": "rtlSpillLeft", "text": "نص عربي عريض يفيض", "box": { "w": 40, "h": 300 }, "style": { "fontSize": 24, "minFontSize": 24, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": false }, "defect": "PL3-094" },
+    { "id": "T3-10", "kind": "ltrEndSpillLeft", "text": "wide latin overflow text", "box": { "w": 40, "h": 300 }, "style": { "fontSize": 24, "minFontSize": 24, "lineHeight": 1.5, "align": "end", "direction": "ltr", "autofit": false } },
+    { "id": "T3-11", "kind": "svgClip", "text": "نص مقصوص", "box": { "w": 120, "h": 60 }, "style": { "fontSize": 16, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": true }, "defect": "PL3-094" },
+    { "id": "T3-12", "kind": "svgNoClipByDefault", "text": "نص حر", "box": { "w": 200, "h": 80 }, "style": { "fontSize": 16, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": true } },
+    { "id": "T3-13", "kind": "layoutDeterminism", "text": "حتمية التنضيد عبر التشغيلات", "box": { "w": 160, "h": 100 }, "style": { "fontSize": 22, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true } },
+    { "id": "T3-14", "kind": "lineHeightRespected", "text": "سطر وحيد", "box": { "w": 300, "h": 200 }, "style": { "fontSize": 20, "minFontSize": 8, "lineHeight": 1.7, "align": "start", "direction": "rtl", "autofit": false } },
+    { "id": "T3-15", "kind": "mixedSegments", "text": "(mixed) نص", "box": { "w": 300, "h": 100 }, "style": { "fontSize": 20, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": false }, "defect": "PL3-093" }
+  ]
+}
