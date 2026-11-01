@@ -20,7 +20,7 @@
 | 15 | BallonsTranslator Source-Level Forensics | **PASSED** (6 required docs + 5 deep-dives; counts corrected 14/14/7) | ✅ P15-01…P15-10 | phase-15/BT_FORENSICS_REPORT.md + ballons/*.md |
 | 16 | BallonsTranslator Editor Parity Audit | **PASSED** (55-row matrix; 3.7% FULL; honest) | ✅ P16-01…P16-10 | phase-16/EDITOR_PARITY_MATRIX.md + EDITOR_PARITY_REPORT.md |
 | 17 | BT Translation & Context Parity | **PASSED** (36-row matrix; BT-ahead today, Zenith-after-fixes) | ✅ P17-01…P17-10 | phase-17/TRANSLATION_PARITY_MATRIX.md + REPORT.md |
-| 18 | BT Detection/OCR/Cleaning Parity | PENDING | | phase-18/ |
+| 18 | BT Detection/OCR/Cleaning Parity | **PASSED** (28-row matrix; 0 FULL; honest statement) | ✅ P18-01…P18-10 | phase-18/PERCEPTION_PARITY_MATRIX.md + REPORT.md |
 | 19 | BT License & Reuse Decision | PENDING | | phase-19/ |
 | 20 | Master Defect Triage & Surgical Repair | PENDING | | phase-20/ |
 | 21 | Extreme Adversarial & Stress Testing | PENDING | | phase-21/ |
