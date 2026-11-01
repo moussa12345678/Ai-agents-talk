@@ -108,7 +108,7 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-096 | MEDIUM | bidi | W2/AN missing: "2.0 Beta" order swap in RTL context (Chromium mismatch) | P08-05 (1/10 wrong) | P08 | TBD | OPEN |
 | PL3-097 | MEDIUM | bidi | U+060C ، / U+066A ٪ classed R (really CS/ET) → Latin word order reversed around Arabic comma | P08-04 | P08 | TBD | OPEN |
 | PL3-098 | MEDIUM | fonts | No fallback chain: CJK/Greek/Cyrillic/emoji = visible tofu (manga SOURCE is Japanese!); SansArabic identical coverage (useless); CJK font not bundled | P08-07 cmap probe | P08 | TBD | OPEN |
-| PL3-099 | MEDIUM | layout | Baseline 0.8·lineH < descender 0.634em → ink overflows box bottom ~0.31em every block; diacritic collisions @lh≤1.1 | P08-07 metrics | P08 | TBD | OPEN |
+| PL3-099 | MEDIUM | layout | Baseline vs descender — P12-05 RE-SCOPED: real descent 0.26em (not 0.31em); lh1.6 safe; lh≤1.1 only +1.2px; mechanism (autofit ignores ink extents) real | layout.ts (P08-07/P12-05) | P08/P12 | re-scoped | OPEN (narrowed) |
 | PL3-100 | MEDIUM | WYSIWYG | 7 measured divergence axes preview-vs-export (font +15%, bidi, autofit none in preview, baseline, LTR align map, bold ignored, bbox source) | P08-09 | P08 | quantified | OPEN |
 | PL3-101 | MEDIUM | WYSIWYG | Preview uses layer.bbox, export prefers region.bbox → nudging agent layers moves preview not export | ipc.ts:417 vs EditorWorkspace (P08-09) | P08 | TBD | OPEN |
 | PL3-102 | LOW | shaping/fonts | VF axes dead (bold preview-only); no features param; لإ GPOS font gap; orphan leading mark floats | P08-01/07 | P08 | TBD | OPEN |
@@ -149,6 +149,17 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-137 | LOW | import | Silent skips (no feedback); false missing-page detection; ADS names accepted; extension gate cosmetic | P11-01/03 | P11 | TBD | OPEN |
 | PL3-138 | INFO | import/tests | Comment claims tested jpg/webp/cbz but tests are PNG-only; import wiring spec READY (dialog+token+progress+cancel; M; first P20 deliverable) | P11-08/09 | P11 | spec ready | READY-FOR-P20 |
 | PL3-139 | INFO | parity | Zenith export = strict superset of BT (PSD/PDF/CBZ/ZIP); gaps: folder-open unwired, BMP/JXL, webp export, docx/txt/md | P11-07 | P11 | n/a | DOCUMENTED |
+| PL3-140 | HIGH | export/psd | PSD composite 100% BLACK (psd.imageData never passed; shipped evidence PSD black too); fix proven live | exportService + ag-psd (P12-01/05, 3 independent parsers) | P12 | root cause + fix proven | OPEN |
+| PL3-141 | MEDIUM | export/psd | PSD >30000px uncaught throw; no PSB/ICC/resolution; text layers rasterized (not editable); prod readPsd +28%; 3× metadata | P12-01 | P12 | TBD | OPEN |
+| PL3-142 | HIGH | export | Multi-chapter collision: per-chapter order but global numbering → ch2 overwrites ch1's 0001.png (proven) | importService:174 + exportService (P12-02) | P12 | root cause found | OPEN |
+| PL3-143 | MEDIUM | export/jpg | q92 hardcoded; 4:2:0 red desaturation ~35%; transparent→BLACK flatten (JPG+CBZ); zero user options | P12-02/05 | P12 | TBD | OPEN |
+| PL3-144 | MEDIUM | export/pdf | Text raster-only (no select/search/accessibility); pixelated zoom; producer leak; 0-page→blank A4; px=pt >14400pt; no sort guard | P12-03 | P12 | TBD | OPEN |
+| PL3-145 | HIGH | export | 3k layers→SIGKILL (unbounded Promise.all); dup order→silent loss; format:'exe'→false success; symlink/traversal escape 5/5; no zip64 >4GB; locked regions exported unfiltered | P12-08 | P12 | TBD | OPEN |
+| PL3-146 | MEDIUM | export | CBZ deflate-on-JPEG larger+slower; silent clobber; unsorted entries; PSD +276MB/page retained; concurrent exports both "succeed"; same-ms job IDs | P12-04/06/08 | P12 | TBD | OPEN |
+| PL3-147 | INFO | refutation | PL3-099 magnitude refuted (0.26em real descent; lh1.6 safe) — registry re-scoped | P12-05 | P12 | n/a | DOCUMENTED |
+| PL3-148 | INFO | fidelity | Per-layer geometry GOOD (Δ≤3px all formats); composite promise broken (region-teleport, z-order contradiction, PSD/CBZ black) | P12-05 | P12 | n/a | DOCUMENTED |
+| PL3-149 | INFO | parity | BT = WYSIWYG by construction + 4 sidecar artifacts + quality controls + DOCX/TXT/MD + PS-bridge; Zenith superset on containers | P12-07 | P12 | n/a | DOCUMENTED |
+| PL3-150 | INFO | perf | Export budget table + quick wins (jpg-embed 86×, parallel 1.69×, drop prod readPsd, 118 shape calls/region) | P12-09 | P12 | n/a | DOCUMENTED |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*
