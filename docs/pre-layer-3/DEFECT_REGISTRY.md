@@ -139,6 +139,16 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-127 | INFO | refutations | Locks/multi-region/multi-page REFUTED as defect risks (all runtime-proven OK) | P10-05/09 | P10 | n/a | DOCUMENTED |
 | PL3-128 | INFO | parity | Zenith maskOps EXCEEDS BT breadth (BT lacks lasso/polygon/invert); BT has 7 real inpainters vs Zenith zero; BT masks = grayscale PNG per page | P10-07 | P10 | n/a | DOCUMENTED |
 | PL3-129 | INFO | masks | Mask-persistence spec READY (hybrid polygon-JSON+gray-PNG BLOB; measured sizes; caps; undo full-copy; migration ALTER; effort M) | P10-03 | P10 | spec ready | READY-FOR-P20 |
+| PL3-130 | HIGH | import/archive | Archive-bomb ROOT CAUSE: fflate preallocates declared-size buffers (subarray views defeat caps — 2GB passes 100MB cap); 4GB claim=RangeError uncaught; 3MB→3GB=OOM kill pre-guards; no cumulative-uncompressed cap | fflate 0.8.3 L2691 (P11-04 measured) | P11 | root cause found | OPEN |
+| PL3-131 | MEDIUM | import | Non-zip archives (7z/PDF/PSD/corrupt) → raw uncaught throw, no envelope/filename; corrupt-CD-name → silent 0/0 | importService (P11-02) | P11 | TBD | OPEN |
+| PL3-132 | MEDIUM | import | basename >255B → ENAMETOOLONG crash, whole import dies, tmp leaks | P11-03 | P11 | TBD | OPEN |
+| PL3-133 | MEDIUM | import | Concurrent imports cross-contaminate (shared fixed tmpDir + index names; 15/15 proven) | P11-03 | P11 | TBD | OPEN |
+| PL3-134 | MEDIUM | import | Lazy validation: corrupt pixel bodies import OK then throw later in pipeline; fflate never verifies CRC | P11-02 | P11 | TBD | OPEN |
+| PL3-135 | MEDIUM | import/export | EXIF-rotated JPEG dims un-rotated; WEBP export absent (BT has); animated-webp behavior CONFLICTING (1 vs 3 pages — resolve P20) | P11-01/08 | P11 | TBD | OPEN |
+| PL3-136 | LOW | import | Dedupe: cross-chapter blocks legit reuse; same-name-diff-content silently duplicated; delete+reimport forgets + orphans; dup-name zip entries last-wins | P11-06 | P11 | TBD | OPEN |
+| PL3-137 | LOW | import | Silent skips (no feedback); false missing-page detection; ADS names accepted; extension gate cosmetic | P11-01/03 | P11 | TBD | OPEN |
+| PL3-138 | INFO | import/tests | Comment claims tested jpg/webp/cbz but tests are PNG-only; import wiring spec READY (dialog+token+progress+cancel; M; first P20 deliverable) | P11-08/09 | P11 | spec ready | READY-FOR-P20 |
+| PL3-139 | INFO | parity | Zenith export = strict superset of BT (PSD/PDF/CBZ/ZIP); gaps: folder-open unwired, BMP/JXL, webp export, docx/txt/md | P11-07 | P11 | n/a | DOCUMENTED |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*
