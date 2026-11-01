@@ -49,7 +49,7 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-037 | MEDIUM | errors/UX | No IPC error envelope; path leakage to UI; job.error never rendered; retry-step/re-run NO-OPs; AiError.toJSON dead; i18n error.* unused | P03-07 | P03 | TBD | OPEN |
 | PL3-038 | MEDIUM | perf | No pixel-count cap; PSD ~960MB/layer OOM; no downscale before cloud upload | importService.ts:17, exportService.ts:175-184, runtime.ts:341 (P03-07) | P03 | TBD | OPEN |
 | PL3-039 | MEDIUM | renderer/db | No optimistic-concurrency version; stale full-snapshot upsert clobbers pipeline writes; no page:updated event | store.ts:69-73 (P03-09) | P03 | TBD | OPEN |
-| PL3-040 | LOW | undo | Redo depth=1; openPage clears stack; 200-cap silent; historyApply/restore dead | commandStack.ts:56/81, store.ts:320-334 (P03-09) | P03 | TBD | OPEN |
+| PL3-040 | LOW | undo | P09-05 CORRECTED: redo is functionally UNBOUNDED (200 redos proven) — "redoLen=1" was display-only ternary; true residuals: openPage wipes stack, restore() never called, historyApply empty stub, no coalescing (1 cmd/keystroke), 200-cap silent | commandStack.ts, store.ts:320-334 (P09-05 live) | P03/P09 | corrected | OPEN (residuals) |
 | PL3-041 | LOW | renderer | StrictMode listener leak; ErrorBoundary reload never fires | store.ts:136, App.tsx:22 (P03-09) | P03 | TBD | OPEN |
 | PL3-042 | LOW | dead code | 60% exports dead; mockTypes.ts; debug readFileSync re-export; 18 dead symbols | P03-02 | P03 | TBD | OPEN |
 | PL3-043 | LOW | typesafety | Unvalidated pageIds → `!` deref ×6; style any-corruption; provider json any → '' translations | P03-03 | P03 | TBD | OPEN |
@@ -116,6 +116,16 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-104 | LOW | layout | Whitespace collapsed (multi-space/tab/NBSP); vertical text absent (BT parity gap); kashida absent (deferred) | P08-06 | P08 | TBD | OPEN |
 | PL3-105 | INFO+ | tests | GOLDEN CORPUS BUILT: 39 entries, 205 assertions, deterministic ×2, 3-tier spec — commit in Phase 20 to tests/fixtures/typography-corpus/ | P08-08 /tmp/p08-corpus | P08 | ready | READY-TO-COMMIT |
 | PL3-106 | INFO | bidi | Intentional UAX#9 divergences (10-20, phone groups, -50) — product decision needed to codify | P08-03 | P08 | n/a | DOCUMENTED |
+| PL3-107 | HIGH | effects | Gradient effect renders SOLID color (objectBoundingBox units + Y-flip) — only ever mock-tested | effects.ts (P09-03 real-render) | P09 | root cause found | OPEN |
+| PL3-108 | MEDIUM | effects | outline w=0 / hollow w<0 sole effect → BLANK text; dup kinds last-wins; validateEffectStack never called in render path | P09-03 | P09 | TBD | OPEN |
+| PL3-109 | HIGH | textOps | 4 proven bugs: literal $& leak; capitalize CORRUPTS Arabic (prepends alef); txt round-trip lossy; ReDoS 5.9s main freeze | textOps.ts (P09-02 live) | P09 | TBD | OPEN |
+| PL3-110 | MEDIUM | editor | No editor lock during pipeline (both clobber paths proven UI-side); no page reload after job:progress | P09-09 | P09 | TBD | OPEN |
+| PL3-111 | MEDIUM | renderer | Persist storm: per-keystroke full-snapshot IPC + historyPush + all-projects scan per save; silent void-persist drops | P09-09 | P09 | TBD | OPEN |
+| PL3-112 | MEDIUM | export | Z-order undefined in export (no ORDER BY); 4 different orderings across app; order=10+len collisions | P09-09 | P09 | TBD | OPEN |
+| PL3-113 | LOW | shortcuts | Ctrl+Shift+Z = undo (not redo); menu accelerators may intercept hardware Ctrl+Z in packaged app | P09-05 | P09 | TBD | OPEN |
+| PL3-114 | LOW | editor | Newline destroyed in export wrap (DOM keeps — WYSIWYG break); ms layer-ID collisions; stale selection no-op pollution | P09-09 | P09 | TBD | OPEN |
+| PL3-115 | LOW | editor | fontSize 0/NaN persistable; empty text kept as empty layer | P09-01 | P09 | TBD | OPEN |
+| PL3-116 | INFO | parity | BT HAS find&replace + full affine transforms (angle, 8 handles, projective) — Zenith zero | P09-02/04 | P09 | n/a | DOCUMENTED |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*
