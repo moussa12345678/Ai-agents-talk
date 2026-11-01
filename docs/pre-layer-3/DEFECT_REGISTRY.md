@@ -26,7 +26,7 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-014 | INFO | tests | Static test-count discrepancy between two independent counters (176 vs 177); live run to resolve in Phase 04 | P01-09 vs P01-10 | P01 | TBD | OPEN |
 | PL3-015 | INFO | repo hygiene | comms branch = 6 orphan swarm-bus commits (data-only, "never merge"); old local clone had 145 mode-bit-only dirty files (sandbox artifact) | git log origin/comms | P01 | n/a | DOCUMENTED |
 | PL3-016 | HIGH | docs integrity | L2 final report overclaims: §12 "commands available to agent+IPC+tests" false (engines test-only); §6 "7 new Arabic agent commands" = parse-only regex; §16 "mask tools via existing IPC" false (no mask-write IPC) | L2_FINAL_REPORT §12/§6/§16 vs import graph (P02-05) | P02 | TBD | OPEN |
-| PL3-017 | MEDIUM | agent | 7 new agent intents have NO executor: fall through to L1 stub returning "مخطط تنفيذه الكامل في الطبقة 2/5" | zenithAgent.ts:272-275 default branch (P02-05) | P02 | TBD | OPEN |
+| PL3-017 | MEDIUM | agent | 7 new agent intents have NO executor — CORRECTED P10-05: lock/unlock-region DO have real executors (UPDATE regions SET locked); remaining parse-only: cleanup/review/typeset/fix-formatting/apply-font/set-mode-translation + mask-op (silent note) | zenithAgent.ts (P02-05, P10-05) | P02/P10 | refined | OPEN (narrowed) |
 | PL3-018 | MEDIUM | multiple | L1-declared defects ALL still open: providerTest bypasses gateway (ipc.ts:329); OCR no dedupe (runtime.ts:249); usage store no eviction; backup >64MB silent skip (projectService.ts:496); hardcoded Arabic App.tsx:22; `any` lint warnings | P02-04 cross-check | P02 | TBD | OPEN |
 | PL3-019 | LOW | CI | Secret scan: 3 prefixes only, misses .md/.env.example/.ps1/.sql/root; local-AI scan only exact quoted package names | ci.yml:27-40 (P02-06) | P02 | TBD | OPEN |
 | PL3-020 | LOW | git hygiene | .gitignore missing `*.db`, `*.sqlite`, `*.sqlite3`, `*.tsbuildinfo` | P02-09 | P02 | TBD | OPEN |
@@ -126,6 +126,19 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-114 | LOW | editor | Newline destroyed in export wrap (DOM keeps — WYSIWYG break); ms layer-ID collisions; stale selection no-op pollution | P09-09 | P09 | TBD | OPEN |
 | PL3-115 | LOW | editor | fontSize 0/NaN persistable; empty text kept as empty layer | P09-01 | P09 | TBD | OPEN |
 | PL3-116 | INFO | parity | BT HAS find&replace + full affine transforms (angle, 8 handles, projective) — Zenith zero | P09-02/04 | P09 | n/a | DOCUMENTED |
+| PL3-117 | HIGH | maskOps | morphBox catastrophically broken: dilate(1px)→full mask; erode(full 4000×2400)→4px; clamped-window phantom init; test asserts only ≤ | maskOps.ts (P10-01/02/04) | P10 | root cause found | OPEN |
+| PL3-118 | HIGH | pipeline | Cleanup UNGATED on OCR/translation completeness: partial provider response → job completed + inpaint anyway → original art destroyed with no replacement text | runtime.ts (P10-09 live) | P10 | TBD | OPEN |
+| PL3-119 | HIGH | pipeline | Cleanup mask = region bbox only; text beyond bbox never cleaned; polygon column WIPED to NULL by re-detection | runtime.ts (P10-09 live) | P10 | TBD | OPEN |
+| PL3-120 | HIGH | pipeline | Same-ms ID collision (ctx_<ms>/tr_<ms>_<i>) → multi-page batch UNIQUE constraint crash | runtime.ts (P10-09 frozen-clock proof) | P10 | TBD | OPEN |
+| PL3-121 | MEDIUM | cleanup | Cleanup capability = ZERO today (mock=identity sha-equal, provider throws, local analysis-only); full page re-sent per region (N× cost); mock warning dropped | P10-06/08 live | P10 | TBD | OPEN |
+| PL3-122 | MEDIUM | agent/lock | Wrong-region lock bug: renderer hardcodes regionId:null → "unlock region 3" unlocks #1; router lacks unlock phrasing; success-note lies on no-op | AgentDashboard.tsx:22 (P10-05 live) | P10 | TBD | OPEN |
+| PL3-123 | MEDIUM | maskOps | Crash/hang inventory: RangeError, infinite loops (Infinity), NaN passes all guards, wand dim-mismatch garbage, invert kills soft masks — validateMaskInput needed | P10-02 | P10 | guard list ready | OPEN |
+| PL3-124 | MEDIUM | maskOps | Polygon +1px/row over-cover (triangle +36%); no holes; eraser-order wart (brush→erase→brush=0); group-undo no-op; reorder-undo corrupts | P10-01/04 | P10 | TBD | OPEN |
+| PL3-125 | MEDIUM | regionOps | fitText binary-search non-monotone miss (14 vs 19); direction/vertical ignored; requiredScale +25% pessimism | P10-04 | P10 | TBD | OPEN |
+| PL3-126 | LOW | pipeline | QC inspects ORIGINAL untranslated image (false positives); OCR on locked regions (wasted charge); context reads ALL project OCR unscoped | P10-09 | P10 | TBD | OPEN |
+| PL3-127 | INFO | refutations | Locks/multi-region/multi-page REFUTED as defect risks (all runtime-proven OK) | P10-05/09 | P10 | n/a | DOCUMENTED |
+| PL3-128 | INFO | parity | Zenith maskOps EXCEEDS BT breadth (BT lacks lasso/polygon/invert); BT has 7 real inpainters vs Zenith zero; BT masks = grayscale PNG per page | P10-07 | P10 | n/a | DOCUMENTED |
+| PL3-129 | INFO | masks | Mask-persistence spec READY (hybrid polygon-JSON+gray-PNG BLOB; measured sizes; caps; undo full-copy; migration ALTER; effort M) | P10-03 | P10 | spec ready | READY-FOR-P20 |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*

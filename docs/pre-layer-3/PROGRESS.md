@@ -12,7 +12,7 @@
 | 07 | SQLite & Data Integrity Audit | **PASSED** (runtime-proven) | ✅ P07-01…P07-10 | phase-07/SQLITE_INTEGRITY_REPORT.md |
 | 08 | Arabic Typography & Rendering Audit | **PASSED** (verdict: 4/10 not publication-ready) | ✅ P08-01…P08-10 | phase-08/ARABIC_TYPOGRAPHY_REPORT.md |
 | 09 | Advanced Text Editing Audit | **PASSED** (maturity 3/10; 8/22 E2E) | ✅ P09-01…P09-10 | phase-09/TEXT_EDITING_REPORT.md |
-| 10 | Mask, Selection & Image Repair Audit | PENDING | | phase-10/ |
+| 10 | Mask, Selection & Image Repair Audit | **PASSED** (2/10; engine exceeds BT breadth, zero wiring) | ✅ P10-01…P10-10 | phase-10/MASK_CLEANUP_REPORT.md |
 | 11 | Import & Archive Security Audit | PENDING | | phase-11/ |
 | 12 | Export & Visual Integrity Audit | PENDING | | phase-12/ |
 | 13 | AI Gateway & OpenRouter Audit | PENDING | | phase-13/ |
