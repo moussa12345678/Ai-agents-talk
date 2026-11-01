@@ -16,7 +16,7 @@
 | 11 | Import & Archive Security Audit | **PASSED** (engine 7/10, UX 2/10) | ✅ P11-01…P11-10 | phase-11/IMPORT_ARCHIVE_REPORT.md |
 | 12 | Export & Visual Integrity Audit | **PASSED** (6.5/10; PSD independently parsed) | ✅ P12-01…P12-10 | phase-12/EXPORT_INTEGRITY_REPORT.md |
 | 13 | AI Gateway & OpenRouter Audit | **PASSED** (gateway 6/10; 8 specs ready; live API facts) | ✅ P13-01…P13-10 | phase-13/AI_GATEWAY_OPENROUTER_REPORT.md |
-| 14 | Other Cloud AI Providers Audit | PENDING | | phase-14/ |
+| 14 | Other Cloud AI Providers Audit | **PASSED** (14-provider matrix; roadmap committed) | ✅ P14-01…P14-10 | phase-14/CLOUD_PROVIDERS_REPORT.md + PROVIDER_CAPABILITY_MATRIX.md |
 | 15 | BallonsTranslator Source-Level Forensics | PENDING | | phase-15/ |
 | 16 | BallonsTranslator Editor Parity Audit | PENDING | | phase-16/ |
 | 17 | BT Translation & Context Parity | PENDING | | phase-17/ |
