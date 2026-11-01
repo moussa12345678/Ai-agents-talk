@@ -170,3 +170,11 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*
+| PL3-158 | HIGH | ai settings UI | SettingsPage cannot configure ANY provider: no baseUrl/model inputs (read-only spans); add-button hardcodes api.openai.com/gpt-4o-mini — DeepSeek/Mistral/xAI unreachable from UI despite IPC-level support | SettingsPage.tsx:72-91 (P14-04) | P14 | TBD | OPEN |
+| PL3-159 | MEDIUM | masks/providers | maskToPng alpha semantics INVERTED vs OpenAI (alpha=mask-value vs alpha-0=edit) — normalization layer needed (internal: grayscale 255=repaint + per-adapter converters) | maskOps (P14-06) | P14 | spec ready | OPEN |
+| PL3-160 | INFO+ | ai specs | Phase-14 specs: OpenAI deltas (json_schema strict; Node-24 FormData multipart sandbox-proven zero-deps), Gemini native, Anthropic deferred, abstraction upgrade (additive ~5d), mock-matrix oracle, MT deferral rationale | P14-01..10 | P14 | specs ready | READY-FOR-P20 |
+| PL3-161 | HIGH | pipeline/mode-a | Mode-A VIOLATION: agent editing-pipeline default runCleanup:true attempts gateway.call('inpainting') in editing-mode projects (guard checks page.mode not project mode); configured provider = real API call | runtime.ts cleanup guard (P17-07 runtime-proven) | P17 | root cause found | OPEN |
+| PL3-162 | MEDIUM | ipc/mode | setMode accepts arbitrary strings ('banana' verified) → invalid mode silently disables Mode-A guard | P17-07 A5 | P17 | TBD | OPEN |
+| PL3-163 | MEDIUM | agent scope | Translation pipeline runs FIRST CHAPTER ONLY when pageId absent (no chapter/range selection) | runtime.ts:64-69 (P17-06) | P17 | TBD | OPEN |
+| PL3-164 | MEDIUM | translation | Glossary: 3 divergent injection formats; note dropped; characterHints never passed; analyze() characters discarded | runtime.ts:294 + openaiCompat:73 (P17-04) | P17 | TBD | OPEN |
+| PL3-165 | INFO+ | translation | CORRECTION: story_context IS written (P07-08 claim false now) but wrong scope; activation specs ready (contextEngine wiring + glossary/characters CRUD ≈2d); Arabic-aware prompt v2 delivered | P17-02/03/04 | P17 | specs ready | READY-FOR-P20 |
