@@ -23,21 +23,23 @@ export function createOpenAiCompatProvider(cfg: RuntimeCfg): AnyAiProvider {
   const base = (cfg.baseUrl ?? 'https://api.openai.com/v1').replace(/\/$/, '');
   const model = cfg.model ?? 'gpt-4o-mini';
 
-  async function chat(messages: { role: string; content: unknown }[], ctx: { signal: AbortSignal; log: (m: string, d?: Record<string, unknown>) => void }): Promise<{ content: string; inTokens: number | null; outTokens: number | null }> {
+  async function chat(messages: { role: string; content: unknown }[], ctx: { signal: AbortSignal; log: (m: string, d?: Record<string, unknown>) => void }): Promise<{ content: string; inTokens: number | null; outTokens: number | null; cost: number | null; finishReason: string | null }> {
     if (!cfg.apiKey) throw new AiError('AI_AUTH', 'missing key', false, cfg.id);
     ctx.log('openai-compat request', { base: redact(base), model });
     const res = await fetch(`${base}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
-      body: JSON.stringify({ model, messages, temperature: 0.3 }),
+      // P20/PL3-154: max_tokens يمنع التكلفة المفتوحة والبتر الصامت
+      body: JSON.stringify({ model, messages, temperature: 0.3, max_tokens: 4096 }),
       signal: ctx.signal,
     }).catch((e: any) => {
-      if (e?.name === 'AbortError' || /abort/i.test(String(e?.message))) {
-        // مهلة البوابة تحمل علامة TIMEOUT — قابلة لإعادة المحاولة؛ إلغاء المستخدم غير قابل
-        if (/timeout/i.test(String(e?.message))) throw new AiError('AI_TIMEOUT', 'timeout', true, cfg.id);
+      // P20/PL3-032: سبب الإلغاء من البوابة Error('TIMEOUT'/'CANCELLED') — اسمه ليس AbortError
+      const msg = String(e?.message ?? e);
+      if (/timeout/i.test(msg)) throw new AiError('AI_TIMEOUT', 'timeout', true, cfg.id);
+      if (e?.name === 'AbortError' || /abort|cancel/i.test(msg)) {
         throw new AiError('AI_CANCELLED', 'aborted', false, cfg.id);
       }
-      throw new AiError('AI_NETWORK', String(e?.message ?? e), true, cfg.id);
+      throw new AiError('AI_NETWORK', msg, true, cfg.id);
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
@@ -45,9 +47,28 @@ export function createOpenAiCompatProvider(cfg: RuntimeCfg): AnyAiProvider {
       const cls = classify(res.status, body);
       throw new AiError(cls.code, redact(body.slice(0, 300)), cls.retryable, cfg.id, res.status, retryAfter);
     }
-    const json: any = await res.json();
-    const content: string = json?.choices?.[0]?.message?.content ?? '';
-    return { content, inTokens: json?.usage?.prompt_tokens ?? null, outTokens: json?.usage?.completion_tokens ?? null };
+    const json: any = await res.json().catch(() => {
+      // P20/PL3-050: جسم 200 غير JSON (HTML مثلاً) — كان يفلت كـ SyntaxError → AI_NETWORK خطأً
+      throw new AiError('AI_BAD_RESPONSE', 'non-json body', false, cfg.id);
+    });
+    const choice = json?.choices?.[0];
+    // P20/PL3-154: بتر الطول = فشل حتمي لا يجوز قبوله بصمت (كان JSON صالح مبتور يُخزَّن!)
+    if (choice?.finish_reason === 'length') {
+      throw new AiError('AI_BAD_RESPONSE', 'truncated (finish_reason=length)', false, cfg.id);
+    }
+    const rawContent = choice?.message?.content;
+    if (typeof rawContent !== 'string' || rawContent.length === 0) {
+      // P20/PL3-049: محتوى فارغ (نماذج الاستدلال content:null) — فشل حتمي لا 3 محاولات محروقة
+      throw new AiError('AI_BAD_RESPONSE', 'empty content', false, cfg.id);
+    }
+    const serverCost = json?.usage?.cost;
+    return {
+      content: rawContent,
+      inTokens: json?.usage?.prompt_tokens ?? null,
+      outTokens: json?.usage?.completion_tokens ?? null,
+      cost: typeof serverCost === 'number' && Number.isFinite(serverCost) && serverCost >= 0 ? serverCost : null,
+      finishReason: choice?.finish_reason ?? null,
+    };
   }
 
   function parseJsonLoose(s: string): any {
@@ -95,7 +116,17 @@ export function createOpenAiCompatProvider(cfg: RuntimeCfg): AnyAiProvider {
       }));
       const missing = req.segments.filter((s) => !items.some((i: { id: string }) => i.id === s.id));
       if (missing.length > 0) throw new AiError('AI_BAD_RESPONSE', `missing ids: ${missing.map((m) => m.id).join(',')}`, true, cfg.id);
-      return { items, providerId: cfg.id, model };
+      // P20/PL3-152: نص فارغ كان يُخزَّن كترجمة ناجحة (ثقب صامت — تحقق مستقل P13-10)
+      const empty = items.filter((i: { text: string }) => !i.text || !i.text.trim());
+      if (empty.length > 0) {
+        throw new AiError('AI_BAD_RESPONSE', `empty item text: ${empty.map((i: { id: string }) => i.id).join(',')}`, true, cfg.id);
+      }
+      return {
+        items,
+        providerId: cfg.id,
+        model,
+        usage: { prompt_tokens: r.inTokens, completion_tokens: r.outTokens, cost: r.cost },
+      };
     },
 
     async analyze(req: ContextRequest, ctx): Promise<ContextResponse> {
@@ -217,8 +248,10 @@ function parseRetryAfter(v: string | null): number | null {
 function classify(status: number, body: string): { code: any; retryable: boolean } {
   const lower = body.toLowerCase();
   if (status === 429) return { code: 'AI_RATE_LIMITED', retryable: true };
+  // P20/PL3-153: 408 مهلة قابلة لإعادة المحاولة (كانت قاتلة) — و P20/PL3-008: 501 خطأ إعداد دائم لا يُعاد
+  if (status === 408) return { code: 'AI_TIMEOUT', retryable: true };
   if (status === 401 || status === 403) return { code: 'AI_AUTH', retryable: false };
   if (status === 402 || lower.includes('quota') || lower.includes('insufficient_quota')) return { code: 'AI_QUOTA', retryable: false };
-  if (status >= 500) return { code: 'AI_PROVIDER_ERROR', retryable: status !== 500 };
+  if (status >= 500) return { code: 'AI_PROVIDER_ERROR', retryable: status !== 500 && status !== 501 };
   return { code: 'AI_PROVIDER_ERROR', retryable: false };
 }

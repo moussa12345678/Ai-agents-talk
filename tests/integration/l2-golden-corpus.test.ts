@@ -32,10 +32,7 @@ async function loadPage(name: string) {
   return { bytes: buf.byteLength, width: info.width, height: info.height, rgba: new Uint8Array(data) };
 }
 
-function hexToRgb(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
-  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-}
+void function hexToRgbUnused() {} // (أزيلت — لم تعد مستخدمة بعد تصحيح دلالة PL3-167)
 
 describe('Golden corpus — سلامة التوليد', () => {
   it('أحجام الملفات الفعلية تطابق golden.json (توليد حتمي)', async () => {
@@ -49,24 +46,34 @@ describe('Golden corpus — سلامة التوليد', () => {
 });
 
 describe('Golden corpus — كشف الخلفية المسطحة (check-need-inpaint التقليدي)', () => {
-  it('مدينة flat: خلفية موحدة → تعبئة بلا AI', async () => {
+  it('مدينة flat: قناع نص داخل فقاعة مسطحة → خلفية موحدة → تعبئة بلا AI (P20/PL3-167)', async () => {
     const page = await loadPage('manga-flat');
+    // P20/PL3-167: الصحيح هو معاينة خلفية الفقاعة (حول النص) لا الحبر نفسه.
+    // قناع غليفي: البكسلات الداكنة فقط داخل منطقة سطور النص للفقاعة الأولى (صندوق 130..510 × 180..420)
     const mask = createMask(1200, 1800);
-    // مساحة خلفية معروفة بعيدة عن الفقاعات والسرد
-    for (let y = 1100; y < 1120; y++)
-      for (let x = 300; x < 500; x++) mask.data[y * 1200 + x] = 255;
+    for (let y = 240; y < 360; y++) {
+      for (let x = 160; x < 480; x++) {
+        const i = (y * 1200 + x) * 4;
+        if (page.rgba[i]! < 128) mask.data[y * 1200 + x] = 255;
+      }
+    }
     const a = analyzeFlatFill(page, mask, 10);
     expect(a.isFlat).toBe(true);
-    const expected = hexToRgb(golden.pages['manga-flat']!.backgroundFlat!.color);
-    expect(a.fillColor!.r).toBe(expected.r);
-    expect(a.fillColor!.g).toBe(expected.g);
-    expect(a.fillColor!.b).toBe(expected.b);
+    // التعبئة = لون جوف الفقاعة (أبيض) — لا لون الحبر الداكن ولا خلفية الصفحة
+    expect(a.fillColor!.r).toBeGreaterThan(240);
+    expect(a.fillColor!.g).toBeGreaterThan(240);
+    expect(a.fillColor!.b).toBeGreaterThan(240);
   });
-  it('خلفية متدرجة (complex-bg): ليست مسطحة → يلزم مسار الإصلاح السحابي', async () => {
+  it('خلفية متدرجة (complex-bg): قناع نص → خلفية غير موحدة → يلزم الإصلاح السحابي (P20/PL3-167)', async () => {
     const page = await loadPage('complex-bg');
+    // قناع غليفي متناثر فوق منطقة التدرج مباشرة (خارج الفقاعات):
+    // الحلقة داخل bbox = التدرج القطري (143→240) → ليست مسطحة → يلزم الإصلاح السحابي
     const mask = createMask(1200, 1800);
-    // عيّنة تمثيلية للصفحة كاملة: التدرج القُطري (143→240) + الفقاعة البيضاء + سطور النص
-    mask.data.fill(255);
+    for (let y = 600; y < 1700; y++) {
+      for (let x = 50; x < 1150; x++) {
+        if ((x + y) % 7 === 0) mask.data[y * 1200 + x] = 255;
+      }
+    }
     const a = analyzeFlatFill(page, mask, 10);
     expect(a.isFlat).toBe(false);
     expect(a.std).toBeGreaterThan(10);
@@ -98,11 +105,19 @@ describe('Golden corpus — استخراج الفقاعة تقليدياً من 
   });
   it('جوف الفقاعة الأبيض (المنطقة الفيضية) مسطح — وصندوقها المحيط بالنص ليس كذلك', async () => {
     const page = await loadPage('manga-flat');
-    // 1) المنطقة الفيضية حول البذرة (بيضاء بتعريف الفيضان) → مسطحة
+    // 1) P20/PL3-167: قناع النص (صندوق الفقاعة ناقص الفيضان الأبيض) → الحلقة = الجوف الأبيض → مسطح
     const wandMask = createMask(1200, 1800);
     const wand = magicWand(page, { x: 320, y: 380 }, 14, wandMask);
     expect(wand.pixels).toBeGreaterThan(5000);
-    const flatInside = analyzeFlatFill(page, wandMask, 12);
+    const poly0 = extractBubbleRegion(page, { x: 320, y: 380 }, 14);
+    expect(poly0).not.toBeNull();
+    const textMask = createMask(1200, 1800);
+    const xs0 = poly0!.map((q) => q[0]!);
+    const ys0 = poly0!.map((q) => q[1]!);
+    for (let y = Math.min(...ys0); y <= Math.max(...ys0); y++)
+      for (let x = Math.min(...xs0); x <= Math.max(...xs0); x++)
+        textMask.data[y * 1200 + x] = wandMask.data[y * 1200 + x]! > 0 ? 0 : 255;
+    const flatInside = analyzeFlatFill(page, textMask, 12);
     expect(flatInside.isFlat).toBe(true);
     expect(flatInside.fillColor!.g).toBeGreaterThan(240);
     // 2) صندوق الفقاعة كاملاً يشمل سطور النص الداكنة → ليس مسطاً (يلزم إصلاح) — سلوك check-need-inpaint

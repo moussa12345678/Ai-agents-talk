@@ -1,7 +1,10 @@
 name: Windows Build & Smoke
 on:
   push:
-    branches: [main, 'layer-**']
+    # P20/PL3-056: كان الفرع العام pre-layer-3/** والـ PRs خارج التغطية — دُمج PR#1 بلا أي فحص Windows
+    branches: [main, 'layer-**', 'pre-layer-3/**']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:

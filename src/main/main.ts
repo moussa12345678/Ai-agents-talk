@@ -60,6 +60,12 @@ function createWindow(): void {
     },
   });
   mainWindow.loadFile(join(__dirname, 'index.html'));
+  // P20/PL3-065 (تحصين Electron — هجوم Drop-to-Navigate مُثبت):
+  // إسقاط ملف HTML محلي كان يُنقل إليه النافذة فيعمل مع جسر zenith كاملاً بلا أي اختراق.
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('file://')) e.preventDefault();
+  });
   mainWindow.on('closed', () => {
     mainWindow = null;
   });

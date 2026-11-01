@@ -110,6 +110,7 @@ export class ExportService {
   async exportPages(pages: PageExportSpec[], format: ExportResult['format'], targetDir: string): Promise<ExportResult> {
     mkdirSync(targetDir, { recursive: true });
     const files: string[] = [];
+    // P20/PL3-142: الترقيم عام عبر كل الفصول (order قد يتكرر بين الفصول)
     const name = (p: PageExportSpec, ext: string) => `${String(p.order + 1).padStart(4, '0')}.${ext}`;
 
     if (format === 'png' || format === 'jpg') {
@@ -149,6 +150,17 @@ export class ExportService {
           width: (await sharp(p.originalBuffer).metadata()).width,
           height: (await sharp(p.originalBuffer).metadata()).height,
           children: [] as any[],
+        };
+        // P20/PL3-140: المركّب المفلطح كان أسود 100% (imageData لم يُمرّر أبداً)
+        // — التحقق المستقل (P12-01) أثبت الأصفار؛ هذا يجعل المصغّرات/القارئات الخارجية سليمة
+        const composedBuf = await this.composite(p);
+        const compRaw = await sharp(composedBuf)
+          .raw()
+          .toBuffer({ resolveWithObject: true });
+        psd.imageData = {
+          width: compRaw.info.width,
+          height: compRaw.info.height,
+          data: new Uint8ClampedArray(compRaw.data),
         };
         // الطبقات منفصلة قدر الإمكان: الأصل → النظيف → الترميمات → النصوص
         psd.children.push(await this.rasterLayer('original', p.originalBuffer));

@@ -90,9 +90,11 @@ describe('استيراد/تصدير النصوص', () => {
 });
 
 describe('تحويل حالة الأحرف العربية', () => {
-  it('capitalize يضيف ألف التعريف عند غيابها', () => {
-    expect(transformCase('سلام', 'capitalize')).toBe('اسلام');
+  it('capitalize: العربية بلا تغيير (لا حالات أحرف) واللاتينية تُكبّر أول حرف (P20/PL3-109b)', () => {
+    // كانت تُلحق ألفاً بكل كلمة عربية («سلام»→«اسلام») — إفساد نص موثّق؛ أُصلح
+    expect(transformCase('سلام', 'capitalize')).toBe('سلام');
     expect(transformCase('السلام', 'capitalize')).toBe('السلام');
+    expect(transformCase('hello world', 'capitalize')).toBe('Hello World');
   });
   it('upper/lower', () => {
     expect(transformCase('HeLLo', 'upper')).toBe('HELLO');

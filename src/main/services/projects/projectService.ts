@@ -304,7 +304,8 @@ export class ProjectService {
   getTextBlocks(db: Database.Database, pageId: string): (TextBlock & { layerId: string })[] {
     const rows = db
       .prepare(
-        `SELECT tb.* FROM text_blocks tb JOIN layers l ON l.id = tb.layer_id WHERE l.page_id = ?`,
+        // P20/PL3-112: ترتيب حتمي للتصدير (كان بلا ORDER BY = ترتيب صف عشوائي)
+        `SELECT tb.* FROM text_blocks tb JOIN layers l ON l.id = tb.layer_id WHERE l.page_id = ? ORDER BY l.sort_order ASC, tb.rowid ASC`,
       )
       .all(pageId) as any[];
     return rows.map((r) => ({
@@ -330,7 +331,8 @@ export class ProjectService {
   }
 
   getRegions(db: Database.Database, pageId: string): TextRegion[] {
-    const rows = db.prepare(`SELECT * FROM regions WHERE page_id = ?`).all(pageId) as any[];
+    // P20/PL3-112: ترتيب حتمي (ترتيب الإدراج المستقر) بدل ترتيب غير معرّف
+    const rows = db.prepare(`SELECT * FROM regions WHERE page_id = ? ORDER BY rowid ASC`).all(pageId) as any[];
     return rows.map((r) => ({
       id: r.id,
       pageId: r.page_id,

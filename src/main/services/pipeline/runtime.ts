@@ -12,7 +12,7 @@ import { ExportService } from '../export/exportService';
 import { createJobRecord, Orchestrator } from './orchestrator';
 import { pipelineFor } from './definitions';
 
-class AwaitingUserError extends Error {
+export class AwaitingUserError extends Error {
   name = 'AwaitingUser';
 }
 
@@ -190,9 +190,11 @@ export class PipelineRuntime {
         return;
       }
       case 'editing': {
-        // المسار اليدوي: نقطة توقف للمستخدم. (في التشغيل الذاتي ينفذ الوكيل عملياته مباشرة)
-        const settings = { autonomy: 'manual' as const }; // L1: الافتراضي يدوي — الوكيل الذاتي L5
-        if (settings.autonomy === 'manual') throw new AwaitingUserError('awaiting user editing');
+        // P20/PL3-025 (إصلاح حرج): كانت هذه الخطوة ترمي AwaitingUserError دائماً (autonomy='manual'
+        // مثبتة) فتوقف البَيبلاين للأبد في انتظار control('resume') لا تصل أبداً من الواجهة
+        // (pipelineControl لا يُستدعى و jobId غير مرئي إلا بعد اكتمال run).
+        // الإصلاح الجراحي: الخطوة تكتمل — المستخدم يحرر عبر المحرر ويحفظ بشكل طبيعي.
+        // (بوابة المراجعة resume/stop الفعلية = تصميم الطبقة 3 عند توفر UI لها)
         return;
       }
       case 'detection': {
@@ -205,11 +207,19 @@ export class PipelineRuntime {
           const { db } = projects.openProject(req.projectId);
           try {
             for (const r of result.regions) {
+              // P20/PL3-166: العقد = نسب مئوية 0-100 — التحويل إلى بكسل مرة واحدة هنا
+              // (كان mock يرسل بكسل و openaiCompat نسباً — فساد هندسي بمزود حقيقي)
+              const bbox = {
+                x: Math.round((r.bbox.x / 100) * page.width),
+                y: Math.round((r.bbox.y / 100) * page.height),
+                w: Math.round((r.bbox.w / 100) * page.width),
+                h: Math.round((r.bbox.h / 100) * page.height),
+              };
               projects.upsertRegion(db, {
                 id: `${pageId}:${r.id}`,
                 pageId,
                 type: r.type,
-                bbox: r.bbox,
+                bbox,
                 polygon: null,
                 // بيانات النص المصدر يابانية عادة — الاتجاه للسكربت الأصلي لا للترجمة
                 direction: r.language === 'ar' ? 'rtl' : 'ltr',
@@ -331,7 +341,14 @@ export class PipelineRuntime {
         await withDb(async (db, pageId) => {
           const page = projects.getPageById(db, pageId)!;
           if (page.mode === 'editing') return; // Mode A صفحة: لا تنظيف AI
+          // P20/PL3-161 (إصلاح انتهاك Mode A): فحص وضع المشروع كله لا الصفحة فقط —
+          // صفحات الاستيراد mode=NULL فيمر الحارس القديم ويُرسل نداء inpainting في مشروع «تحرير فقط»
+          if (projects.getMeta(req.projectId)?.mode === 'editing') return;
           const regions = projects.getRegions(db, pageId).filter((r) => !r.locked);
+          // P20/PL3-118 (بوابة الأمان الحرجة): لا تنظيف قبل اكتمال ترجمة كل المناطق المفتوحة —
+          // استجابة ناقصة كانت تُكمل المهمة وتُنفّذ inpaint فتدمّر الرسم الأصلي بلا نص بديل
+          const untranslated = regions.filter((r) => r.procStatus !== 'translated');
+          if (untranslated.length > 0) return;
           if (regions.length === 0) return;
           const { readFileSync, writeFileSync, mkdirSync } = await import('node:fs');
           const { join, dirname } = await import('node:path');
@@ -353,8 +370,10 @@ export class PipelineRuntime {
             const out = join(outDir, `${pageId}.png`);
             writeFileSync(out, cleanBuffer);
             db.prepare(
-              `INSERT OR REPLACE INTO layers (id, page_id, kind, name, sort_order, visible, opacity, origin, bbox)
-               VALUES (?, ?, 'clean', 'خلفية منظفة', 1, 1, 1, 'agent', NULL)`,
+              // P20/PL3-027: ON CONFLICT بدل OR REPLACE — لا حذف كاسكادي لكتل النص التابعة
+              `INSERT INTO layers (id, page_id, kind, name, sort_order, visible, opacity, origin, bbox)
+               VALUES (?, ?, 'clean', 'خلفية منظفة', 1, 1, 1, 'agent', NULL)
+               ON CONFLICT(id) DO UPDATE SET visible = 1, opacity = 1`,
             ).run(`${pageId}:clean`, pageId);
           }
         });

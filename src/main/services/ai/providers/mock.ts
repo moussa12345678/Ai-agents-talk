@@ -23,17 +23,14 @@ export function createMockProvider(cfg: { id: string; model: string | null }): A
   return {
     meta: { id: pid, production: false },
     async detect(req: DetectRequest): Promise<DetectResponse> {
-      // حتمي: شبكة مناطق ثابتة تعتمد على أبعاد الصورة (اختبارات مستقرة)
-      const w = 1200;
-      const h = 1800;
-      const regions = [
-        { id: 'mock-r1', type: 'dialogue' as const, bbox: { x: 100, y: 120, w: 380, h: 200 }, confidence: 0.92, language: 'ja' as const, orientation: 'vertical' as const },
-        { id: 'mock-r2', type: 'dialogue' as const, bbox: { x: 700, y: 900, w: 400, h: 260 }, confidence: 0.88, language: 'ja' as const, orientation: 'vertical' as const },
-        { id: 'mock-r3', type: 'sfx' as const, bbox: { x: 420, y: 1400, w: 320, h: 180 }, confidence: 0.7, language: 'ja' as const, orientation: 'horizontal' as const },
-      ];
-      void w;
-      void h;
+      // حتمي: شبكة مناطق ثابتة — P20/PL3-166: وحدة العقد موحّدة = نسب مئوية 0-100
+      // (كانت بكسل بينما openaiCompat يرسل نسباً — ازدواج وحدات يفسد الهندسة بمزود حقيقي)
       void req;
+      const regions = [
+        { id: 'mock-r1', type: 'dialogue' as const, bbox: { x: 8, y: 6, w: 32, h: 11 }, confidence: 0.92, language: 'ja' as const, orientation: 'vertical' as const },
+        { id: 'mock-r2', type: 'dialogue' as const, bbox: { x: 58, y: 50, w: 33, h: 14 }, confidence: 0.88, language: 'ja' as const, orientation: 'vertical' as const },
+        { id: 'mock-r3', type: 'sfx' as const, bbox: { x: 35, y: 78, w: 27, h: 10 }, confidence: 0.7, language: 'ja' as const, orientation: 'horizontal' as const },
+      ];
       return { regions, providerId: pid, model: 'mock-detection-1' };
     },
     async recognize(req: OcrRequest): Promise<OcrResponse> {
