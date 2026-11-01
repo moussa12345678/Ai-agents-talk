@@ -157,7 +157,7 @@ export async function layoutToSvg(
       const x = x0 + g.x;
       const y = y0 + g.y;
       paths.push(
-        `<path d="${escapeXml(d)}" fill="${color}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(1 -1)"/>`,
+        `<path d="${escapeXml(d)}" fill="${escapeXml(color)}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(1 -1)"/>`,
       );
     }
   }

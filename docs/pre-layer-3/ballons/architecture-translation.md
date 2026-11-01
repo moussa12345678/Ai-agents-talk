@@ -7,7 +7,7 @@ Registry: `base.py:22` `TRANSLATORS = Registry('translators')`; lazy loading via
 
 | # | Name (registry key) | File | Online/Offline | Langs | Requirements / Auth / API shape |
 |---|---|---|---|---|---|
-| 1 | `google` | trans_google.py:127 | Online (unofficial) | Auto + 24 | **EMBEDDED KEY** `GOOGLE_API_KEY = "AIzaSyATBXajvzQLTDHEQbcpq0Ihe0vWDHmO520"` (line 19); POST `https://translate-pa.googleapis.com/v1/translateHtml`, hdr `X-Goog-API-Key`; payload `[[[text],'auto',tgt],'wt_lib']`; parses `resp[0][0]` (str or list[0]) + `html.unescape`; per-text loop; errors → `[""]*n` |
+| 1 | `google` | trans_google.py:127 | Online (unofficial) | Auto + 24 | **EMBEDDED KEY** `GOOGLE_API_KEY = "AIzaSy…(BT embedded key — REDACTED here; see BT source line 19)"` (line 19); POST `https://translate-pa.googleapis.com/v1/translateHtml`, hdr `X-Goog-API-Key`; payload `[[[text],'auto',tgt],'wt_lib']`; parses `resp[0][0]` (str or list[0]) + `html.unescape`; per-text loop; errors → `[""]*n` |
 | 2 | `DeepL` | trans_deepl.py:5 | Online | ~29 tgt | `deepl>=1.16.0`; user `api_key`; formality/context/preserve_formatting params; `context` free-text → DeepL `context=` arg |
 | 3 | `DeepLX API` | trans_deeplx_api.py:4 | Online (self-host) | 17 | user `api_url` (OwO-Network/DeepLX); POST `{text, source_lang:'auto', target_lang}`; parse `json['data']`; per-text loop |
 | 4 | `Baidu` | trans_baidu.py:6 | Online | zh/cht/ja/en | user `appId`+`token`; MD5 sign `appId+q+salt+secret`; POST `https://fanyi-api.baidu.com/api/trans/vip/translate`; blocks split by `\n` and rejoined |

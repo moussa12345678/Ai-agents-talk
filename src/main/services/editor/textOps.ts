@@ -42,6 +42,14 @@ function buildPattern(find: string, opts: FindReplaceOptions): RegExp | null {
     if (find.length > 1000) return null;
     let src = opts.regex ? find : find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     if (opts.wholeWord) src = `(?<![\\p{L}\\p{N}])${src}(?![\\p{L}\\p{N}])`;
+    // مراجعة R3: حدود الأطوال لا تكفي — نمط بطول 6 محارف يعلّق 50k نص!
+    // نرفض الأنماط الكارثية في وضع regex فقط: مجموعة مُكمَّمة تحتوي كمّياً داخلياً
+    // أو مجموعة مُكمَّمة بتناوب داخلي ((a+)+b و (a|a)*b و (\w+)+b …)
+    if (opts.regex) {
+      if (/\([^()]*[+*][^()]*\)[+*{]/.test(src) || /\([^()]*\|[^()]*\)[+*{]/.test(src)) {
+        return null;
+      }
+    }
     const flags = opts.caseSensitive ? 'gu' : 'giu';
     return new RegExp(src, flags);
   } catch {

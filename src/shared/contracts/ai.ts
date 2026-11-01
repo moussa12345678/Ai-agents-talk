@@ -55,6 +55,8 @@ export interface DetectResponse {
   regions: DetectedRegion[];
   providerId: string;
   model: string | null;
+  /** P20-R2/PL3-151: مغلف الاستخدام من المزود — لكل القدرات لا الترجمة فقط */
+  usage?: { prompt_tokens?: number | null; completion_tokens?: number | null; cost?: number | null };
 }
 
 export interface OcrRequest {
@@ -123,6 +125,8 @@ export interface ContextResponse {
   characters: { name: string; style: string }[];
   keywords: string[];
   providerId: string;
+  /** P20-R2/PL3-151: مغلف الاستخدام من المزود */
+  usage?: { prompt_tokens?: number | null; completion_tokens?: number | null; cost?: number | null };
 }
 
 export interface QcReportItem {

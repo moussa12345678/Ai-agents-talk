@@ -143,6 +143,7 @@ export function createOpenAiCompatProvider(cfg: RuntimeCfg): AnyAiProvider {
         characters: (parsed?.characters ?? []).map((c: any) => ({ name: String(c.name ?? ''), style: String(c.style ?? '') })),
         keywords: (parsed?.keywords ?? []).map(String),
         providerId: cfg.id,
+        usage: { prompt_tokens: r.inTokens, completion_tokens: r.outTokens, cost: r.cost },
       };
     },
 
@@ -193,6 +194,7 @@ export function createOpenAiCompatProvider(cfg: RuntimeCfg): AnyAiProvider {
           .filter((rg: any) => rg.bbox.w > 0 && rg.bbox.h > 0),
         providerId: cfg.id,
         model,
+        usage: { prompt_tokens: r.inTokens, completion_tokens: r.outTokens, cost: r.cost },
       };
     },
   };

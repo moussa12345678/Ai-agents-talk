@@ -200,7 +200,9 @@ export class AiGateway {
     const serverCost = result?.usage?.cost;
     if (typeof serverCost === 'number' && Number.isFinite(serverCost) && serverCost >= 0) {
       costUsd = serverCost;
-    } else if (pricing && pricing[capability] != null) {
+    } else if (status === 'ok' && pricing && pricing[capability] != null) {
+      // P20-R2/PL3-086 (مراجعة مستقلة): تقدير التسعير المحلي للمحاولات الفاشلة/الملغاة
+      // كان يحمّل الميزانية تكاليف وهمية (503×2 → $1.20 لم تُحسب فعلياً!) — التقدير للنجاح فقط
       const unit = pricing[capability]!;
       costUsd = unit * Math.max(1, segments || images);
     }
