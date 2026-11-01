@@ -24,7 +24,7 @@
 | 19 | BT License & Reuse Decision | **PASSED** (keep clean-room; zero GPL inside; docs delivered) | ✅ P19-01…P19-10 | phase-19/LICENSE_DECISION_REPORT.md + legal/*.md |
 | 20 | Master Defect Triage & Surgical Repair | **PASSED** (24 repairs @81edd56 + 6 review findings R1-R4 @9a4dd97; 29 registry IDs closed: 26 FIXED + 3 PARTIAL) | ✅ triage + independent reviewers R1-R4 | phase-20/P20_REPAIR_REPORT.md |
 | 21 | Extreme Adversarial & Stress Testing | **PASSED WITH DOCUMENTED LIMITATIONS** (10/10 agents; P20 repairs all held under stress; 10 new defects PL3-175..184; kill-rate 4/8 → PL3-183) | ✅ P21-01…P21-10 (P21-01 retried after tool timeout — recorded) | phase-21/STRESS_TEST_REPORT.md |
-| 22 | Final Independent Validation & Acceptance | PENDING | | PRE_LAYER_3_FINAL_AUDIT_REPORT.md |
+| 22 | Final Independent Validation & Acceptance | **PASSED WITH DOCUMENTED LIMITATIONS** (10/10 agents; all prior claims re-derived; stage PASSED-WITH-LIMITATIONS; Layer-3 gate BLOCKED: 24 HIGH + 1 partial open) | ✅ P22-01…P22-10 | PRE_LAYER_3_FINAL_AUDIT_REPORT.md |
 
 ## Environment Facts
 - Working repo: fresh clone at commit a12ae17 (main, PR #1 merged). Baseline tag pushed: `pre-layer-3/baseline-input`.
