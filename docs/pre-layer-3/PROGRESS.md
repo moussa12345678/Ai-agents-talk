@@ -1,0 +1,38 @@
+# PRE-LAYER-3 HARDENING — Progress Ledger
+22 phases × 10 real subagents each. Status: PENDING / IN-PROGRESS / PASSED / PASSED-WITH-LIMITATIONS / BLOCKED / FAILED.
+
+| Phase | Title | Status | 10 Agents | Report |
+|---|---|---|---|---|
+| 01 | Repository Acquisition & Immutable Baseline | **PASSED** | ✅ P01-01…P01-10 | phase-01/ACQUISITION_REPORT.md |
+| 02 | Complete Git History & PR Audit | IN-PROGRESS | pending | phase-02/ |
+| 03 | Full Static Code Audit | PENDING | | phase-03/ |
+| 04 | Full Test Suite Replay | PENDING | | phase-04/ |
+| 05 | GitHub Actions & Workspace Audit | PENDING | | phase-05/ |
+| 06 | Electron & Windows Security Audit | PENDING | | phase-06/ |
+| 07 | SQLite & Data Integrity Audit | PENDING | | phase-07/ |
+| 08 | Arabic Typography & Rendering Audit | PENDING | | phase-08/ |
+| 09 | Advanced Text Editing Audit | PENDING | | phase-09/ |
+| 10 | Mask, Selection & Image Repair Audit | PENDING | | phase-10/ |
+| 11 | Import & Archive Security Audit | PENDING | | phase-11/ |
+| 12 | Export & Visual Integrity Audit | PENDING | | phase-12/ |
+| 13 | AI Gateway & OpenRouter Audit | PENDING | | phase-13/ |
+| 14 | Other Cloud AI Providers Audit | PENDING | | phase-14/ |
+| 15 | BallonsTranslator Source-Level Forensics | PENDING | | phase-15/ |
+| 16 | BallonsTranslator Editor Parity Audit | PENDING | | phase-16/ |
+| 17 | BT Translation & Context Parity | PENDING | | phase-17/ |
+| 18 | BT Detection/OCR/Cleaning Parity | PENDING | | phase-18/ |
+| 19 | BT License & Reuse Decision | PENDING | | phase-19/ |
+| 20 | Master Defect Triage & Surgical Repair | PENDING | | phase-20/ |
+| 21 | Extreme Adversarial & Stress Testing | PENDING | | phase-21/ |
+| 22 | Final Independent Validation & Acceptance | PENDING | | PRE_LAYER_3_FINAL_AUDIT_REPORT.md |
+
+## Environment Facts
+- Working repo: fresh clone at commit a12ae17 (main, PR #1 merged). Baseline tag pushed: `pre-layer-3/baseline-input`.
+- Sandbox: Linux headless, Node 24.22.1, npm 11.19.1. No display → Electron launch smoke NOT possible locally (Windows runner evidence only).
+- PAT: stored outside repo (never in files/remote/logs); remote URL clean; credential helper scoped.
+- Defect registry: `DEFECT_REGISTRY.md` (PL3-001…PL3-015 seeded in Phase 01).
+
+## Key Decisions Log
+- D-2026-11-01-1: Working branch `pre-layer-3/full-hardening` cut from main @ a12ae17. main is NEVER modified directly; PR opened at the end, never auto-merged.
+- D-2026-11-01-2: `comms` branch is data-only orphan ("never merge") — documented, untouched.
+- D-2026-11-01-3: PL3-014 (176 vs 177) resolved only by live vitest run in Phase 04.
