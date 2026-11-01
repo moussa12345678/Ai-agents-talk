@@ -65,6 +65,15 @@ CRITICAL (data loss/security/core function broken) · HIGH (major feature missin
 | PL3-053 | LOW | tests/typography | Assertion traps: rlig-kill escapes shaping tests (lam-alef length===4 coincidental); autofit no-maximality; overlap test misses x-accumulation removal | P04-01 probes | P04 | TBD | OPEN |
 | PL3-054 | INFO | import | unzipSync decompresses fully BEFORE entry-count check (guard order fragile — zip-bomb window) | P04-02 | P04 | TBD | OPEN |
 | PL3-055 | INFO | tests hygiene | tests/tmp accumulates (22 dirs) — no cleanup between runs | P04-02 | P04 | TBD | OPEN |
+| PL3-056 | HIGH | CI/windows | Windows workflow triggers main/layer-** only → PR #1 merged with ZERO Windows check; pre-layer-3 branch cannot be Windows-verified pre-merge | windows-build.yml triggers (P05-03/P05-10) | P05 | TBD | OPEN |
+| PL3-057 | MEDIUM | CI | Secrets scan fails OPEN (2>/dev/null); misses sk-proj-/*.yaml/*.cjs/*.md/.env*; local-AI scan package.json-only | ci.yml scan steps (P05-01) | P05 | TBD | OPEN |
+| PL3-058 | MEDIUM | CI/windows | pwsh "Typecheck + Build" swallows typecheck failure ($ErrorActionPreference=Continue; esbuild doesn't typecheck) | windows-build.yml (P05-05) | P05 | TBD | OPEN |
+| PL3-059 | MEDIUM | CI | if-no-files-found:warn + smoke silent dev-electron fallback + stale-exe → green-with-zero-artifact possible | windows-build.yml + ps1 (P05-04) | P05 | TBD | OPEN |
+| PL3-060 | LOW | CI | No permissions block; mutable major-tag action pinning; no concurrency group; no timeout-minutes | P05-05 | P05 | TBD | OPEN |
+| PL3-061 | INFO | repo history | 5 failed "Publish to npm" runs (Oct29) on deleted v3.1.0 branch, SHAs absent from repo — remote re-seeded pre-L1; current code untouched | all-runs.json (P05-03/07/10) | P05 | n/a | DOCUMENTED |
+| PL3-062 | INFO | deps | 24 npm audit moderate vulns; implicit-publish v27 break warning; deprecations | win-job.log (P05-02) | P05 | TBD | OPEN |
+| PL3-063 | INFO | CI | 5/12 main SHAs never CI-covered (batch-push semantics): 80/80 & 88/88 claims first CI-proven at 23ece58, not at their commits | P05-03 | P05 | n/a | DOCUMENTED |
+| PL3-064 | INFO | repo admin | Branch protection state UNKNOWN (403); direct pushes to main occurred → leans none. USER ACTION: require CI+Windows checks | P05-05/10 | P05 | n/a | USER-ACTION |
 
 ---
 *Updated by each phase. Phase 20 triages, root-causes and repairs; Phase 21 stress-tests fixes; Phase 22 validates independently.*
