@@ -122,7 +122,9 @@ export class TextLayoutEngine {
     };
 
     let size = style.fontSize;
-    let { lines, maxW } = await trySize(size);
+    const firstAttempt = await trySize(size);
+    let lines = firstAttempt.lines;
+    const maxW = firstAttempt.maxW;
     // P23/PL3-094: fits كان أعمى عن العرض — كان يقبل حجماً كلماته أعرض من الصندوق
     // (fs33 في صندوق لا يتسع إلا لـ 8-10). الآن العرض الفعلي الأقصى شرط أيضاً.
     const fits = (ls: string[], mw: number, sz: number) => {

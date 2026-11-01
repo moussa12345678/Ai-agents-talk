@@ -360,9 +360,9 @@ export class ProjectService {
          language, bubble_id, confidence, locked, edit_status, proc_status)
        VALUES (@id, @pageId, @type, @bbox, @polygon, @direction, @script, @orientation,
          @language, @bubbleId, @confidence, @locked, @editStatus, @procStatus)
-       ON CONFLICT(id) DO UPDATE SET type=@type, bbox=@bbox, polygon=@polygon,
+       ON CONFLICT(id) DO UPDATE SET type=@type, bbox=@bbox,
          confidence=@confidence
-       -- عمداً: إعادة الاكتشاف لا تمسح locked/edit_status/proc_status (قرارات المستخدم محفوظة)`,
+       -- عمداً: إعادة الاكتشاف لا تمسح locked/edit_status/proc_status/polygon (قرارات المستخدم ومضلعاته محفوظة — P23/PL3-119: كان polygon يُمسح NULL عند إعادة الكشف)`,
     ).run({
       ...r,
       bbox: JSON.stringify(r.bbox),
