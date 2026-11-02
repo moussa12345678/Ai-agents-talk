@@ -9,7 +9,7 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
 | 01 | Stage entry & requirements freeze | **PASSED WITH DOCUMENTED LIMITATIONS** | 10 real agents (P01-A01..A10, reports archived); gate table in requirements-freeze §2; FR-T4-001..018 + NFR-T4-001..008 frozen; limitations: intake-contract gap (→ Phase 05), S4-001 dual-engine parity (→ Phase 05 decision) |
 | 02 | Repository download & immutable baseline | **PASSED WITH DOCUMENTED LIMITATIONS** | 10 real agents (P02-A01..A10, reports archived); baseline = main @ 5f3f0e5, tagged `stage-4/baseline-input` (annotated); history 44 commits fsck-clean; all 6 branch SHAs match remote (zero drift); secrets scan clean; deliverable `docs/stage-04/baseline/REPO_BASELINE.md`. Limitations: pre-clone reflog blind spot, unsigned prior tags, no review metadata in PR snapshot. Actions taken: cherry-pick of layer-3 P01 spec docs (b9b5bc2, provenance preserved), Windows CI push-trigger gap fixed (`stage-4/**` added to windows-build.yml) |
 | 03 | Existing typography engine forensics | **PASSED** | 10 real agents (P03-A01..A10, verbatim archive `agents/phase-03-reports.md`); deliverables `audit/existing-engine-inventory.md` + `audit/call-graph.md` + `audit/current-defects.md`; gates independently re-run (typecheck 0, lint 0 err/161 warn, 242/242 by P03-A10); 27 canonical defects (1 CRITICAL / 8 HIGH / 11 MED / 5 LOW / 2 INFO); all 8 spot-checked Phase-01 seed claims CONFIRMED + 10 new defect classes (NaN-geometry lie, empty-text style clobber, LTR preview align bug, mark-cluster splits, U+060C, unused harfbuzzjs primitives, test-net blindness). Zero code modified (analysis-only by rule) |
-| 04 | Reference implementation & technical research | NOT STARTED | Koharu / KŌMA / BallonsTranslator / HarfBuzz / licenses |
+| 04 | Reference implementation & technical research | **PASSED** | 10 real agents (P04-A01..A10, condensed archive `agents/phase-04-reports.md`); deliverables `references/reference-analysis.md` + `legal/font-and-library-licenses.md`; all claims URL-cited. Key decisions: stay harfbuzzjs 1.6.4 (latest, only candidate meeting all 4 needs); adopt bidi-js 1.1.0 (MIT, UAX#9 rev 13, in-tree) as resolver; Intl.Segmenter graphemes + @cto.af/linebreak (UAX#14, Unicode 18); preview architecture = B bridge (engine-SVG→img) → C target (harfbuzzjs+OffscreenCanvas worker), zoom via transform:scale; Koharu non-monotonic autofit + KŌMA fitProfile widthAt(y) for Phase 13; vertical = TTB+vert/vrt2 behind contract gate, Arabic-vertical excluded; font bundle set of 8 OFL families (Felfel + Abdo Free BLOCKED — commercial/unlicensed); legal verdict COMPLIANT-CONDITIONAL (mandatory THIRD_PARTY_NOTICES.md + sharp LGPL texts before distribution) |
 | 05 | Unified text data model (+ intake contract, parity architecture decision) | NOT STARTED | |
 | 06 | Unicode & grapheme processing | NOT STARTED | |
 | 07 | Unicode bidirectional engine | NOT STARTED | |
@@ -57,6 +57,18 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   hExtents/getAxisInfos/setVariations/getTableFeatureTags (verified present, all unused); bidi-js already in
   node_modules as transitive dep (promotable to devDep oracle); a silent Arabic glyph-order reversal would
   break only ~3/242 tests. Phase-04 reference research next.
+
+- **2026-11-03 (session 2, continued)**: PHASE 04 executed with 10 research subagents (P04-A01..A10) —
+  Koharu (MIT/Apache-2.0, harfrust+unicode-bidi+ICU LineSegmenter, non-monotonic autofit, fontique fallback,
+  bubble lobes), KŌMA Studio (MIT, Canvas2D+Intl.Segmenter, zero RTL engine support — anti-patterns catalogued,
+  fitProfile widthAt(y) + debounced history), BallonsTranslator (upstream FROZEN at our audit pin 7fe9979 —
+  delta zero; Arabic user pain = dots quality/autofit overshoot; GPL clean-room intact), library research
+  (harfbuzzjs 1.6.4 = latest; bidi-js 1.1.0 MIT UAX#9-13.0.0 conformant & already transitive — adopt as
+  resolver; Intl.Segmenter only for graphemes; @cto.af/linebreak 5.0.0 Unicode 18 for UAX#14), preview
+  architecture (no professional editor ships two layout engines; B bridge → C target; transform:scale zoom),
+  vertical text (TTB + vert/vrt2 viable via harfbuzzjs; Arabic-vertical excluded), font licensing (8-family
+  OFL set safe; Felfel commercial + Abdo Free unlicensed = BLOCKED), dependency audit (zero GPL; sharp LGPL
+  cluster = the one obligation; THIRD_PARTY_NOTICES.md mandatory before distribution). Deliverables committed.
 
 ## Standing rules (from the stage brief, enforced at every phase)
 
