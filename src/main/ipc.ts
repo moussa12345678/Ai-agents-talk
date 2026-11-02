@@ -6,7 +6,7 @@ import Database from 'better-sqlite3';
 import { IPC } from '@shared/contracts/ipc';
 import type { JobRecord } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
-import { openAppDb } from './db/database';
+import { openAppDb, newId } from './db/database';
 import { ProjectService } from './services/projects/projectService';
 import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
 import type { ImportRunRequest, FindReplaceRequest, BatchFormatRequest } from '@shared/contracts/ipc';
@@ -493,7 +493,7 @@ export class ZenithBackend {
         specs.forEach((s, i) => { s.order = i; });
         const result = await exporter.exportPages(specs, req.format, req.targetDir);
         const rec = {
-          id: `exp_${Date.now().toString(36)}`,
+          id: newId('exp'), // P23/V3: تصادم نفس الملّي بين تصديرين كان ممكناً
           projectId: req.projectId,
           format: req.format,
           targetPath: req.targetDir,
@@ -512,7 +512,7 @@ export class ZenithBackend {
             `INSERT INTO export_jobs (id, format, target_path, pages, status, error)
              VALUES (?, ?, ?, ?, 'failed', ?)`,
           ).run(
-            `exp_${Date.now().toString(36)}`,
+            newId('exp'),
             String(req.format),
             String(req.targetDir),
             JSON.stringify([]),

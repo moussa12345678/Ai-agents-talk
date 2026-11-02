@@ -16,6 +16,7 @@ import { TextLayoutEngine } from '../typesetting/layout';
 import type { ProjectService } from '../projects/projectService';
 import * as engines from '../editor/engineDispatch';
 import { fitTextToBubble } from '../editor/regionOps';
+import { newId } from '../../db/database';
 
 export const MAX_OP_RETRIES = 2;
 
@@ -96,7 +97,7 @@ export class ZenithAgent {
         db.prepare(
           `INSERT INTO agent_decisions (id, command, intent, scope, accepted, created_at)
            VALUES (?, ?, ?, ?, ?, ?)`,
-        ).run(`dec_${Date.now().toString(36)}`, ctx.raw, parsed.intent, parsed.scope, accepted ? 1 : 0, new Date().toISOString());
+        ).run(newId('dec'), ctx.raw, parsed.intent, parsed.scope, accepted ? 1 : 0, new Date().toISOString()); // P23/V3: لا معرف زمني صرف
       } finally {
         db.close();
       }
@@ -201,7 +202,7 @@ export class ZenithAgent {
           db.prepare(
             `INSERT INTO history (id, page_id, kind, payload, inverse, label, actor, provider_id, ts, revision)
              VALUES (?, NULL, 'agent:apply-font', ?, ?, ?, 'agent', NULL, ?, 0)`,
-          ).run(`h_${Date.now().toString(36)}`, JSON.stringify({ family, count: blocks.length }), 'null', `تطبيق الخط ${family}`, Date.now());
+          ).run(newId('h'), JSON.stringify({ family, count: blocks.length }), 'null', `تطبيق الخط ${family}`, Date.now());
         });
         return { note: `تم تطبيق الخط ${family}.` };
       }
@@ -336,7 +337,16 @@ export class ZenithAgent {
             return { width: run.width, height: fontSize * 1.6 };
           }, { text: block.text, box: region.bbox, minFontSize: 8, maxFontSize: block.style.fontSize, direction: 'rtl', margin: 4 });
           void polygon;
+          const beforeSize = block.style.fontSize;
           this.projects.upsertTextBlock(db, { ...block, style: { ...block.style, fontSize: fit.fontSize } });
+          // P23/V4: أثر تراجع لملاءمة الفقاعة (كان يكتب بلا سجل)
+          this.projects.addHistory(db, {
+            projectId, pageId: ctx.pageId,
+            kind: 'agent:bubble-fit', payload: { regionId, fontSize: fit.fontSize },
+            inverse: { regionId, fontSize: beforeSize },
+            label: `ملاءمة فقاعة (${beforeSize}→${fit.fontSize})`, actor: 'agent', providerId: null,
+            ts: Date.now(), revision: (db.prepare(`SELECT COALESCE(MAX(revision), 0) r FROM history`).get() as any).r + 1,
+          });
           return { note: `ملاءمة الفقاعة: الحجم ${fit.fontSize} (${fit.fits ? 'يلائم' : `يحتاج تكبير ×${fit.requiredScale}`}).` };
         } finally {
           db.close();
