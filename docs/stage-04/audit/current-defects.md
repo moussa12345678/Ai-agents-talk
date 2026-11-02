@@ -1,0 +1,57 @@
+# STAGE 04 — PHASE 03: CURRENT DEFECTS (CONSOLIDATED REGISTRY)
+
+**Consolidation rule:** raw agent defects (P03-Axx-Dnn, verbatim in `agents/phase-03-reports.md`) are
+deduplicated into canonical registry entries below, cross-referenced to the Phase-01 seed (S4-001..017).
+Severity scale: CRITICAL / HIGH / MEDIUM / LOW / INFO. Status: OPEN (Phase 03 only audits; repairs belong
+to Phases 05–19 under the Root-Cause Repair Protocol). Every entry carries file:line evidence at SHA 804f67d.
+
+## Master registry
+
+| ID | Sev | Title | Evidence | Sources | Feeds phase |
+|---|---|---|---|---|---|
+| S4-001 | **CRITICAL** | Dual layout engines: preview = Chromium CSS DOM, export = HB→SVG→sharp; 8/9 parity axes diverge (font, shaping build, wrap, baseline, bidi, align, autofit, clip) | EditorWorkspace.tsx:147-171 vs exportService.ts:95-120; A09 parity matrix | A01-D01, A09-D01, A08-D05 | 05 (architecture decision), 17, 19 |
+| S4-002 | **HIGH** | Mark **yOffset dropped** at layout (`y: baselineY`, never `− g.yOffset`); 40% of vocalized glyphs misplaced 1–20px; shadda+fatha overlap; letter dots also marks (ن −16px) | layout.ts:88,189-192; probes A02/A05 (26/64 glyphs yOffset≠0) | A02-D01, A05-D01, A10 confirm | 05, 12, 20 |
+| S4-003 | HIGH | `fontFamily` ignored end-to-end; export hardcodes Naskh path; 3/5 UI font families unshipped; NotoSansArabic-VF dormant | exportService.ts:101; runtime.ts:442; zenithAgent.ts:214/323; ipc.ts:158; PropertiesPanel.tsx:5 | A01-D02, A06-D01/D02, A09-D02 | 10 |
+| S4-004 | HIGH | No glyph-coverage detection / fallback chain; silent tofu (gid 0) for CJK/emoji/Greek/Cyrillic; `font_profiles`+`fallbackChain` dormant w/ type drift | probes A05/A06 (gid 0 ×3 for 日本語); schema.sql:129-135; types.ts:187-194 | A05-D05, A06-D03/D04 | 10 |
+| S4-005 | HIGH | No in-canvas editing; textarea-only; **run-relative clusters + discarded `BidiRun.start`** → no absolute text↔glyph map → caret/hit-test impossible; no layout-query IPC | layout.ts:68-71,88; PropertiesPanel.tsx:26-31; pageGet shape (ipc.ts:84-90) | A05-D02, A08-D04 | 05 (model), 16 |
+| S4-006 | HIGH | Per-keystroke undo command + historyPush row + full-page pageUpdateState transaction; CommandStack has no coalescing; dual undo systems (browser textarea vs CommandStack) | store.ts:223-233,363-381; ipc.ts:247-255; commandStack.ts:54-59; EditorWorkspace.tsx:34 | A08-D01/D02/D03 | 16, 18 |
+| S4-007 | HIGH | Bubble fitting bbox-only (no inscribed geometry); polygon computed then `void polygon;`; no padding on pipeline path; **overflow dropped** by pipeline & ignored by export; no editor review flag | regionOps.ts:129-143; zenithAgent.ts:332-339; runtime.ts:506-512; exportService.ts:103-117 | A07-D01/D02, A01-D03 | 13, 19 |
+| S4-008 | HIGH | Linguistic test net thin: 8/24 spec categories missing + 8 partial; zero harakat corpus entries; no mark assertions (zero-advance/cluster/yOffset); lam-alef untested; assertion floor met via double-count (unique ≈128 < 205) | corpus.json census (A02 matrix); shaping.test.ts:45-50; typography-corpus.test.ts:47,316-331 | A02-D01..D05 | 20 |
+| S4-009 | MEDIUM | Bidi gaps: EN/AN collapsed to strong L (mixed AN+EN **swap** across neutrals — «السعر ١٢٣٫٤٥ / 123.45»); no X-rules/isolates/N0/W1/W2/L1; U+060C classed R (should be CS — «٣،٥»→«٥،٣») | bidi.ts:36-43,44; probes A04 (V1/X1/M3/V10b/N0b), A03 case 8 | A03-D01..D03, A04-D01..D05 | 07 |
+| S4-010 | MEDIUM | Effects engine unreachable in production (no TextBlock effects field, no IPC caller, `renderEffects` re-export dead); rendered in NEITHER preview nor export | engineDispatch.ts:278; callers census A01/A09 | A01-D04, A09-D08 | 14 |
+| S4-011 | MEDIUM | `letterSpacing` dead (0 consumers); justify/kashida absent; **multi-paragraph collapse** (`\n` → space via `split(/\s+/)`); lineHeight 1.6 hardcoded at 4 call sites; `BubbleFitRequest` lacks lineHeight | types.ts:110; layout.ts:104; regionOps.ts:139,165; zenithAgent.ts:337; ballon.ts:135-143 | A07-D04/D06/D07 | 11, 12 |
+| S4-012 | MEDIUM | Zero normalization policy (0 `.normalize()` calls); composed/decomposed diverge in match/bidi; no untrusted-text validation at ingestion (NFR-T4-004) | rg census A03; contextEngine.ts:300 | A03-D04 | 06 |
+| S4-013 | MEDIUM | Magic 0.8 baseline (no font metrics: ascent/descent/hExtents unused); clipping divergence (export clips to box, preview has no overflow:hidden); Naskh asc 1069/desc −634 vs Sans 1374/−738 available but unread | layout.ts:158; shaping.ts:78; exportService.ts:111-117; probes A06 | A07-D05, A06-D05, A09-D05/D06 | 12 |
+| S4-014 | MEDIUM | No render-parity harness; export.test.ts structure-only; no golden glyph-position comparisons; Δ≤3px unmeasured | export.test.ts census; A10 weakest-assertions | A09-D04 | 19, 20 |
+| S4-015 | LOW | Dead code: `MIRRORS` (incl. wrong `<`/`>` entries), `wrapWords` test-only, 4 wrap implementations w/ drift (agent path regresses PL3-095), dead channels (`fonts:dir`, `projectRestore`, no-op `historyApply`), 9+ unused preload APIs | A01/A04/A07 census | A01-D06/D07, A04-D06, A07-D09 | cleanup rides 05+ |
+| S4-016 | LOW | `as any` shaper casts (ipc.ts:408,422; root `shaper: null as any` :142); setScale shared-mutable-state (stale-scale path proven latent); duplicate ShapingService instances (ipc + zenithAgent) | A05-D06/D09, A10 probe d | 08 |
+| S4-017 | INFO | Corpus lacks mixed AN+EN entry; 161 lint warnings (`no-explicit-any`) | A02/A10 | — |
+| **NEW-03-01** | **HIGH** | **NaN box dims → overflow=false + NaN glyph x + fontSize collapse to min** (silent wrong answer on untrusted perception floats; `NaN<=NaN` false in both fits() and overflow check) | layout.ts:107,130-133,161; A10 probe e | A10-D01 | 05 (model validation), 12 |
+| **NEW-03-02** | MEDIUM | Empty/whitespace text + autofit ⇒ fontSize forced to min and **persisted** (clearing a bubble silently rewrites style 24→8) | layout.ts:130-153; runtime.ts:508-512 | A10-D02 | 12, 18 |
+| **NEW-03-03** | MEDIUM | `fontSize=0` / `lineHeight=0` degenerate "success" (overflow=false, zero advances); no input validation anywhere | A10 probe a | A10-D03 | 12 |
+| **NEW-03-04** | HIGH | Preview textAlign mapping wrong for LTR: `start`→`center`, `end`→`left` (only RTL correct) | EditorWorkspace.tsx:159 | A09-D03, A10-D04 | 17 |
+| **NEW-03-05** | MEDIUM | Features never passed to `hb.shape` (kern/liga/dlig/mark/mkmk uncontrollable; dlig unreachable for SFX); script/language never explicit; `getTableFeatureTags` detection never called | shaping.ts:100-108 | A05-D03/D04 | 08, 09 |
+| **NEW-03-06** | MEDIUM | harfbuzzjs primitives verified-present but unused: `nominalGlyph` (coverage), `hExtents`/`glyphExtents` (metrics), `getAxisInfos` (VF registry), `setVariations` (VF bold), `UNSAFE_TO_BREAK` flags (break safety) | capability matrix A05; probes A06 | A05-D07/D10, A06 finding 5 | 08, 09, 10 |
+| **NEW-03-07** | LOW | Test-net blindness: a silent Arabic glyph-order reversal breaks only ~3/242 tests (mutation hunt); assertions dominated by positivity smoke + structure counts + self-referential determinism | A10 mutation hunt | A10 | 20, 21 |
+| **NEW-03-08** | LOW | Rotation absent from Layer/TextStyle; `region-rotate` agent command has no applier; effects rotation unwired | A09-D09 | 09 | 14, 17 |
+| **NEW-03-09** | LOW | Box-source asymmetry preview/export (layer-only vs region→layer→default {40,40,300,120}); autofit asymmetry (pipeline persists shrunk size; export re-runs autofit; preview never fits) | EditorWorkspace.tsx:144; ipc.ts:486; exportService.ts:109 | A09-D07/D11 | 13, 17 |
+| **NEW-03-10** | INFO | Perf: no measure cache — autofit re-shapes all words per binary-search step (5000 chars ≈ 256ms/layout; 0.46ms/layout warm) — batch-safe, interactive-hazard | A10 probe b | A10 | 21 |
+
+## Counts
+
+- Canonical entries: **27** (17 seed confirmed + 10 new). Raw agent defect lines before dedup: 84.
+- Severity: 1 CRITICAL · 8 HIGH · 11 MEDIUM · 5 LOW · 2 INFO.
+- Every Phase-01 seed claim spot-checked by P03-A10 was **CONFIRMED** (8/8); the register missed the
+  invalid-input/honesty class (NEW-03-01..03) and the LTR preview alignment bug (NEW-03-04).
+
+## Repair priority guidance for Phases 05+ (from agent verdicts, Main Agent synthesis)
+
+1. **Phase 05 (data model + architecture):** decide the single-layout-truth architecture (engine-SVG-in-preview is the leading candidate — A09-H1); define the unified text data model with **absolute cluster map**, input validation (finite/positive geometry, non-empty text guards), and the Stage-3 intake contract (FR-T4-018).
+2. **Phase 06–07 (Unicode/Bidi):** W1/NSM + Mn/Cf transparency, U+060C→CS, AN/EN split, N0 bracket pairs, X-rules decision; adopt the 24-vector bidi-js oracle matrix (devDep).
+3. **Phase 08–09 (Shaping/OpenType):** honor yOffset (one-line fix + golden pixel test), absolute clusters via `BidiRun.start`, features passthrough + detection, script/language explicit, single ShapingService.
+4. **Phase 10 (Fonts):** family→file registry, coverage via `nominalGlyph`, fallback chain (Sans as Arabic fallback), metrics-driven baseline from `hExtents`, activate `font_profiles` (ALTER + migration runner).
+5. **Phase 12–13 (Layout/Fitting):** inscribed geometry, padding, overflow threading through pipeline/export, lineHeight threading, long-word strategy, multi-paragraph.
+6. **Phase 16 (Editor):** layout-query IPC + cluster-aware caret + coalescing + direction toggle.
+7. **Phase 20–21 (Corpus/Adversarial):** 24-category corpus v3 with mark-level + glyph-order assertions; NaN/empty/zero regression tests; parity harness.
+
+**No code was modified in Phase 03** (analysis-only by rule; all repairs flow through the phase pipeline above).

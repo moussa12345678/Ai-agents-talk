@@ -8,7 +8,7 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
 |---|---|---|---|
 | 01 | Stage entry & requirements freeze | **PASSED WITH DOCUMENTED LIMITATIONS** | 10 real agents (P01-A01..A10, reports archived); gate table in requirements-freeze §2; FR-T4-001..018 + NFR-T4-001..008 frozen; limitations: intake-contract gap (→ Phase 05), S4-001 dual-engine parity (→ Phase 05 decision) |
 | 02 | Repository download & immutable baseline | **PASSED WITH DOCUMENTED LIMITATIONS** | 10 real agents (P02-A01..A10, reports archived); baseline = main @ 5f3f0e5, tagged `stage-4/baseline-input` (annotated); history 44 commits fsck-clean; all 6 branch SHAs match remote (zero drift); secrets scan clean; deliverable `docs/stage-04/baseline/REPO_BASELINE.md`. Limitations: pre-clone reflog blind spot, unsigned prior tags, no review metadata in PR snapshot. Actions taken: cherry-pick of layer-3 P01 spec docs (b9b5bc2, provenance preserved), Windows CI push-trigger gap fixed (`stage-4/**` added to windows-build.yml) |
-| 03 | Existing typography engine forensics | ANALYSIS | 10 specialists (P03-A01..A10) assigned → inventory + call-graph + defects |
+| 03 | Existing typography engine forensics | **PASSED** | 10 real agents (P03-A01..A10, verbatim archive `agents/phase-03-reports.md`); deliverables `audit/existing-engine-inventory.md` + `audit/call-graph.md` + `audit/current-defects.md`; gates independently re-run (typecheck 0, lint 0 err/161 warn, 242/242 by P03-A10); 27 canonical defects (1 CRITICAL / 8 HIGH / 11 MED / 5 LOW / 2 INFO); all 8 spot-checked Phase-01 seed claims CONFIRMED + 10 new defect classes (NaN-geometry lie, empty-text style clobber, LTR preview align bug, mark-cluster splits, U+060C, unused harfbuzzjs primitives, test-net blindness). Zero code modified (analysis-only by rule) |
 | 04 | Reference implementation & technical research | NOT STARTED | Koharu / KŌMA / BallonsTranslator / HarfBuzz / licenses |
 | 05 | Unified text data model (+ intake contract, parity architecture decision) | NOT STARTED | |
 | 06 | Unicode & grapheme processing | NOT STARTED | |
@@ -43,6 +43,20 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   extraction done (5 QA states vs main's 3 → superset mapping in FR-T4-018). PHASE 03 started
   (10 specialists in flight). CI run evidence for stage-4 branch pushes will be recorded below as
   runs complete.
+
+- **2026-11-03 (session 2)**: Resumed from 804f67d (session 1's Phase-03 agents had not produced committed
+  output — ledger row was aspirational "in flight"). Fresh clone via token (in-memory only, zero residue,
+  remote URL scrubbed); branch state verified (3 commits ahead of main, CI green at 804f67d: Linux #41474252268
+  + Windows #41474252115, both success 2026-11-02T15:42Z). npm ci + 242/242 replayed by Main Agent (12.6s).
+  PHASE 03 executed for real: 10 parallel read-only subagents (P03-A01..A10; one harness-retry for A03, no
+  output lost) with real probes against the actual engine (harfbuzzjs 1.6.4 + bundled fonts; oracle bidi-js
+  1.1.0 for UAX#9). Deliverables committed: verbatim agent archive + inventory + call-graph + consolidated
+  defect registry (27 canonical entries). Key verified facts for later phases: engine is visually equivalent
+  to UAX#9 on 20/26 probed vectors; lam-alef = 2-glyph rlig composition (font-model fact, not a bug);
+  yOffset drop misplaces 40% of vocalized glyphs incl. letter dots; harfbuzzjs 1.6.4 exposes nominalGlyph/
+  hExtents/getAxisInfos/setVariations/getTableFeatureTags (verified present, all unused); bidi-js already in
+  node_modules as transitive dep (promotable to devDep oracle); a silent Arabic glyph-order reversal would
+  break only ~3/242 tests. Phase-04 reference research next.
 
 ## Standing rules (from the stage brief, enforced at every phase)
 
