@@ -2,7 +2,8 @@ name: Windows Build & Smoke
 on:
   push:
     # P20/PL3-056: كان الفرع العام pre-layer-3/** والـ PRs خارج التغطية — دُمج PR#1 بلا أي فحص Windows
-    branches: [main, 'layer-**', 'pre-layer-3/**']
+    # Stage-4/P02-A04: أضيف stage-4/** — بدونها لا يعمل Windows CI على دفعات المرحلة الرابعة إطلاقاً
+    branches: [main, 'layer-**', 'pre-layer-3/**', 'stage-4/**']
   pull_request:
     branches: [main]
   workflow_dispatch:

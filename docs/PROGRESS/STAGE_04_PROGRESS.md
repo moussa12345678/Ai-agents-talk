@@ -7,8 +7,8 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
 | Phase | Title | Status | Evidence |
 |---|---|---|---|
 | 01 | Stage entry & requirements freeze | **PASSED WITH DOCUMENTED LIMITATIONS** | 10 real agents (P01-A01..A10, reports archived); gate table in requirements-freeze §2; FR-T4-001..018 + NFR-T4-001..008 frozen; limitations: intake-contract gap (→ Phase 05), S4-001 dual-engine parity (→ Phase 05 decision) |
-| 02 | Repository download & immutable baseline | **ANALYSIS** | Fresh clone verified; API snapshots captured (PRs #1/#2/#3 merged, CI runs, tags); 10 agents P02-A01..A10 in flight; deliverable `docs/stage-04/baseline/REPO_BASELINE.md` |
-| 03 | Existing typography engine forensics | NOT STARTED | Plan: 10 specialists → inventory + call-graph + defects |
+| 02 | Repository download & immutable baseline | **PASSED WITH DOCUMENTED LIMITATIONS** | 10 real agents (P02-A01..A10, reports archived); baseline = main @ 5f3f0e5, tagged `stage-4/baseline-input` (annotated); history 44 commits fsck-clean; all 6 branch SHAs match remote (zero drift); secrets scan clean; deliverable `docs/stage-04/baseline/REPO_BASELINE.md`. Limitations: pre-clone reflog blind spot, unsigned prior tags, no review metadata in PR snapshot. Actions taken: cherry-pick of layer-3 P01 spec docs (b9b5bc2, provenance preserved), Windows CI push-trigger gap fixed (`stage-4/**` added to windows-build.yml) |
+| 03 | Existing typography engine forensics | ANALYSIS | 10 specialists (P03-A01..A10) assigned → inventory + call-graph + defects |
 | 04 | Reference implementation & technical research | NOT STARTED | Koharu / KŌMA / BallonsTranslator / HarfBuzz / licenses |
 | 05 | Unified text data model (+ intake contract, parity architecture decision) | NOT STARTED | |
 | 06 | Unicode & grapheme processing | NOT STARTED | |
@@ -34,8 +34,15 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
 - **2026-11-02 (session 1)**: Pre-stage gate executed — fresh clone (token in-memory only, zero residue),
   GitHub API state captured, PRs #1/#2/#3 verified MERGED, CI green at baseline SHA, local replay
   typecheck/lint/242-242 tests. Baseline selected: `main @ 5f3f0e5`. Branch
-  `stage-4/arabic-rtl-typesetting` created. PHASE 01 completed with 10 real subagents; 3 docs + agent
-  archive committed. PHASE 02 started (10 subagents). No code changes yet — analysis phases only, per plan.
+  `stage-4/arabic-rtl-typesetting` created. PHASE 01 completed with 10 real subagents (gate verdict:
+  GO-WITH-RISKS; 3 docs + agent archive committed @ 67b5397). PHASE 02 completed with 10 real
+  subagents: baseline tag `stage-4/baseline-input` created; layer-3 P01 spec docs cherry-picked
+  (b9b5bc2) for in-repo reference; Windows CI push-trigger gap for `stage-4/**` fixed in
+  windows-build.yml. Key Phase-02 facts for later phases: no DB migration runner exists (add before
+  Phase 10); corpus covers 10/24 required categories; test census 242 exact; Layer-3 contract
+  extraction done (5 QA states vs main's 3 → superset mapping in FR-T4-018). PHASE 03 started
+  (10 specialists in flight). CI run evidence for stage-4 branch pushes will be recorded below as
+  runs complete.
 
 ## Standing rules (from the stage brief, enforced at every phase)
 
