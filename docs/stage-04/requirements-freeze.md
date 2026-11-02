@@ -1,0 +1,187 @@
+# STAGE 04 — REQUIREMENTS FREEZE (PHASE 01)
+
+**ZENITH AI MANGA STUDIO — Arabic RTL Typesetting Engine (Stage 4 of 8)**
+
+- Frozen: 2026-11-02 · Baseline: `main @ 5f3f0e5` (full SHA `5f3f0e571bf963372b53b69958ee97036d80a425`)
+- Working branch: `stage-4/arabic-rtl-typesetting` (created from the baseline; main untouched)
+- Produced by the Main Agent from 10 real independent subagents (P01-A01..A10 — verbatim reports in
+  `docs/stage-04/agents/phase-01-reports.md`) plus its own gate replay. Every claim below is backed by a
+  command, a file path, or an agent citation. Honest-status vocabulary: PASSED / PASSED WITH
+  DOCUMENTED LIMITATIONS / BLOCKED / FAILED.
+
+---
+
+## 1. Stage identity and scope lock
+
+Stage 04 builds **one professional Arabic RTL typesetting engine inside the existing Zenith app**. It is
+not a text editor rebuild and not a re-implementation of earlier stages.
+
+**IN scope (18 capabilities, locked):**
+
+1. Arabic shaping (HarfBuzz-driven, contextual joining forms) 2. Unicode processing (grapheme clusters,
+combining marks, normalization policy) 3. Bidirectional text (UAX #9-grade) 4. HarfBuzz integration
+5. OpenType features (feature detection + application) 6. RTL paragraph layout 7. Mixed Arabic/English
+layout 8. Font management (discovery, profiles, fallback, coverage) 9. Automatic line breaking
+10. Automatic text fitting 11. Bubble-aware layout 12. Text metrics 13. Arabic typography rules
+14. Text effects 15. Vertical text support (where approved) 16. Rendering integration
+17. Editable text geometry 18. Screen/export rendering consistency (parity).
+
+**OUT of scope (locked):** new translation engine · Story Memory rebuild · OCR · text detection ·
+inpainting · image-editor rebuild · new AI-agent system · local AI models or weights ·
+hiring/accounts/payments. Linking to Stage-3 *outputs* is allowed via contracts only; Stage-3
+responsibilities are never re-implemented here.
+
+**Cloud-AI policy:** typesetting is local programmatic processing (Unicode/HarfBuzz/OpenType/Bidi/
+fonts/layout/canvas). It must function with **zero** AI API calls. Mode A (Editing-Only) must remain
+AI-call-free (verified today — see §2 item 7).
+
+## 2. Entry-gate verification results (all executed 2026-11-02)
+
+| # | Gate check | Result | Evidence |
+|---|---|---|---|
+| 1 | Remote repo state | **VERIFIED** — private repo, default branch `main`, HEAD `5f3f0e5` = merge of PR #3 | GitHub API (token used in-memory only; zero residue in `.git`) |
+| 2 | Previous audit PR | **VERIFIED** — PR #2 (`pre-layer-3/full-hardening`) MERGED 2026-11-01T22:12:22Z; PR #3 (`pre-layer-3/gate-closure`, P23 — 24/24 HIGH closed) MERGED 2026-11-02T14:44:35Z; no open PRs | `gh-api/prs.json` |
+| 3 | Last accepted baseline | **VERIFIED** — `main @ 5f3f0e5`: owner-merged, Linux CI run #37 `success` + Windows Build & Smoke run #17 `success` at that exact SHA (2026-11-02T14:44:39Z) | `gh-api/runs.json` |
+| 4 | Layer 3 status | **VERIFIED INCOMPLETE** — only Phase 01 (requirements freeze) on branch `layer-3/cloud-arabic-translation` @ `a2f9fe8` (CI green, **unmerged**). No translation execution code exists (contextEngine = prompt/context seed only). Stage 4 must not create a runtime dependency on it | P01-A01 (git show of branch docs + ledger) |
+| 5 | Translation data contracts | **PARTIAL** — planned contracts documented in Layer-3 P01 (4 styles, 8 text types mapped 1:1 onto `RegionType`, 1–2 alternatives/segment, QA states); code-wise only `translations` table + `StrictTranslationPayload`. Stage 4 defines its own intake contract (FR-T4-018) | P01-A01 |
+| 6 | Intake interface for typesetting | **GAP → Stage 4 Phase 05 deliverable** — no explicit intake interface today; pipeline `typesetting` step (runtime.ts:440–516) hardcodes style+font | P01-A01 |
+| 7 | Editing-Only mode independence | **VERIFIED** — `MODE_A_NO_AI` guard (runtime.ts:55–57), per-step guards, agent refuses `meta.mode==='editing'` (zenithAgent.ts:376–378), 8 editing IPC channels pure-local, integration test spies gateway (0 calls, empty `api_usage`) | P01-A10 (re-derived) |
+| 8 | Current Bidi engine | **AUDITED** — `bidi.ts` (147 L) "UAX#9-lite": run-level, no X-rules/isolates/N0/L1, EN/AN collapsed; PL3-092/093 fixes verified in code (bidi.ts:34–42, 71–78) | P01-A04 |
+| 9 | Current HarfBuzz integration | **AUDITED** — `shaping.ts` (143 L): lazy WASM, pooled buffer (PL3-176 fix verified, shaping.ts:39–52), clusters preserved but run-relative; script/lang/VF/features not controlled | P01-A05 |
+| 10 | Current Text layout | **AUDITED** — `layout.ts` (203 L): shaped-width greedy wrap, bounded binary-search autofit (floor `max(4,…)`), RTL spill side correct; bbox-only fitting, no padding in pipeline path | P01-A07 |
+| 11 | Rendering pipeline | **AUDITED — CRITICAL GAP** — screen preview is DOM/CSS (Chromium shapes text; EditorWorkspace.tsx:134–171, no `<canvas>`/`fillText` anywhere); export is HarfBuzz→SVG→sharp. **Two independent layout engines = WYSIWYG parity broken** (corroborated independently by A01, A04, A05, A08, A09) | P01-A09 |
+| 12 | Export pipeline | **AUDITED** — 6 formats real (PSD/PNG/JPG/PDF/CBZ/ZIP); PL3-094 export-clip + PL3-145 (mapLimit 4, format validation, zip64 guard) verified in code | P01-A09 |
+| 13 | Tests & golden corpus | **REPLAYED GREEN** — typecheck exit 0; lint exit 0 (0 errors/161 warnings); **242/242 tests, 29 files** (~12.8 s), reproduced independently by P01-A10 (12.25 s, identical counts); corpus = 39 entries (12 bidi / 12 shaping / 15 layout), deterministic ×2, ≥200 assertions | Main agent logs + P01-A10 |
+
+**Phase-01 gate verdict: PASSED WITH DOCUMENTED LIMITATIONS → Stage 4 is authorized to start.**
+Overall agent verdict: **GO-WITH-RISKS** (A01: GO; A02–A10: GO-WITH-RISKS). Risks are registered in §5
+and become the Phase-03 defect-registry seed.
+
+## 3. Frozen functional requirements
+
+IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offsets, never character counts.
+
+- **FR-T4-001 Arabic shaping** — all Arabic text is shaped by HarfBuzz with correct joining/contextual
+  forms; no presentation-form substitution; no manual mirroring (HarfBuzz mirrors).
+- **FR-T4-002 Unicode processing** — code-point-safe iteration; grapheme-cluster boundaries respected in
+  selection/delete/copy/paste/measure/break; combining marks + Arabic diacritics never separated from
+  bases; ZWJ/ZWNJ/tatweel handled; non-destructive normalization policy (NFC at ingestion, original
+  string preserved); surrogates + invalid input safe.
+- **FR-T4-003 Bidi engine** — paragraph direction resolution, run splitting with EN/AN distinction,
+  neutrals resolution incl. line-initial (PL3-093), paired brackets (N0), isolates/embedding controls
+  (X-rules) or a documented deviation ADR per item; logical order is never lost; no manual reversal
+  (run-array reordering only).
+- **FR-T4-004 HarfBuzz integration** — pooled buffers (no leak regression of PL3-176), cluster→source
+  mapping with **absolute** text indices (caret/hit-testing enabler), explicit script/language/direction,
+  verified buffer lifecycle.
+- **FR-T4-005 OpenType features** — per-font feature detection (query what the font supports); apply
+  kern/mark/mkmk/liga as supported; **mark y-offsets honored** (fixes dropped `yOffset`); font-variation
+  support where the font provides axes.
+- **FR-T4-006 Font management** — discovery (bundled + user fonts), font profiles (family/weight/style/
+  size), family→file registry replacing the hardcoded Naskh path, glyph-coverage detection, fallback
+  chain (no silent tofu), per-run font selection, metrics surface; **no font bundled before license
+  verification** (OFL verified for the 2 bundled Noto fonts).
+- **FR-T4-007 Line breaking** — grapheme-safe; punctuation/diacritics/numbers/mixed-run aware;
+  UAX#14-informed; never splits a cluster or separates a mark; long-word strategy beyond space-split;
+  width from shaped truth.
+- **FR-T4-008 Paragraph layout** — alignment (start/center/end/**justify** with an explicit kashida
+  decision), font-metric baselines (replace magic 0.8), line height/spacing, **letter spacing consumed**
+  (currently dead), padding, indentation, per-run styles, rotation, scaling, multi-paragraph support.
+- **FR-T4-009 Bubble-aware fitting** — writable area from **inscribed geometry** (ellipse/polygon/
+  irregular), padding honored on every path (incl. pipeline), min/max font size with readability floor,
+  bounded autofit, overflow detection **reported on every path** (pipeline must not swallow `overflow`),
+  review flag when unfit.
+- **FR-T4-010 Rich text & effects** — bold/italic/family/size/color/outline/shadow/opacity/alignment/
+  spacing/rotation/gradient; effects bound to shaped-glyph geometry; rendered **both** in preview and
+  export; no clipping of letter edges/harakat by effect bounds.
+- **FR-T4-011 Mixed script** — AR/EN/Western digits/Arabic-Indic digits/symbols/CJK in one block; no
+  automatic digit-system conversion without explicit user setting; isolate support for opposing-direction
+  segments; mixed AN+EN ordering pinned by corpus + ADR (currently diverges from UAX#9 — see S4-009).
+- **FR-T4-012 Vertical text** — supported where approved by contract (`ballon.ts` orientation contract
+  exists); horizontal RTL/LTR/mixed are the priority.
+- **FR-T4-013 Editor interaction** — in-canvas text editing with cluster-aware caret (logical↔visual
+  mapping via absolute cluster map), selection across mixed runs, hit-testing, IME input, undo/redo with
+  **coalescing** (fixes per-keystroke command + per-char DB write), per-block direction toggle; no
+  second editor — the existing store/CommandStack substrate is extended.
+- **FR-T4-014 Rendering integration** — **single source of layout truth**: preview and export consume
+  the same layout result; coordinates consistent across text model/layout/editor canvas/rendered page;
+  DPI/zoom/rotation do not move text.
+- **FR-T4-015 Export parity** — PNG/JPG/PSD/PDF/CBZ preserve glyph positions, line breaks, font size,
+  direction, alignment, effects, clipping vs preview; parity proven by a comparison harness, not
+  assertion.
+- **FR-T4-016 Persistence** — logical Unicode text is the source of truth (never reversed strings, never
+  glyph IDs); style/direction/font-profile/bubble-association persist; caches rebuildable with keys
+  (text+font+settings+engine version); schema migrations never lose text or styles.
+- **FR-T4-017 Golden corpus** — expand to ≥ the 24 categories of the Stage-4 spec (incl. lam-alef
+  ligatures, hamza carriers, tanween, shadda stacks, mixed AN+EN, quotes «», narrow/irregular bubbles);
+  visual verification, not text assertions only.
+- **FR-T4-018 Stage-3 intake contract** — a typed intake interface for translated segments (text, style,
+  text type, direction, region association, alternatives) that is **implemented and tested against
+  fixtures**, independent of Layer-3 runtime (which does not exist yet); compatible with Layer-3 P01
+  planned contracts.
+
+## 4. Frozen non-functional requirements
+
+- **NFR-T4-001 Determinism** — same (text, font, settings, engine version) → byte-identical layout;
+  documented Windows/Linux differences only.
+- **NFR-T4-002 Editability preservation** — the separation Original Text / Logical Text / Bidi Runs /
+  Shaped Glyphs / Layout / Render is never collapsed.
+- **NFR-T4-003 Measured performance** — benchmarks measured before targets are set; no invented numbers;
+  regressions tracked against the measured baseline.
+- **NFR-T4-004 Security** — all text from OCR/translation/import is untrusted input (prompt-injection
+  safe by construction: typesetting never interprets text); no new IPC surface without contract types.
+- **NFR-T4-005 CI** — typecheck/lint/tests/build green on Linux + Windows per existing workflows; runs
+  recorded (ID + SHA + conclusion); **no auto-merge**; no direct main edits.
+- **NFR-T4-006 Licensing** — no font or code bundled without verified redistribution rights; GPL code
+  never copied (clean-room rule); font license inventory maintained.
+- **NFR-T4-007 Cloud-AI compliance** — zero AI calls from typesetting; zero local AI models anywhere.
+- **NFR-T4-008 Honesty** — every status claim cites evidence; unsolved items stay BLOCKED/documented,
+  never silently dropped.
+
+## 5. Stage-4 defect seed register (Phase-01 findings → formalized in Phase 03)
+
+| ID | Sev | Finding (evidence) | Source |
+|---|---|---|---|
+| S4-001 | CRITICAL | Dual layout engines: preview = Chromium DOM/CSS (EditorWorkspace.tsx:134–171), export = HarfBuzz→SVG (exportService.ts:95–120). Different line breaks, widths, baselines, fonts, clipping → WYSIWYG parity unattainable today | A01/A04/A05/A08/A09 |
+| S4-002 | HIGH | `yOffset` dropped in layout (layout.ts:88) — GPOS mark vertical offsets ignored; harakat can overlap/detach; no test asserts mark placement | A05 |
+| S4-003 | HIGH | Export hardcodes `NotoNaskhArabic-VF.ttf` (exportService.ts:101); `style.fontFamily` + bold ignored on export path; 3 of 5 UI font families unshipped | A05/A06/A09 |
+| S4-004 | HIGH | No font fallback/coverage detection; one font per engine; missing glyphs → silent `.notdef` (tofu); `NotoSansArabic-VF` bundled but dormant; `font_profiles` table + `fallbackChain` vestigial | A03/A06 |
+| S4-005 | HIGH | No in-canvas editing: side-panel `<textarea>` only; no caret/selection/hit-test infrastructure; cluster indices run-relative, `BidiRun.start` discarded (layout.ts:70) → no absolute text↔glyph map | A03/A05/A08 |
+| S4-006 | HIGH | Undo granularity per keystroke + DB write per character (store.ts:363–381) — explodes on canvas typing | A08 |
+| S4-007 | HIGH | Bubble fitting uses bbox only (no inscribed area; polygon discarded `void polygon` zenithAgent.ts:332–339); no padding in pipeline path (runtime.ts:495); pipeline typesetting step ignores `res.overflow` | A07 |
+| S4-008 | HIGH | Arabic linguistic test net thin: no committed tests for lam-alef (لا/لأ/لإ/لآ), hamza carriers, tanween, shadda+haraka stacking; harakat test asserts length>0 only | A02 |
+| S4-009 | MEDIUM | Bidi gaps: no X-rules/isolates/N0/L1; EN/AN collapsed to `L` (I-rules impossible); **mixed AN+EN ordering diverges from UAX#9** (live probe: "السعر ١٢٣٫٤٥ / 123.45"); U+060C ، classed R (PL3-097 OPEN); Latin combining marks can split from base at run boundaries | A03/A04/A10 |
+| S4-010 | MEDIUM | Effects (outline/shadow/glow/gradient, effects.ts) rendered in **neither** preview nor export | A09 |
+| S4-011 | MEDIUM | `letterSpacing` dead (types.ts:110 never consumed); no justify/kashida; multi-paragraph collapses (newlines → spaces, layout.ts:104); lineHeight hardcoded 1.6 in two call sites | A07 |
+| S4-012 | MEDIUM | No normalization policy (zero `.normalize()` in src); composed/decomposed diverge in match/bidi | A03 |
+| S4-013 | MEDIUM | Baseline = magic 0.8 × lineH (layout.ts:158) vs CSS half-leading; clipping diverges (export clips, preview has no overflow:hidden) | A07/A09 |
+| S4-014 | MEDIUM | No render-parity harness; export.test.ts checks structure only, no glyph-position comparisons | A09 |
+| S4-015 | LOW | Duplicate wrap implementations (layout.ts vs regionOps.ts); dead `fonts:dir` IPC (PL3-009); textarea `dir` hardcoded; panel ignores per-block direction | A06/A07/A08 |
+| S4-016 | LOW | `(this.pipelineRuntime as any).deps.shaper` casts (ipc.ts:408,422); `shape()` without direction reports 'rtl' always; `setScale` shared-mutable-state fragility | A01/A05 |
+| S4-017 | INFO | Corpus lacks mixed AN+EN entry (unpinned behavior — cheap to close); 161 lint warnings (all `no-explicit-any`) | A10 |
+
+## 6. Baseline and branch decision (frozen)
+
+- **Baseline**: `main @ 5f3f0e5` — the latest **owner-accepted** state (PRs #1+#2+#3 merged), carrying all
+  Arabic typesetting gate-closure fixes (PL3-092/093/094/095/105/176 …), with Linux+Windows CI green at
+  the exact SHA and a locally replayed 242/242.
+- **Branch**: `stage-4/arabic-rtl-typesetting` from that baseline. Not the `layer-3/*` branch (another
+  stage's WIP; Stage 4 does not build on unmerged Layer-3 work).
+- **PR policy**: PR created only at stage completion; never auto-merged.
+
+## 7. Requirements → phase traceability
+
+| Requirement | Phases that implement/verify it |
+|---|---|
+| FR-T4-002/003 (Unicode, Bidi) | 06, 07, 20, 21 |
+| FR-T4-001/004/005 (Shaping, HarfBuzz, OpenType) | 08, 09, 20, 21 |
+| FR-T4-006 (Fonts) | 10, 20 |
+| FR-T4-007/008 (Breaking, Layout) | 11, 12, 20 |
+| FR-T4-009 (Bubble fitting) | 13, 20 |
+| FR-T4-010/011/012 (Effects, Mixed, Vertical) | 14, 15, 20 |
+| FR-T4-013 (Editor interaction) | 16, 18 |
+| FR-T4-014/015 (Rendering, Export parity) | 17, 19, 20 |
+| FR-T4-016 (Persistence) | 18 |
+| FR-T4-017 (Golden corpus) | 20, 21 |
+| FR-T4-018 (Stage-3 intake contract) | 05, 22 |
+| NFR-T4-001..008 | all phases; 21 (perf/adversarial), 22 (final validation) |
