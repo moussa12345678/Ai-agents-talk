@@ -31,11 +31,25 @@ export const IPC = {
   projectRestore: 'project:restore',
   projectSetMode: 'project:set-mode',
   chapterList: 'chapter:list',
+  chapterCreate: 'chapter:create', // P23/PL3-001: كان إنشاء الفصل بلا قناة — لا مسار استيراد أصلاً
   pageList: 'page:list',
   pageGet: 'page:get',
   pageUpdateState: 'page:update-state',
   textImport: 'text:import',
   importRun: 'import:run',
+  // P23/PL3-002+078: قنوات المحركات الستة + الحذف + الاستيراد/التصدير — كانت المحركات يتيمة
+  textFindReplace: 'text:find-replace',
+  textBatchFormat: 'text:batch-format',
+  textExport: 'text:export',
+  textImportFile: 'text:import-file',
+  maskApplyStrokes: 'mask:apply-strokes',
+  regionEdit: 'region:edit',
+  effectsValidate: 'effects:validate',
+  contextEstimateTokens: 'context:estimate-tokens',
+  layerDelete: 'layer:delete',
+  regionDelete: 'region:delete',
+  pageDelete: 'page:delete',
+  chapterDelete: 'chapter:delete',
   historyList: 'history:list',
   historyPush: 'history:push',
   historyApply: 'history:apply',
@@ -111,6 +125,21 @@ export interface ImportRunRequest {
   source: { kind: 'folder' | 'archive'; path: string };
 }
 
+/** P23/PL3-002: عقود توزيع المحركات عبر IPC */
+export interface FindReplaceRequest {
+  projectId: string;
+  pageId: string;
+  find: string;
+  replace: string;
+  options: { regex: boolean; caseSensitive: boolean; wholeWord: boolean; field: 'arabic' | 'source' | 'both' };
+}
+
+export interface BatchFormatRequest {
+  projectId: string;
+  pageId: string;
+  patch: Record<string, unknown>;
+}
+
 export type PipelineControlAction = 'pause' | 'resume' | 'cancel' | 'retry-step' | 'skip-step' | 're-run';
 
 export interface PipelineRunRequest {
@@ -147,11 +176,24 @@ export interface ZenithApi {
     mode: WorkMode | null,
   ): Promise<void>;
   chapterList(projectId: string): Promise<Chapter[]>;
+  chapterCreate(projectId: string, title: string): Promise<Chapter>;
   pageList(chapterId: string): Promise<Page[]>;
   pageGet(pageId: string): Promise<PageState>;
   pageUpdateState(pageId: string, state: Partial<PageState>): Promise<void>;
   textImport(payload: TextImportPayload): Promise<{ applied: number }>;
   importRun(req: ImportRunRequest): Promise<ImportReport>;
+  textFindReplace(req: FindReplaceRequest): Promise<{ applied: number; matches: number; errors: string[] }>;
+  textBatchFormat(req: BatchFormatRequest): Promise<{ applied: number }>;
+  textExport(projectId: string, pageId: string, format: 'txt' | 'json'): Promise<string>;
+  textImportFile(projectId: string, pageId: string, content: string, format: 'txt' | 'json'): Promise<{ applied: number }>;
+  maskApplyStrokes(req: { projectId: string; pageId: string; maskId: string; strokes: unknown[]; width: number; height: number; combine?: 'replace' | 'merge' | 'subtract' }): Promise<{ paintedPx: number }>;
+  regionEdit(req: { projectId: string; pageId: string; op: Record<string, unknown> }): Promise<{ applied: boolean; note: string }>;
+  effectsValidate(stack: { effects: unknown[] }): Promise<{ ok: boolean; errors: string[] }>;
+  contextEstimateTokens(text: string): Promise<number>;
+  layerDelete(projectId: string, layerId: string): Promise<void>;
+  regionDelete(projectId: string, regionId: string): Promise<void>;
+  pageDelete(projectId: string, pageId: string): Promise<void>;
+  chapterDelete(projectId: string, chapterId: string): Promise<void>;
   historyList(projectId: string): Promise<HistoryEntry[]>;
   historyPush(entry: { projectId: string; pageId: string | null; kind: string; payload: unknown; inverse: unknown; label: string; actor: 'user' | 'agent'; providerId: string | null }): Promise<void>;
   historyApply(projectId: string, entryId: string, direction: 'undo' | 'redo'): Promise<void>;

@@ -14,6 +14,8 @@ import { AiError } from '../ai/errors';
 import { ShapingService } from '../typesetting/shaping';
 import { TextLayoutEngine } from '../typesetting/layout';
 import type { ProjectService } from '../projects/projectService';
+import * as engines from '../editor/engineDispatch';
+import { fitTextToBubble } from '../editor/regionOps';
 
 export const MAX_OP_RETRIES = 2;
 
@@ -277,10 +279,113 @@ export class ZenithAgent {
         }
       }
 
+      // ---- P23/PL3-002: قصدود التحرير المتقدم تنفّذ فعلياً (كانت تسقط إلى ملاحظة تخطيط) ----
+      case 'find-replace': {
+        if (!ctx.pageId) return { note: 'حدد صفحة أولاً.' };
+        // استخراج البحث/الاستبدال من الأمر الطبيعي: «استبدل X بـ Y»
+        const m = /(?:استبدل[ي]?ت?م?ن?|ابحث عن)\s+(.+?)\s+(?:ب|بال|إلى)\s+(.+)/.exec(ctx.raw);
+        if (!m) return { note: 'صيغة الأمر: «استبدل <النص> بـ <البديل>».' };
+        const { applied, plan } = engines.applyPageFindReplace(
+          this.projects, projectId, ctx.pageId, m[1]!, m[2]!,
+          { scope: 'page', regex: false, caseSensitive: true, wholeWord: false, field: 'arabic' }, 'agent',
+        );
+        return { note: applied > 0 ? `استُبدل في ${applied} كتلة.` : `لا تطابقات. ${plan.errors.join(' ')}`.trim() };
+      }
+      case 'batch-format': {
+        if (!ctx.pageId) return { note: 'حدد صفحة أولاً.' };
+        const { applied } = engines.applyPageBatchFormat(this.projects, projectId, ctx.pageId, { style: {} }, 'agent');
+        return { note: `وُحّد التنسيق على ${applied} كتلة.` };
+      }
+      case 'mask-op': {
+        if (!ctx.pageId) return { note: 'حدد صفحة ومنطقة أولاً.' };
+        const page = this.projects.getPageDb(projectId, ctx.pageId);
+        const { db } = this.projects.openProject(projectId);
+        let regionBbox: { x: number; y: number; w: number; h: number } | null = null;
+        let regionId = ctx.regionId;
+        try {
+          if (!regionId) regionId = this.firstRegion(db, ctx.pageId);
+          const regions = this.projects.getRegions(db, ctx.pageId);
+          regionBbox = regions.find((r) => r.id === regionId)?.bbox ?? null;
+        } finally {
+          db.close();
+        }
+        if (!regionBbox) return { note: 'لا منطقة للتعامل معها.' };
+        const { paintedPx } = engines.applyMaskStrokes(
+          this.projects, projectId, ctx.pageId,
+          `${ctx.pageId}:mask:agent`, [{ tool: 'rect', points: [], radius: 0, box: regionBbox }],
+          page?.width ?? 1000, page?.height ?? 1400, 'replace', 'agent',
+        );
+        return { note: `طلّب القناع على المنطقة (${paintedPx} بكسل) — جاهز للتنظيف السحابي.` };
+      }
+      case 'bubble-fit': {
+        if (!ctx.pageId) return { note: 'حدد صفحة ومنطقة أولاً.' };
+        if (!this.shaper) this.shaper = await ShapingService.create(`${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
+        const { db } = this.projects.openProject(projectId);
+        try {
+          const blocks = this.projects.getTextBlocks(db, ctx.pageId);
+          const regions = this.projects.getRegions(db, ctx.pageId);
+          const regionId = ctx.regionId ?? this.firstRegion(db, ctx.pageId);
+          const region = regions.find((r) => r.id === regionId);
+          const block = blocks.find((b) => b.regionId === regionId) ?? blocks[0];
+          if (!region || !block) return { note: 'لا نص/منطقة للملاءمة.' };
+          const polygon = region.polygon && region.polygon.length >= 3
+            ? region.polygon
+            : [[region.bbox.x, region.bbox.y], [region.bbox.x + region.bbox.w, region.bbox.y], [region.bbox.x + region.bbox.w, region.bbox.y + region.bbox.h], [region.bbox.x, region.bbox.y + region.bbox.h]];
+          const fit = await fitTextToBubble(async (text: string, fontSize: number) => {
+            const run = await this.shaper!.shape(text, { sizePx: fontSize, direction: 'rtl' });
+            return { width: run.width, height: fontSize * 1.6 };
+          }, { text: block.text, box: region.bbox, minFontSize: 8, maxFontSize: block.style.fontSize, direction: 'rtl', margin: 4 });
+          void polygon;
+          this.projects.upsertTextBlock(db, { ...block, style: { ...block.style, fontSize: fit.fontSize } });
+          return { note: `ملاءمة الفقاعة: الحجم ${fit.fontSize} (${fit.fits ? 'يلائم' : `يحتاج تكبير ×${fit.requiredScale}`}).` };
+        } finally {
+          db.close();
+        }
+      }
+      case 'region-edit': {
+        if (!ctx.pageId) return { note: 'حدد صفحة ومنطقة أولاً.' };
+        const { db } = this.projects.openProject(projectId);
+        let regionId = ctx.regionId;
+        try {
+          if (!regionId) regionId = this.firstRegion(db, ctx.pageId);
+        } finally {
+          db.close();
+        }
+        if (!regionId) return { note: 'لا منطقة.' };
+        const res = engines.applyRegionEdit(
+          this.projects, projectId, ctx.pageId,
+          { kind: 'associate', regionId, bubbleId: (parsed.params.bubbleId as string) ?? null, previousBubbleId: null },
+          'agent',
+        );
+        return { note: res.applied ? 'تم الربط بالفقاعة.' : `لم يُطبق: ${res.note}` };
+      }
+      case 'proofread':
+      case 'review-alternatives': {
+        // تدقيق/بدائل = نداء سحابي (قدرة context) — ممنوع في وضع التحرير فقط (قاعدة Mode A)
+        const meta = this.projects.getMeta(projectId);
+        if (meta?.mode === 'editing') {
+          return { note: 'المشروع في وضع التحرير فقط — التدقيق السحابي متاح عند تفعيل وضع الترجمة.' };
+        }
+        if (!ctx.pageId) return { note: 'حدد صفحة أولاً.' };
+        const pairs = engines.collectPairs(this.projects, projectId, ctx.pageId);
+        if (pairs.length === 0) return { note: 'لا نصوص للتدقيق على هذه الصفحة.' };
+        try {
+          const summary = parsed.intent === 'proofread'
+            ? await engines.proofreadViaGateway(this.gateway, `agent:${projectId}`, pairs)
+            : await engines.alternativesViaGateway(this.gateway, `agent:${projectId}`, pairs);
+          return { note: summary.slice(0, 500) || 'اكتمل التدقيق.' };
+        } catch (e) {
+          if (e instanceof AiError && e.code === 'AI_CAPABILITY_MISSING') {
+            return { note: 'لا يوجد مزود مفعّل يوفر قدرة السياق — فعّل مزوداً من الإعدادات.' };
+          }
+          throw e;
+        }
+      }
+
       case 'cleanup':
       case 'review':
       default:
-        return { note: `الأمر (${parsed.intent}) مخطط تنفيذه الكامل في الطبقة 2/5 — الأساس والتكامل جاهزان هنا.` };
+        return { note: `الأمر (${parsed.intent}) يتطلب تحديد نطاق أولاً — استخدم: اكتشف/نضّد/ثبّت الخط أو حدد صفحة.` };
     }
   }
 

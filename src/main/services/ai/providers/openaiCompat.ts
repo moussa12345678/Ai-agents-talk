@@ -19,7 +19,14 @@ interface RuntimeCfg {
   apiKey: string | null;
 }
 
-export function createOpenAiCompatProvider(cfg: RuntimeCfg): AnyAiProvider {
+/** P23/PL3-003: ترويسات إضافية لكل نداء (OpenRouter: HTTP-Referer/X-Title) — اختيارية للتوافق الخلفي */
+export interface OpenAiCompatOptions {
+  extraHeaders?: Record<string, string>;
+  /** حد أقصى مخصص للمخرجات (افتراضي 4096) */
+  maxTokens?: number;
+}
+
+export function createOpenAiCompatProvider(cfg: RuntimeCfg, opts: OpenAiCompatOptions = {}): AnyAiProvider {
   const base = (cfg.baseUrl ?? 'https://api.openai.com/v1').replace(/\/$/, '');
   const model = cfg.model ?? 'gpt-4o-mini';
 
@@ -28,9 +35,10 @@ export function createOpenAiCompatProvider(cfg: RuntimeCfg): AnyAiProvider {
     ctx.log('openai-compat request', { base: redact(base), model });
     const res = await fetch(`${base}/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+      // P23/PL3-003: ترويسات المزود المخصصة (OpenRouter يطلب HTTP-Referer/X-Title للتجربة)
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}`, ...(opts.extraHeaders ?? {}) },
       // P20/PL3-154: max_tokens يمنع التكلفة المفتوحة والبتر الصامت
-      body: JSON.stringify({ model, messages, temperature: 0.3, max_tokens: 4096 }),
+      body: JSON.stringify({ model, messages, temperature: 0.3, max_tokens: opts.maxTokens ?? 4096 }),
       signal: ctx.signal,
     }).catch((e: any) => {
       // P20/PL3-032: سبب الإلغاء من البوابة Error('TIMEOUT'/'CANCELLED') — اسمه ليس AbortError

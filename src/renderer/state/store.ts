@@ -57,6 +57,7 @@ interface AppState {
   toggleVisible(layerId: string): void;
   setZoom(z: number): void;
   importTexts(entries: { pageOrder: number; text: string }[]): Promise<void>;
+  importImages(source: { kind: 'folder' | 'archive'; path: string }): Promise<void>;
   runExport(format: 'psd' | 'png' | 'jpg' | 'pdf' | 'cbz' | 'zip'): Promise<void>;
   undo(): void;
   redo(): void;
@@ -281,6 +282,36 @@ export const useStore = create<AppState>((set, get) => {
 
     setZoom(zoom) {
       set({ zoom: Math.min(4, Math.max(0.08, zoom)) });
+    },
+
+    // P23/PL3-001: مسار استيراد الصور المتاح للمستخدم — كان ImportService معزولاً بلا قناة ولا زر
+    async importImages(source: { kind: 'folder' | 'archive'; path: string }) {
+      const p = get().currentProject;
+      if (!p) {
+        get().toast('error', 'افتح مشروعاً أولاً');
+        return;
+      }
+      try {
+        let chapterId = get().chapters[0]?.id;
+        if (!chapterId) {
+          const ch = await api().chapterCreate(p.id, 'الفصل الأول');
+          chapterId = ch.id;
+          set({ chapters: [ch] });
+        }
+        const report = await api().importRun({ projectId: p.id, chapterId, source });
+        const okCount = report.imported.length;
+        const parts = [
+          okCount > 0 ? `استُوردت ${okCount} صفحة` : null,
+          report.duplicates.length > 0 ? `${report.duplicates.length} مكررة` : null,
+          report.missing.length > 0 ? `مفقود محتمل: ${report.missing.join(',')}` : null,
+          report.rejected.length > 0 ? `${report.rejected.length} مرفوضة (${report.rejected[0]?.reason ?? ''})` : null,
+        ].filter(Boolean);
+        get().toast(okCount > 0 ? 'ok' : 'error', parts.join(' · ') || 'لا نتائج');
+        // إعادة تحميل المشروع (صفحات جديدة)
+        await get().openProject(p.id);
+      } catch (e: any) {
+        get().toast('error', e?.message ?? 'فشل الاستيراد');
+      }
     },
 
     async importTexts(entries) {

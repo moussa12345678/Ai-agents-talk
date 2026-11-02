@@ -10,6 +10,7 @@ import { jsonParse, newId } from '../../db/database';
 import type { SecretVault } from './secureStore';
 import { createMockProvider } from './providers/mock';
 import { createOpenAiCompatProvider } from './providers/openaiCompat';
+import { createOpenRouterProvider, listOpenRouterModels, OPENROUTER_BASE_URL, OPENROUTER_DEFAULT_MODEL } from './providers/openrouter';
 import { AiError } from './errors';
 
 export interface ProviderRuntimeConfig {
@@ -28,11 +29,14 @@ export type ProviderFactoryFn = (cfg: ProviderRuntimeConfig) => AnyAiProvider;
 const KIND_FACTORIES: Record<string, ProviderFactoryFn> = {
   mock: createMockProvider,
   'openai-compat': createOpenAiCompatProvider,
+  // P23/PL3-003: موفر OpenRouter حقيقي (ترويسات + اكتشاف موديلات) — لا openai-compat عاماً فقط
+  openrouter: createOpenRouterProvider as ProviderFactoryFn,
 };
 
 export const KIND_LABELS: Record<string, string> = {
   mock: 'وهمي — للاختبار فقط (Mock)',
   'openai-compat': 'متوافق OpenAI (OpenAI/DeepSeek/Groq/OpenRouter/Gemini-compat…)',
+  openrouter: 'OpenRouter — مجمع النماذج (ترويسات إسناد + اكتشاف موديلات)',
   // L2 (موثقة في مصفوفة القدرات): gemini, google-vision, mistral-ocr, ms-translator, images-edits
 };
 
@@ -238,3 +242,5 @@ export class ProviderRegistry {
 }
 
 export { newId };
+
+export { listOpenRouterModels, OPENROUTER_BASE_URL, OPENROUTER_DEFAULT_MODEL };

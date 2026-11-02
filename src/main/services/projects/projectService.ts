@@ -333,6 +333,86 @@ export class ProjectService {
     db.prepare(`DELETE FROM text_blocks WHERE id = ?`).run(id);
   }
 
+  // ---- P23/PL3-078: واجهات حذف كانت غائبة كلياً (deleteTextBlock بلا مستدعٍ أيضاً) ----
+  // الحذف يتتال عبر FK ON DELETE CASCADE (المخطط): layer→text_blocks،
+  // region→ocr_results/translations، page→layers/regions/masks، chapter→pages
+
+  deleteLayer(db: Database.Database, id: string): void {
+    db.prepare(`DELETE FROM layers WHERE id = ?`).run(id);
+  }
+
+  deleteRegion(db: Database.Database, id: string): void {
+    db.prepare(`DELETE FROM regions WHERE id = ?`).run(id);
+  }
+
+  deletePage(projectId: string, pageId: string): void {
+    const { db } = this.openProject(projectId);
+    try {
+      db.prepare(`DELETE FROM pages WHERE id = ?`).run(pageId);
+    } finally {
+      db.close();
+    }
+  }
+
+  deleteChapter(projectId: string, chapterId: string): void {
+    const { db } = this.openProject(projectId);
+    try {
+      db.prepare(`DELETE FROM chapters WHERE id = ?`).run(chapterId);
+    } finally {
+      db.close();
+    }
+  }
+
+  /** P23/PL3-078: كان للأقنعة قراءة بلا كتابة إطلاقاً */
+  upsertMask(db: Database.Database, m: Mask): void {
+    db.prepare(
+      `INSERT INTO masks (id, page_id, layer_id, region_id, kind, polygon, source)
+       VALUES (@id, @pageId, @layerId, @regionId, @kind, @polygon, @source)
+       ON CONFLICT(id) DO UPDATE SET kind=@kind, polygon=@polygon, source=@source`,
+    ).run({
+      ...m,
+      polygon: JSON.stringify(m.polygon),
+    });
+  }
+
+  deleteMask(db: Database.Database, id: string): void {
+    db.prepare(`DELETE FROM masks WHERE id = ?`).run(id);
+  }
+
+  /**
+   * P23/PL3-183/M2: منطق pageUpdateState مُستخرج من ipc.ts إلى هنا — كان الاختبار
+   * القديم يعيد تنفيذ المنطق داخله (يتحقق من نسخة لا من المعالج الحقيقي).
+   * معاملة واحدة ذرّية: upsert + delete-diff لكتل/طبقات المستخدم فقط.
+   */
+  applyPageState(
+    db: Database.Database,
+    pageId: string,
+    state: { layers?: Layer[]; textBlocks?: TextBlock[]; regions?: TextRegion[] },
+  ): void {
+    const tx = db.transaction(() => {
+      for (const l of state.layers ?? []) this.upsertLayer(db, l);
+      for (const tb of state.textBlocks ?? []) this.upsertTextBlock(db, tb);
+      for (const r of state.regions ?? []) this.upsertRegion(db, r);
+      if (Array.isArray(state.layers)) {
+        const ids = (state.layers as { id: string }[]).map((l) => l.id);
+        const ph = ids.length ? ids.map(() => '?').join(',') : "''";
+        db.prepare(
+          `DELETE FROM layers WHERE page_id = ? AND origin = 'user' AND id NOT IN (${ph})`,
+        ).run(pageId, ...ids);
+      }
+      if (Array.isArray(state.textBlocks)) {
+        const ids = (state.textBlocks as { id: string }[]).map((t) => t.id);
+        const ph = ids.length ? ids.map(() => '?').join(',') : "''";
+        db.prepare(
+          `DELETE FROM text_blocks WHERE id NOT IN (${ph}) AND layer_id IN
+           (SELECT id FROM layers WHERE page_id = ? AND origin = 'user')`,
+        ).run(...ids, pageId);
+      }
+      db.prepare(`UPDATE pages SET status = 'edited' WHERE id = ?`).run(pageId);
+    });
+    tx();
+  }
+
   getRegions(db: Database.Database, pageId: string): TextRegion[] {
     // P20/PL3-112: ترتيب حتمي (ترتيب الإدراج المستقر) بدل ترتيب غير معرّف
     const rows = db.prepare(`SELECT * FROM regions WHERE page_id = ? ORDER BY rowid ASC`).all(pageId) as any[];

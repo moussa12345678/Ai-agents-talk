@@ -7,7 +7,7 @@ import { PropertiesPanel } from '../editor/PropertiesPanel';
 
 export function EditorWorkspace() {
   const s = useStore();
-  const { locale, currentProject, pages, currentPageId, layers, textBlocks, zoom, setZoom, openPage, addTextLayer, nudgeSelected, deleteSelected, undo, redo } = s;
+  const { locale, currentProject, pages, currentPageId, layers, textBlocks, zoom, setZoom, openPage, addTextLayer, nudgeSelected, deleteSelected, undo, redo, importImages } = s;
   const scrollRef = useRef<HTMLDivElement>(null);
   const page = pages.find((p) => p.id === currentPageId) ?? null;
 
@@ -75,6 +75,25 @@ export function EditorWorkspace() {
           </button>
           <span className="badge gray">{Math.round(zoom * 100)}%</span>
           <span style={{ flex: 1 }} />
+          {/* P23/PL3-001: مسار استيراد الصور — كان بلا زر ولا قناة */}
+          <button
+            onClick={() => {
+              const path = window.prompt('مسار مجلد الصور أو ملف ZIP/CBZ:', '');
+              if (path && path.trim()) void importImages({ kind: 'folder', path: path.trim() });
+            }}
+            title="اختر مجلد صور"
+          >
+            استيراد مجلد
+          </button>
+          <button
+            onClick={() => {
+              const path = window.prompt('مسار ملف الأرشيف (ZIP/CBZ):', '');
+              if (path && path.trim()) void importImages({ kind: 'archive', path: path.trim() });
+            }}
+            title="اختر أرشيف ZIP/CBZ"
+          >
+            استيراد أرشيف
+          </button>
           <button
             disabled={pages.findIndex((p) => p.id === currentPageId) <= 0}
             onClick={() => {
