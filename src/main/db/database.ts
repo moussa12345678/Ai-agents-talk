@@ -48,9 +48,26 @@ export function openAppDb(file: string): Database.Database {
 export function openProjectDb(file: string, schemaSql: string): Database.Database {
   mkdirSync(dirname(file), { recursive: true });
   const db = new Database(file);
+  // P23/PL3-182: قاعدة تالفة (قصاصة 512B مثلاً) كانت تفتح «بنجاح» — SQLite كسول
+  // والفسح يظهر لاحقاً كأعطال غامضة. quick_check عند الفتح يرفضها فوراً برسالة صريحة.
+  try {
+    const check = db.pragma('quick_check', { simple: true });
+    if (check !== 'ok') {
+      db.close();
+      throw new Error(`DB_CORRUPT:${file}:${String(check).slice(0, 120)}`);
+    }
+    db.exec(schemaSql);
+  } catch (e) {
+    try {
+      db.close();
+    } catch {
+      /* مغلقة سلفاً */
+    }
+    if (e instanceof Error && e.message.startsWith('DB_CORRUPT')) throw e;
+    // فشل تنفيذ المخطط على قاعدة قائمة = بنية/مخطط تالف (نص SQL داخل sqlite_master معطوب مثلاً)
+    throw new Error(`DB_CORRUPT:${file}:${String((e as Error)?.message ?? e).slice(0, 120)}`);
+  }
   db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
-  db.exec(schemaSql);
   // P20/PL3-091: ختم نسخة المخطط للقواعد الجديدة فقط — لا تخفيض لقواعد أحدث
   if ((db.pragma('user_version', { simple: true }) as number) === 0) db.pragma('user_version = 1');
   return db;

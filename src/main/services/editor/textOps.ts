@@ -45,16 +45,85 @@ function buildPattern(find: string, opts: FindReplaceOptions): RegExp | null {
     // مراجعة R3: حدود الأطوال لا تكفي — نمط بطول 6 محارف يعلّق 50k نص!
     // نرفض الأنماط الكارثية في وضع regex فقط: مجموعة مُكمَّمة تحتوي كمّياً داخلياً
     // أو مجموعة مُكمَّمة بتناوب داخلي ((a+)+b و (a|a)*b و (\w+)+b …)
-    if (opts.regex) {
-      if (/\([^()]*[+*][^()]*\)[+*{]/.test(src) || /\([^()]*\|[^()]*\)[+*{]/.test(src)) {
-        return null;
-      }
-    }
+    if (opts.regex && isCatastrophic(src)) return null;
     const flags = opts.caseSensitive ? 'gu' : 'giu';
     return new RegExp(src, flags);
   } catch {
     return null;
   }
+}
+
+/** أقصى عمق مجموعات معقول — أعمق من ذلك نمط مشبوه ارفضه (P23/PL3-175) */
+const MAX_GROUP_DEPTH = 5;
+
+/**
+ * P23/PL3-175: فاحص بنيوي بمكدّس صريح (لا regex-on-regex) لبصمة التراجع الكارثي:
+ * أي مجموعة يتبعها كمّ غير محدود (* أو + أو {n,}) وتحوي — بأي عمق — تناوباً
+ * أو كمّاً داخلياً آخر = ازدواج تفسيري ينفجر أسياخ backtracking.
+ * التبليغ للأب يضمن القباط عند أي عمق تداخل
+ * (العيب الجذري: [^()]* لا يعبر حدود المجموعات — ((a|a)b*)*c كانت تمر وتجمد >10ث).
+ * مطابقة JS متزامنة: لا مهلة ممكنة — الرفض البنيوي هو الحل الوحيد.
+ */
+function isCatastrophic(src: string): boolean {
+  interface Frame {
+    alt: boolean;
+    quant: boolean;
+  }
+  const stack: Frame[] = [];
+  let inClass = false; // داخل [...] كل المحارف حرفية
+  const unboundedAt = (j: number): boolean => {
+    const c = src[j] ?? '';
+    if (c === '*' || c === '+') return true;
+    if (c === '{') {
+      const m = /^\{(\d*)(,)(\d*)\}/.exec(src.slice(j));
+      return !!m && m[3] === ''; // {n,} بلا حد أعلى
+    }
+    return false;
+  };
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i]!;
+    if (inClass) {
+      if (c === '\\') {
+        i++;
+        continue;
+      }
+      if (c === ']') inClass = false;
+      continue;
+    }
+    if (c === '\\') {
+      i++;
+      continue;
+    }
+    if (c === '[') {
+      inClass = true;
+      continue;
+    }
+    if (c === '(') {
+      if (stack.length >= MAX_GROUP_DEPTH) return true;
+      stack.push({ alt: false, quant: false });
+      continue;
+    }
+    if (c === '|') {
+      if (stack.length) stack[stack.length - 1]!.alt = true;
+      continue;
+    }
+    if (c === ')') {
+      const f = stack.pop();
+      if (!f) continue;
+      if (unboundedAt(i + 1) && (f.alt || f.quant)) return true; // بصمة كارثية
+      if (stack.length) {
+        // تبليغ للأب — أي عمق تداخل يُلتقط
+        const p = stack[stack.length - 1]!;
+        if (f.alt) p.alt = true;
+        if (unboundedAt(i + 1) || f.quant) p.quant = true;
+      }
+      continue;
+    }
+    if (stack.length && (c === '*' || c === '+' || (c === '{' && unboundedAt(i)))) {
+      stack[stack.length - 1]!.quant = true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -141,19 +210,32 @@ export interface TextExportEntry {
 
 /** تصدير txt قابل لإعادة الاستيراد حرفياً: علامات بنية مستقرة + أساس بالمعرّفات */
 export function exportTextsTxt(entries: TextExportEntry[]): string {
-  const lines: string[] = ['# ZENITH text export v1', ''];
+  const lines: string[] = ['# ZENITH text export v2', ''];
   for (const e of entries) {
     lines.push(`@@page ${e.pageId} @@region ${e.regionId ?? '-'}`);
-    lines.push(`SRC: ${e.sourceText.replace(/\n/g, '\\n')}`);
-    lines.push(`AR : ${e.arabicText.replace(/\n/g, '\\n')}`);
+    // P23/PL3-109c: \u0647روب متماثل — الشرطة المائلة نفسها تُهرّب: «\n» حرفياً في نص المستخدم
+    // (مثل C:\new) كان يُصدّر بلا هروب ثم يُفك عند الاستيراد إلى سطر جديد فعلي: تلف صامت
+    lines.push(`SRC: ${escapeTxt(e.sourceText)}`);
+    lines.push(`AR : ${escapeTxt(e.arabicText)}`);
     lines.push('');
   }
   return lines.join('\n');
 }
 
+/** P23/PL3-109c: الهروب يجب أن يكون تقابلاً — الشرطة المائلة نفسها تُهرّب أولاً (مرور واحد — منع إعادة هروب المُهرّب) */
+function escapeTxt(s: string): string {
+  return s.replace(/\\|\n/g, (c) => (c === '\n' ? '\\n' : '\\\\'));
+}
+
+/** هروب مجهول يُترك حرفياً — التوافق مع ملفات v1 القديمة */
+function unescapeTxt(s: string): string {
+  return s.replace(/\\(.)/g, (_m, c: string) => (c === 'n' ? '\n' : c));
+}
+
 export function importTextsTxt(content: string): TextExportEntry[] {
   const entries: TextExportEntry[] = [];
-  const blocks = content.split(/(?=@@page )/).filter((b) => b.startsWith('@@page '));
+  // P23/PL3-109c: التقسيم عند بداية السطر فقط (^) — «@@page» داخل نص المستخدم كان يقطع السجل
+  const blocks = content.split(/(?=^@@page )/m).filter((b) => b.startsWith('@@page '));
   for (const b of blocks) {
     const head = b.match(/^@@page (\S+) @@region (\S+|-)/);
     if (!head) continue;
@@ -162,8 +244,8 @@ export function importTextsTxt(content: string): TextExportEntry[] {
     entries.push({
       pageId: head[1]!,
       regionId: head[2] === '-' ? null : head[2]!,
-      sourceText: src ? src[1]!.replace(/\\n/g, '\n') : '',
-      arabicText: ar ? ar[1]!.replace(/\\n/g, '\n') : '',
+      sourceText: src ? unescapeTxt(src[1]!) : '',
+      arabicText: ar ? unescapeTxt(ar[1]!) : '',
     });
   }
   return entries;

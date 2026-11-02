@@ -3,6 +3,7 @@
 import { mkdirSync, copyFileSync, statSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { extname, join, basename } from 'node:path';
 import { unzipSync } from 'fflate';
+import { makeZipFilter, ZipCapsError } from '../security/zipGuard';
 import sharp from 'sharp';
 import type { Page } from '@shared/domain/types';
 import type BetterSqlite3 from 'better-sqlite3';
@@ -18,6 +19,8 @@ export const LIMITS = {
   maxArchiveBytes: 400 * 1024 * 1024, // 400MB لكل أرشيف
   maxArchiveEntries: 2000,
   maxEntryNameLength: 400,
+  // P23/PL3-130: سقف تراكمي «معلن» — يُفحص في فلتر fflate قبل أي تخصيص
+  maxTotalUncompressedBytes: 2 * 1024 * 1024 * 1024, // 2GB إجمالي معلن
 };
 
 const JUNK_PATTERNS = [/^__MACOSX\//, /(^|\/)\.DS_Store$/, /(^|\/)Thumbs\.db$/, /(^|\/)desktop\.ini$/, /(^|\/)\._/];
@@ -117,11 +120,22 @@ export class ImportService {
     if (st.size > LIMITS.maxArchiveBytes) {
       return emptyReport(chapterId, `ARCHIVE_TOO_LARGE:${st.size}`);
     }
-    const entries = unzipSync(new Uint8Array(readFileSync(archivePath)));
-    const names = Object.keys(entries);
-    if (names.length > LIMITS.maxArchiveEntries) {
-      return emptyReport(chapterId, `TOO_MANY_ENTRIES:${names.length}`);
+    // P23/PL3-130: فحص القبعات قبل التخصيص — fflate يخصص new u8(originalSize)
+    // قبل فك الضغط؛ الفلتر يُستدعى قبل ذلك فيرفض القنبلة قبل أن تولد. (P11-04)
+    let entries: Record<string, Uint8Array>;
+    try {
+      entries = unzipSync(new Uint8Array(readFileSync(archivePath)), {
+        filter: makeZipFilter({
+          maxEntryDeclaredBytes: LIMITS.maxImageBytes,
+          maxTotalDeclaredBytes: LIMITS.maxTotalUncompressedBytes,
+          maxEntries: LIMITS.maxArchiveEntries,
+        }),
+      });
+    } catch (err) {
+      if (err instanceof ZipCapsError) return emptyReport(chapterId, err.message);
+      throw err;
     }
+    const names = Object.keys(entries);
     const tmpDir = join(this.projectDir, 'work', 'import-tmp');
     mkdirSync(tmpDir, { recursive: true });
     const candidates: ImportCandidate[] = [];

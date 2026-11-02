@@ -162,3 +162,27 @@ npx vite-node scripts/l2-visual-evidence.mjs   # الدليل البصري لل�
 npm run build               # dist/ كامل
 # Windows حقيقي عبر GitHub Actions (فرع layer-2/independent-audit) — أو npm run smoke:win محلياً على Windows
 ```
+
+---
+
+## Erratum (P23 — بوابة ما قبل الطبقة 3، إصلاح PL3-016)
+
+**المشكلة الموثقة (P02-05):** ثلاث دعاوى في هذا التقرير كانت مسبقة لوقتها وقت نشره الأصلي:
+1. §12 «الأوامر متاحة للوكيل وIPC والاختبارات» — **كانت خاطئة**: محركات Layer-2 الستة
+   (textOps/maskOps/regionOps/contextEngine/inpaintPolicy/effects) كانت يتيمة (اختبارات فقط،
+   صفر مستورد في src — مسح P01-02/P22-02).
+2. §6 «سبعة أوامر وكيل عربية جديدة» — كانت **تحليلاً (parse-only)**: القصدود تُفهم في router
+   لكنها كانت تسقط إلى ملاحظة تخطيط في executeCommand.
+3. §16 «أدوات الأقنعة عبر IPC القائم» — **خاطئة**: لم يكن هناك أي IPC كتابة للأقنعة.
+
+**ما تغير فعلياً في P23 (فرع pre-layer-3/gate-closure):**
+- أنشئت وحدة `src/main/services/editor/engineDispatch.ts` (نقية، بلا electron) توصل المحركات الستة.
+- أُضيفت قنوات IPC: text:find-replace, text:batch-format, text:export, text:import-file,
+  mask:apply-strokes, region:edit, effects:validate, context:estimate-tokens.
+- أوصلت قصدود الوكيل السبعة (find-replace, batch-format, mask-op, bubble-fit, region-edit,
+  proofread, review-alternatives) بتنفيذ فعلي في zenithAgent.executeCommand.
+- أُضيفت واجهات الحذف (layer/region/page/chapter) + upsertMask/deleteMask (PL3-078).
+- اختبارات انحدار P23 تثبت التوصيل من IPC-level dispatch إلى قاعدة البيانات.
+
+الدعاوى الثلاث أعلاه **صادقة الآن** عند HEAD فرع الإصلاح؛ النص الأصلي أُبقي كما هو
+(سجل تاريخي) وهذا الإرواتوم هو التصحيح الموثق.

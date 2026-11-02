@@ -4,6 +4,8 @@ import type { Database as SqliteDB } from 'better-sqlite3';
 import type { JobRecord, StepId } from '@shared/domain/types';
 import type { PipelineRunRequest } from '@shared/contracts/ipc';
 import { AiError } from '../ai/errors';
+import { decideInpaint, DEFAULT_INPAINT_BUDGET } from '../ai/inpaintPolicy';
+import { newId } from '../../db/database';
 import type { AiGateway } from '../ai/gateway';
 import type { ProjectService } from '../projects/projectService';
 import type { ShapingService } from '../typesetting/shaping';
@@ -259,7 +261,9 @@ export class PipelineRuntime {
               `INSERT INTO ocr_results (id, region_id, source_text, language, confidence, provider_id, created_at)
                VALUES (?, ?, ?, ?, ?, ?, ?)`,
             ).run(
-              `ocr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+              // P23/PL3-120: معرفات زمنية صرفة كانت تتصادم بين الصفحات في نفس الملّي —
+              // الآن newId (زمن + لاحقة عشوائية) — برهان الساعة المجمّدة P21-10
+              newId('ocr'),
               item.regionId,
               item.sourceText,
               item.language,
@@ -280,7 +284,8 @@ export class PipelineRuntime {
           const result = await gateway.call('context', { chapterTexts: texts.map((t, i) => ({ pageId: `p${i}`, text: t })) }, { runId, signal: ctx.signal as AbortSignal });
           ctx.setProvider(result.providerId);
           db.prepare(`INSERT INTO story_context (id, chapter_id, summary, keywords, created_at) VALUES (?, NULL, ?, ?, ?)`).run(
-            `ctx_${Date.now().toString(36)}`,
+            // P23/PL3-120: ctx_<ms> كانت تتصادم بين صفحات الدفعة (UNIQUE crash مثبت P21)
+            newId('ctx'),
             result.summary,
             JSON.stringify(result.keywords),
             new Date().toISOString(),
@@ -315,15 +320,27 @@ export class PipelineRuntime {
             { runId, signal: ctx.signal as AbortSignal },
           );
           ctx.setProvider(result.providerId);
+          // P23/PL3-118: استجابة ناقصة = فشل صريح قبل أي إدراج — لا نجاح صامت
+          // ولا حالة جزئية: أي مقطع بلا ترجمة يوقف المسار قبل cleanup
+          // (حماية الرسم من التدمير بلا نص بديل)
+          const returnedIds = new Set(result.items.map((x: { id: string }) => x.id));
+          const missingCount = items.filter((_it, i) => !returnedIds.has(`s${i}`)).length;
+          if (missingCount > 0) {
+            throw new AiError(
+              'AI_BAD_RESPONSE',
+              `PARTIAL_TRANSLATION:${items.length - missingCount}/${items.length}`,
+              false,
+            );
+          }
           for (let i = 0; i < items.length; i++) {
             const it = items[i]!;
-            const tr = result.items.find((x: { id: string }) => x.id === `s${i}`);
-            if (!tr) continue;
+            const tr = result.items.find((x: { id: string }) => x.id === `s${i}`)!;
             db.prepare(
               `INSERT INTO translations (id, region_id, ocr_result_id, source_text, arabic_text, provider_id, model, status, alternatives, created_at)
                VALUES (?, ?, NULL, ?, ?, ?, ?, 'draft', ?, ?)`,
             ).run(
-              `tr_${Date.now().toString(36)}_${i}`,
+              // P23/PL3-120: tr_<ms>_<i> بفهرس محلي للصفحة كان يتصادم بين صفحات الدفعة
+              newId('tr'),
               it.regionId,
               it.source,
               tr.text,
@@ -346,19 +363,60 @@ export class PipelineRuntime {
           if (projects.getMeta(req.projectId)?.mode === 'editing') return;
           const regions = projects.getRegions(db, pageId).filter((r) => !r.locked);
           // P20/PL3-118 (بوابة الأمان الحرجة): لا تنظيف قبل اكتمال ترجمة كل المناطق المفتوحة —
-          // استجابة ناقصة كانت تُكمل المهمة وتُنفّذ inpaint فتدمّر الرسم الأصلي بلا نص بديل
+          // P23/PL3-118: التخطي موثّق بحدث warn لا صمت — المستخدم يرى السبب
           const untranslated = regions.filter((r) => r.procStatus !== 'translated');
-          if (untranslated.length > 0) return;
+          if (untranslated.length > 0) {
+            const { db: pdb } = projects.openProject(req.projectId);
+            try {
+              projects.addJobEvent(pdb, ctx.jobId, 'warn', {
+                pageId,
+                reason: 'cleanup-skipped-incomplete',
+                untranslated: untranslated.map((r) => r.id),
+              });
+            } finally {
+              pdb.close();
+            }
+            return;
+          }
           if (regions.length === 0) return;
           const { readFileSync, writeFileSync, mkdirSync } = await import('node:fs');
           const { join, dirname } = await import('node:path');
           // مراجعة R2: تسلسل النتائج — كل منطقة تُنظف على مخرجات سابقتها (لا آخر واحدة فقط)
           let cleanBuffer: Buffer | null = null;
+          // P23/PL3-085: سقف تكلفة الصفحة — decideInpaint لم يعد كوداً ميتاً؛
+          // كان التنظيف يتجاوز سقف الدولار للصفحة بالكامل
+          let spentUsd = 0;
           for (const r of regions) {
+            const maskPixels = Math.max(1, Math.round(r.bbox.w * r.bbox.h));
+            const decision = decideInpaint(
+              [{ box: r.bbox, maskPixels }],
+              spentUsd,
+              DEFAULT_INPAINT_BUDGET,
+            );
+            if (!decision.allowed || decision.tiles.length === 0) {
+              const { db: pdb } = projects.openProject(req.projectId);
+              try {
+                projects.addJobEvent(pdb, ctx.jobId, 'warn', {
+                  pageId,
+                  reason: 'inpaint-budget-capped',
+                  detail: decision.reason,
+                  spentUsd: Number(spentUsd.toFixed(4)),
+                });
+              } finally {
+                pdb.close();
+              }
+              break; // سقف الصفحة مستهلك — لا طلبات مدفوعة بعده
+            }
+            spentUsd += decision.estimatedCostUsd;
             const input: Buffer = cleanBuffer ?? readFileSync(page.originalPath);
             const result: any = await gateway.call(
               'inpainting',
-              { image: { data: new Uint8Array(input), mimeType: 'image/png' }, maskPolygon: bboxToPolygon(r.bbox) },
+              {
+                image: { data: new Uint8Array(input), mimeType: 'image/png' },
+                // P23/PL3-119: المضلع أصدق من الصندوق — النص خارج bbox لا يُنظف بالصندوق وحده
+                maskPolygon:
+                  r.polygon && r.polygon.length >= 3 ? r.polygon : bboxToPolygon(r.bbox),
+              },
               { runId, signal: ctx.signal as AbortSignal },
             );
             ctx.setProvider(result.providerId);
@@ -442,7 +500,16 @@ export class PipelineRuntime {
               direction: b.style.direction,
               autofit: b.style.autofit,
             });
-            projects.upsertTextBlock(db, { ...b, style: { ...b.style, fontSize: res.fontSize }, renderedAt: new Date().toISOString() });
+            // P23/PL3-077: بعد الانتظار نعيد قراءة الصف الحي وندمج ما تملكه الخطوة فقط
+            // (fontSize/renderedAt) — كتابة اللاقطة الكاملة كانت تدهس نص المستخدم الذي
+            // حرره أثناء انتظار التخطيط (مُثبت حياً P07-05)
+            const live = projects.getTextBlocks(db, pageId).find((t) => t.id === b.id);
+            if (!live) continue; // حذفها المستخدم أثناء الانتظار — لا نبعثها من جديد
+            projects.upsertTextBlock(db, {
+              ...live,
+              style: { ...live.style, fontSize: res.fontSize },
+              renderedAt: new Date().toISOString(),
+            });
           }
           db.prepare(`UPDATE pages SET status = 'typeset' WHERE id = ?`).run(pageId);
         });

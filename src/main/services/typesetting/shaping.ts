@@ -27,6 +27,29 @@ const dynamicImport: (m: string) => Promise<any> =
 export class ShapingService {
   private hb: any = null;
   private fonts = new Map<string, { face: any; font: any; upem: number }>();
+  // P23/PL3-176: hb.Buffer بلا destroy في harfbuzzjs 1.6.4 — كل «new» سرب ~4.3KB
+  // في كومة WASM بلا استرداد (autofit يضاعفها: ~320 تشكيل/تنضيد ≈ 1.4MB لكل ضغطة).
+  // الحل المُتحقق منه: مخزن واحد يعاد استخدامه مع reset() قبل كل استخدام = RSS مسطح.
+  // الأمان: getGlyphInfos/getGlyphPositions تنسخ إلى كائنات JS جديدة (ليست views على
+  // ذاكرة WASM) فلا تلوث متبادل؛ وقسم استخدام المخزن متزامن بالكامل بعد await الخط.
+  private buffer: any = null;
+  /** عدادات مرئية للاختبار — بلا أثر إنتاجي */
+  readonly bufferStats = { allocations: 0, reuses: 0 };
+
+  private acquireBuffer(): any {
+    if (this.buffer) {
+      try {
+        this.buffer.reset();
+      } catch {
+        this.buffer.clearContents?.(); // إصدارات أقدم
+      }
+      this.bufferStats.reuses++;
+      return this.buffer;
+    }
+    this.buffer = new this.hb.Buffer();
+    this.bufferStats.allocations++;
+    return this.buffer;
+  }
 
   private constructor(private readonly fallbackFontPath: string) {}
 
@@ -68,7 +91,8 @@ export class ShapingService {
   ): Promise<ShapedRun> {
     const { font } = await this.font(opts.fontPath ?? this.fallbackFontPath);
     font.setScale(opts.sizePx, opts.sizePx);
-    const buf = new this.hb.Buffer();
+    // P23/PL3-176: مخزن معاد استخدامه بدل new hb.Buffer لكل نداء — see acquireBuffer
+    const buf = this.acquireBuffer();
     buf.addText(text);
     // أولاً التخمين (يعطي السكربت/اللغة)، ثم فرض الاتجاه صراحة — مراجعة R4:
     // حقل direction غير موجود في harfbuzzjs v1.6 (كان يصير expando صامتاً)

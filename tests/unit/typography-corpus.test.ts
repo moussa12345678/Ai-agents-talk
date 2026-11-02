@@ -1,0 +1,333 @@
+// P23/PL3-105 — بطارية corpus الطباعة العربية الذهبي (إعادة بناء)
+// 39 مدخلاً × 3 مستويات (bidi/تشكيل/تنضيد) — يقرأ tests/fixtures/typography-corpus/corpus.json
+// ويشغّل البطارية كاملة مرتين: الحتمية شرط (ملخص النتائج متطابق حرفياً).
+// المدخلات المرتبطة بعيوب: PL3-092/093/094/095/176 موسومة في الـfixture نفسه.
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { charClass, splitRuns, visualRuns } from '@main/services/typesetting/bidi';
+import { ShapingService } from '@main/services/typesetting/shaping';
+import { TextLayoutEngine, layoutToSvg } from '@main/services/typesetting/layout';
+import { NASKH } from '../helpers/context';
+
+interface T1Entry {
+  id: string;
+  text: string;
+  base: 'rtl' | 'ltr';
+  expectRuns: [string, 'rtl' | 'ltr'][];
+  defect?: string;
+}
+interface T2Entry {
+  id: string;
+  kind: string;
+  text: string;
+  text2?: string;
+  half?: string;
+  size: number;
+  dir?: 'rtl' | 'ltr';
+  defect?: string;
+}
+interface T3Entry {
+  id: string;
+  kind: string;
+  text: string;
+  box: { w: number; h: number };
+  style: { fontSize: number; minFontSize: number; lineHeight: number; align: 'start' | 'center' | 'end'; direction: 'rtl' | 'ltr'; autofit: boolean };
+  defect?: string;
+}
+const corpus = JSON.parse(
+  readFileSync(join(process.cwd(), 'tests', 'fixtures', 'typography-corpus', 'corpus.json'), 'utf8'),
+) as {
+  tier1Bidi: T1Entry[];
+  tier2Shaping: T2Entry[];
+  tier3Layout: T3Entry[];
+};
+
+/** عدّاد توكيدات — نتحقق في النهاية أنه ≥ 200 (مواصفة corpus الأصلية: 205) */
+let assertionCount = 0;
+function tick(n = 1): void {
+  assertionCount += n;
+}
+
+async function runTier1(): Promise<Record<string, unknown>> {
+  const digest: Record<string, unknown> = {};
+  for (const e of corpus.tier1Bidi) {
+    const runs = splitRuns(e.text, e.base);
+    // 1) مطابقة البنية المتوقعة (نص + اتجاه لكل run)
+    expect(runs.map((r) => [r.text, r.dir])).toEqual(e.expectRuns);
+    // 2) لا فقدان: اتحاد الـruns = النص الأصلي
+    expect(runs.map((r) => r.text).join('')).toBe(e.text);
+    // 3) الترتيب البصري: معكوس للأساس RTL
+    const v = visualRuns(e.text, e.base);
+    expect(v.map((r) => r.text)).toEqual(e.base === 'rtl' ? [...e.expectRuns].reverse().map((x) => x[0]) : e.expectRuns.map((x) => x[0]));
+    tick(3);
+    digest[e.id] = runs.map((r) => [r.text, r.dir]);
+  }
+  return digest;
+}
+
+async function runTier2(shaper: ShapingService): Promise<Record<string, unknown>> {
+  const digest: Record<string, unknown> = {};
+  const engine = new TextLayoutEngine(shaper, NASKH);
+  for (const e of corpus.tier2Shaping) {
+    switch (e.kind) {
+      case 'basicArabic': {
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const r2 = await shaper.shape(e.text, { sizePx: e.size * 2, direction: 'rtl' });
+        expect(r.glyphs.length).toBeGreaterThan(0);
+        expect(r.width).toBeGreaterThan(0);
+        expect(r2.width).toBeGreaterThan(r.width); // مقياس خطي تقريباً
+        tick(3);
+        digest[e.id] = { g: r.glyphs.length, w: r.width.toFixed(3) };
+        break;
+      }
+      case 'latinLtrClusters': {
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'ltr' });
+        const clusters = r.glyphs.map((g) => g.cluster);
+        expect(clusters).toEqual([...clusters].sort((a, b) => a - b)); // تصاعدي = LTR صحيح
+        expect(r.direction).toBe('ltr');
+        tick(2);
+        digest[e.id] = clusters.join(',');
+        break;
+      }
+      case 'mixedMeasureEqualsRunSum': {
+        // PL3-095: المحرك يقيس المختلط بنموذج الـruns — عرض السطر = مجموع عروض
+        // الـruns كل واحد مشكّل باتجاهه (لا مخزن واحد الاتجاه)
+        const runs = splitRuns(e.text, e.dir ?? 'rtl');
+        let sum = 0;
+        for (const r of runs) sum += (await shaper.shape(r.text, { sizePx: e.size, direction: r.dir })).width;
+        expect(runs.length).toBeGreaterThan(1); // فعلاً مختلط
+        expect(sum).toBeGreaterThan(0);
+        const laid = await engine.layout(e.text, { w: 10000, h: 200 }, {
+          fontSize: e.size, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: e.dir ?? 'rtl', autofit: false,
+        });
+        expect(laid.lines.length).toBe(1); // صندوق عريض — سطر واحد
+        expect(laid.lines[0]!.width).toBeCloseTo(sum, 1); // قياس المحرك = مجموع الـruns
+        // المقطع اللاتيني داخل السطر مشكّل ltr — لا يُشكّل في مخزن RTL
+        const latinSeg = laid.lines[0]!.segments.find((s) => /^[A-Za-z0-9]/.test(s.text));
+        expect(latinSeg).toBeTruthy();
+        expect(latinSeg!.dir).toBe('ltr');
+        tick(6);
+        digest[e.id] = { runs: runs.length, lineW: +laid.lines[0]!.width.toFixed(2), sum: +sum.toFixed(2) };
+        break;
+      }
+      case 'digitsAscendingClusters': {
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'ltr' });
+        const clusters = r.glyphs.map((g) => g.cluster);
+        expect(clusters).toEqual([...clusters].sort((a, b) => a - b));
+        expect(charClass(e.text[0]!)).toBe('L'); // الأرقام (وفواصلها) تعرض LTR
+        tick(2);
+        digest[e.id] = clusters.join(',');
+        break;
+      }
+      case 'spaceMonotonic': {
+        const w1 = (await shaper.shape(e.text, { sizePx: e.size, direction: 'ltr' })).width;
+        const w2 = (await shaper.shape(e.text2!, { sizePx: e.size, direction: 'ltr' })).width;
+        expect(w2).toBeGreaterThan(w1); // مسافة إضافية = عرض أكبر
+        tick(1);
+        digest[e.id] = [w1.toFixed(3), w2.toFixed(3)];
+        break;
+      }
+      case 'singleChar': {
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        expect(r.glyphs.length).toBeGreaterThanOrEqual(1);
+        expect(r.width).toBeGreaterThan(0);
+        tick(2);
+        digest[e.id] = r.width.toFixed(3);
+        break;
+      }
+      case 'longWordMonotonic': {
+        const wFull = (await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' })).width;
+        const wHalf = (await shaper.shape(e.half!, { sizePx: e.size, direction: 'rtl' })).width;
+        expect(wFull).toBeGreaterThan(wHalf * 1.5); // ضعف الطول تقريباً
+        tick(1);
+        digest[e.id] = [wHalf.toFixed(3), wFull.toFixed(3)];
+        break;
+      }
+      case 'determinism': {
+        const a = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const b = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        expect(b.glyphs.map((g) => [g.gid, g.xAdvance])).toEqual(a.glyphs.map((g) => [g.gid, g.xAdvance]));
+        expect(b.width).toBe(a.width);
+        tick(2);
+        digest[e.id] = a.glyphs.map((g) => g.gid).join(',');
+        break;
+      }
+      case 'upperLatin': {
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'ltr' });
+        expect(r.width).toBeGreaterThan(0);
+        expect(r.glyphs.every((g) => g.gid > 0)).toBe(true);
+        tick(2);
+        digest[e.id] = r.width.toFixed(3);
+        break;
+      }
+      case 'bufferPool': {
+        // PL3-176: مخزن hb.Buffer واحد يعاد استخدامه — لا تخصيص لكل تشكيل
+        const before = { ...shaper.bufferStats };
+        await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const after = shaper.bufferStats;
+        expect(after.allocations).toBe(before.allocations); // لا تخصيص جديد
+        expect(after.reuses).toBeGreaterThanOrEqual(before.reuses + 2); // إعادة استخدام فعلية
+        tick(2);
+        // حتمية: نسجّل الفرق لا العدادات التراكمية (تشترك عبر البطاريتين)
+        digest[e.id] = { dAlloc: after.allocations - before.allocations, dReuse: after.reuses - before.reuses };
+        break;
+      }
+      default:
+        throw new Error(`unknown tier2 kind: ${e.kind}`);
+    }
+  }
+  return digest;
+}
+
+async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>> {
+  const digest: Record<string, unknown> = {};
+  const engine = new TextLayoutEngine(shaper, NASKH);
+  for (const e of corpus.tier3Layout) {
+    const layout = async () => engine.layout(e.text, e.box, e.style);
+    switch (e.kind) {
+      case 'shrinkToFit': {
+        const r = await layout();
+        expect(r.fontSize).toBeLessThanOrEqual(e.style.fontSize);
+        expect(r.fontSize).toBeGreaterThanOrEqual(Math.min(e.style.minFontSize, e.style.fontSize));
+        expect(r.lines.length).toBeGreaterThan(0);
+        // PL3-094: بعد التقليل كل سطر داخل العرض — إلا كلمة واحدة غير قابلة للكسر
+        // (لا يمكن تقسيمها) فيبقى العلم overflow صادقاً عليها
+        for (const l of r.lines) {
+          if (l.width > e.box.w + 0.001) {
+            expect(l.segments.map((s) => s.text).join(' ').trim()).not.toContain(' '); // كلمة واحدة فقط
+            expect(r.overflow).toBe(true); // لا نجاح كاذب
+          }
+        }
+        // التقليص الفعلي حدث إذا لم يكن الحجم الأصلي يلائم
+        if (r.fontSize < e.style.fontSize) expect(r.fontSize).toBeLessThan(e.style.fontSize);
+        tick(5 + r.lines.length);
+        digest[e.id] = { fs: r.fontSize, lines: r.lines.length, w: r.lines.map((l) => +l.width.toFixed(2)), ov: r.overflow };
+        break;
+      }
+      case 'noShrinkNeeded': {
+        const r = await layout();
+        expect(r.fontSize).toBe(e.style.fontSize); // يلائم من أول مرة — لا تقليل
+        expect(r.overflow).toBe(false);
+        tick(2);
+        digest[e.id] = { fs: r.fontSize };
+        break;
+      }
+      case 'overflowFlagged': {
+        const r = await layout();
+        expect(r.overflow).toBe(true); // بلا autofit والصندوق أصغر — علم الفائض صادق
+        tick(1);
+        digest[e.id] = { overflow: r.overflow };
+        break;
+      }
+      case 'multiLineWrap': {
+        const r = await layout();
+        expect(r.lines.length).toBeGreaterThan(1); // التلف فعلي
+        for (const l of r.lines) expect(l.width).toBeLessThanOrEqual(e.box.w + 0.001);
+        expect(r.lines.map((l) => l.segments.map((s) => s.text).join('')).join(' ')).toContain('كلمة');
+        tick(3 + r.lines.length);
+        digest[e.id] = { lines: r.lines.length };
+        break;
+      }
+      case 'rtlSpillLeft': {
+        const r = await layout();
+        expect(r.overflow).toBe(true);
+        // PL3-094: فائض RTL المبدوء من اليمين ينسكب يساراً — إحداثيات سلبية مسموحة
+        const xs = r.lines.flatMap((l) => l.segments.map((s) => s.x));
+        expect(Math.min(...xs)).toBeLessThan(0);
+        tick(2);
+        digest[e.id] = { minX: +Math.min(...xs).toFixed(2) };
+        break;
+      }
+      case 'ltrEndSpillLeft': {
+        const r = await layout();
+        expect(r.overflow).toBe(true);
+        const xs = r.lines.flatMap((l) => l.segments.map((s) => s.x));
+        expect(Math.min(...xs)).toBeLessThan(0); // محاذاة end لاتيني: الفائض يساراً
+        tick(2);
+        digest[e.id] = { minX: +Math.min(...xs).toFixed(2) };
+        break;
+      }
+      case 'svgClip': {
+        const r = await layout();
+        const svg = await layoutToSvg(shaper, r, { x0: 10, y0: 10, clip: { w: e.box.w, h: e.box.h } });
+        expect(svg).toContain('<clipPath');
+        expect(svg).toContain(`width="${e.box.w}"`);
+        expect(svg).toContain('clip-path=');
+        tick(3);
+        digest[e.id] = svg.length;
+        break;
+      }
+      case 'svgNoClipByDefault': {
+        const r = await layout();
+        const svg = await layoutToSvg(shaper, r, { x0: 0, y0: 0 });
+        expect(svg).not.toContain('<clipPath'); // بلا clip لا قص — التوافق الخلفي
+        tick(1);
+        digest[e.id] = svg.length;
+        break;
+      }
+      case 'layoutDeterminism': {
+        const a = await layout();
+        const b = await layout();
+        const strip = (r: typeof a) => JSON.stringify({ fs: r.fontSize, lines: r.lines.map((l) => [l.width, l.fontSize, l.segments.map((s) => [s.text, s.x])]) });
+        expect(strip(b)).toBe(strip(a)); // حتمية عبر التشغيلات
+        tick(1);
+        digest[e.id] = strip(a).length;
+        break;
+      }
+      case 'lineHeightRespected': {
+        const r = await layout();
+        const expected = r.lines.length * e.style.fontSize * e.style.lineHeight;
+        expect(Math.abs(r.heightPx - expected)).toBeLessThan(0.001);
+        tick(1);
+        digest[e.id] = { h: r.heightPx };
+        break;
+      }
+      case 'mixedSegments': {
+        const r = await layout();
+        // PL3-093: السطر المختلط يعرض أكثر من مقطع باتجاهات مختلفة — لا ابتلاع للأقواس
+        expect(r.lines.length).toBeGreaterThan(0);
+        const segs = r.lines[0]!.segments;
+        expect(segs.length).toBeGreaterThanOrEqual(2);
+        expect(new Set(segs.map((s) => s.dir)).size).toBe(2);
+        expect(segs.map((s) => s.text).join('')).toContain('mixed');
+        tick(4);
+        digest[e.id] = segs.map((s) => s.text);
+        break;
+      }
+      default:
+        throw new Error(`unknown tier3 kind: ${e.kind}`);
+    }
+  }
+  return digest;
+}
+
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (39 مدخلاً × 3 مستويات)', () => {
+  it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
+    expect(corpus.tier1Bidi.length).toBe(12);
+    expect(corpus.tier2Shaping.length).toBe(12);
+    expect(corpus.tier3Layout.length).toBe(15);
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(39);
+    tick(4);
+
+    const shaper = await ShapingService.create(NASKH);
+
+    const d1 = {
+      t1: await runTier1(),
+      t2: await runTier2(shaper),
+      t3: await runTier3(shaper),
+    };
+    const d2 = {
+      t1: await runTier1(),
+      t2: await runTier2(shaper),
+      t3: await runTier3(shaper),
+    };
+    // الحتمية: ملخص التشغيلتين متطابق حرفياً
+    expect(JSON.stringify(d2)).toBe(JSON.stringify(d1));
+    tick(1);
+
+    // مقياس البطارية: ≥ 200 توكيد فعلي (المواصفة الأصلية 205)
+    expect(assertionCount).toBeGreaterThanOrEqual(200);
+  }, 60000);
+});

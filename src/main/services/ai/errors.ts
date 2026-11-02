@@ -2,7 +2,7 @@
 import type { AiErrorCode } from '@shared/contracts/ai';
 import { t as _t, type Locale } from '@shared/i18n/index';
 
-const ERROR_KEY: Partial<Record<AiErrorCode, 'error.aiTimeout' | 'error.aiRate' | 'error.aiQuota' | 'error.aiAuth' | 'error.aiBadResponse' | 'error.aiNetwork' | 'error.aiCapability' | 'error.aiBudget' | 'error.aiCancelled' | 'error.modeBlocked'>> = {
+const ERROR_KEY: Partial<Record<AiErrorCode, 'error.aiTimeout' | 'error.aiRate' | 'error.aiQuota' | 'error.aiAuth' | 'error.aiBadResponse' | 'error.aiNetwork' | 'error.aiCapability' | 'error.aiBudget' | 'error.aiCancelled' | 'error.aiVault' | 'error.modeBlocked'>> = {
   AI_TIMEOUT: 'error.aiTimeout',
   AI_RATE_LIMITED: 'error.aiRate',
   AI_QUOTA: 'error.aiQuota',
@@ -12,6 +12,7 @@ const ERROR_KEY: Partial<Record<AiErrorCode, 'error.aiTimeout' | 'error.aiRate' 
   AI_CAPABILITY_MISSING: 'error.aiCapability',
   AI_BUDGET_EXCEEDED: 'error.aiBudget',
   AI_CANCELLED: 'error.aiCancelled',
+  AI_VAULT_ERROR: 'error.aiVault',
   MODE_A_NO_AI: 'error.modeBlocked',
 };
 

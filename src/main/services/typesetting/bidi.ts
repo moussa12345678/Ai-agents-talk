@@ -31,7 +31,16 @@ export { MIRRORS }; // لمستخدمات مستقبلية غير HarfBuzz (لا
 export function charClass(ch: string): 'R' | 'L' | 'N' {
   const c = ch.codePointAt(0) ?? 0;
   // الأرقام أولاً (بما فيها الهندية داخل الكتلة العربية 0660-0669 و06F0-06F9): تعرض LTR
-  if ((c >= 0x30 && c <= 0x39) || (c >= 0x0660 && c <= 0x0669) || (c >= 0x06f0 && c <= 0x06f9)) return 'L';
+  // P23/PL3-092: ٫ (066B) و ٬ (066C) فاصلا/فاصل آلاف الأرقام العربية صنفهما UAX#9 = AN
+  // (ليسا R) — تصنيفهما R كان يكسر الرقم: «٣٫١٤» يعرض «١٤٫٣» أي 14.3!
+  if (
+    (c >= 0x30 && c <= 0x39) ||
+    (c >= 0x0660 && c <= 0x0669) ||
+    (c >= 0x06f0 && c <= 0x06f9) ||
+    c === 0x066b ||
+    c === 0x066c
+  )
+    return 'L';
   for (const [lo, hi] of RTL_RANGES) if (c >= lo && c <= hi) return 'R';
   if (/\p{L}/u.test(ch)) return 'L'; // حروف لاتينية/CJK وغيرها
   return 'N'; // محايد: مسافات، ترقيم
@@ -59,6 +68,14 @@ export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] 
     // اتجاه الـ run من أول حرف قوي (أو اتجاه الفقرة لو الكل محايد) — المحايد البادئ يدخل معه
     let k = i;
     while (k < chars.length && classes[k] === 'N') k++;
+    // P23/PL3-093 (N2): محايد بداية السطر يُحل مقابل sos = اتجاه الفقرة، لا «أول قوي تالٍ».
+    // إن خالف أول قوي تالٍ اتجاه الفقرة فالمحايد محصور بين sos وقوي مخالف → يأخذ اتجاه
+    // الفقرة. بدونه: «(mixed) نص» كان يبتلع «(» داخل run لاتيني فتختفي القوس عند العرض.
+    if (k > i && k < chars.length && (classes[k] === 'R' ? 'rtl' : 'ltr') !== base) {
+      runs.push({ text: chars.slice(i, k).join(''), dir: base, start: i });
+      i = k;
+      continue;
+    }
     const strongAt = k < chars.length ? classes[k]! : base === 'rtl' ? 'R' : 'L';
     const dir: 'rtl' | 'ltr' = strongAt === 'R' ? 'rtl' : 'ltr';
     // استهلك الحروف بنفس الاتجاه، وحل المحايد اللاحق وفق N1/N2-lite

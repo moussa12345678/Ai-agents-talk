@@ -1,9 +1,18 @@
 // SettingsPage — عام + الميزانية + المزودون (PHASE 19)
+// P23/PL3-158: المزودون قابلون للتهيئة كاملة من الواجهة — كانت الحقول spans
+// للقراءة فقط وزر الإضافة يصلب api.openai.com/gpt-4o-mini (DeepSeek/Mistral/
+// OpenRouter لا يمكن الوصول إليها من الواجهة رغم دعم مستوى IPC).
 import { useEffect, useState } from 'react';
 import { useStore } from '../state/store';
 import { t } from '@shared/i18n/index';
 import { window as win } from '../windowShim';
-import { ALL_CAPABILITIES, type ProviderInfo } from '@shared/contracts/ai';
+import { ALL_CAPABILITIES, type AiCapability, type ProviderInfo } from '@shared/contracts/ai';
+
+/** الأنواع المتاحة في الواجهة — تطابق KIND_FACTORIES في providerRegistry */
+const PROVIDER_KINDS: { kind: string; label: string; defaultBaseUrl: string; defaultModel: string }[] = [
+  { kind: 'openrouter', label: 'OpenRouter — مجمع النماذج', defaultBaseUrl: 'https://openrouter.ai/api/v1', defaultModel: 'openai/gpt-4o-mini' },
+  { kind: 'openai-compat', label: 'متوافق OpenAI (OpenAI/DeepSeek/Groq/Gemini-compat…)', defaultBaseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-4o-mini' },
+];
 
 export function SettingsPage() {
   const { locale, settings, setLocale, toast } = useStore();
@@ -11,6 +20,12 @@ export function SettingsPage() {
   const [usage, setUsage] = useState<any[]>([]);
   const [budget, setBudget] = useState<string>(settings.budgetUsd?.toString() ?? '');
   const [maxReq, setMaxReq] = useState<string>(settings.maxRequestsPerRun?.toString() ?? '');
+  // P23/PL3-158: نموذج إضافة مزود حقيقي — نوع + عنوان + موديل قابلان للتحرير
+  const [addOpen, setAddOpen] = useState(false);
+  const [newKind, setNewKind] = useState(PROVIDER_KINDS[0]!.kind);
+  const [newLabel, setNewLabel] = useState('');
+  const [newBaseUrl, setNewBaseUrl] = useState(PROVIDER_KINDS[0]!.defaultBaseUrl);
+  const [newModel, setNewModel] = useState(PROVIDER_KINDS[0]!.defaultModel);
 
   const refresh = async () => {
     setProviders(await win.zenith.providersList());
@@ -25,6 +40,8 @@ export function SettingsPage() {
     useStore.setState({ settings: { ...settings, autonomy } });
     toast('ok', 'تم التحديث');
   };
+
+  const kindDefaults = (kind: string) => PROVIDER_KINDS.find((k) => k.kind === kind) ?? PROVIDER_KINDS[1]!;
 
   return (
     <div className="settings">
@@ -69,26 +86,68 @@ export function SettingsPage() {
       {providers.map((p) => (
         <ProviderCard key={p.id} info={p} onRefresh={refresh} />
       ))}
-      <button
-        onClick={() => {
-          const id = `custom_${Date.now().toString(36)}`;
-          void (async () => {
-            await win.zenith.providerUpsert({
-              id,
-              label: 'مزود جديد (OpenAI-compatible)',
-              kind: 'openai-compat',
-              capabilities: ['translation', 'context'],
-              production: true,
-              enabled: false,
-              baseUrl: 'https://api.openai.com/v1',
-              model: 'gpt-4o-mini',
-            });
-            await refresh();
-          })();
-        }}
-      >
-        + {t('settings.provider.add', locale)}
-      </button>
+
+      {/* P23/PL3-158: إضافة مزود بنموذج كامل — لا قيم مكسورة */}
+      {addOpen ? (
+        <div className="provider-card" style={{ border: '1px dashed var(--border)' }}>
+          <div className="row">
+            <label>{t('settings.provider.kind', locale)}:</label>
+            <select
+              value={newKind}
+              onChange={(e) => {
+                setNewKind(e.target.value);
+                const d = kindDefaults(e.target.value);
+                setNewBaseUrl(d.defaultBaseUrl);
+                setNewModel(d.defaultModel);
+              }}
+            >
+              {PROVIDER_KINDS.map((k) => (
+                <option key={k.kind} value={k.kind}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="row">
+            <label>{t('settings.provider.label', locale)}:</label>
+            <input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="مثال: OpenRouter الرئيسي" style={{ flex: 1 }} />
+          </div>
+          <div className="row">
+            <label>{t('settings.provider.baseUrl', locale)}:</label>
+            <input value={newBaseUrl} onChange={(e) => setNewBaseUrl(e.target.value)} style={{ flex: 1 }} dir="ltr" />
+          </div>
+          <div className="row">
+            <label>{t('settings.provider.model', locale)}:</label>
+            <input value={newModel} onChange={(e) => setNewModel(e.target.value)} style={{ flex: 1 }} dir="ltr" />
+          </div>
+          <div className="row">
+            <button
+              onClick={async () => {
+                const id = `custom_${Date.now().toString(36)}`;
+                await win.zenith.providerUpsert({
+                  id,
+                  label: newLabel.trim() || kindDefaults(newKind).label,
+                  kind: newKind,
+                  capabilities: ['translation', 'context'],
+                  production: true,
+                  enabled: false,
+                  baseUrl: newBaseUrl.trim(),
+                  model: newModel.trim(),
+                });
+                setAddOpen(false);
+                setNewLabel('');
+                await refresh();
+                toast('ok', 'أُضيف المزود — فعّله وأدخل مفتاحك');
+              }}
+            >
+              {t('common.add', locale)}
+            </button>
+            <button onClick={() => setAddOpen(false)}>{t('common.cancel', locale)}</button>
+          </div>
+        </div>
+      ) : (
+        <button onClick={() => setAddOpen(true)}>+ {t('settings.provider.add', locale)}</button>
+      )}
 
       <h3>{t('agent.usage', locale)}</h3>
       <table className="usage">
@@ -130,6 +189,18 @@ function ProviderCard({ info, onRefresh }: { info: ProviderInfo; onRefresh: () =
   const { locale, toast } = useStore();
   const [key, setKey] = useState('');
   const [testResult, setTestResult] = useState<string | null>(null);
+  // P23/PL3-158: حقول قابلة للتحرير (كانت spans للقراءة فقط)
+  const [editing, setEditing] = useState(false);
+  const [label, setLabel] = useState(info.label);
+  const [baseUrl, setBaseUrl] = useState(info.baseUrl ?? '');
+  const [model, setModel] = useState(info.model ?? '');
+  const [pricing, setPricing] = useState('');
+  const [caps, setCaps] = useState<AiCapability[]>(info.capabilities);
+
+  const toggleCap = (c: AiCapability) => {
+    setCaps((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]));
+  };
+
   return (
     <div className="provider-card">
       <div className="row">
@@ -147,6 +218,9 @@ function ProviderCard({ info, onRefresh }: { info: ProviderInfo; onRefresh: () =
           />{' '}
           {t('settings.provider.enabled', locale)}
         </label>
+        {info.production && (
+          <button onClick={() => setEditing((v) => !v)}>{editing ? 'إغلاق التحرير' : 'تحرير'}</button>
+        )}
       </div>
       <div className="caps">
         {info.capabilities.map((c) => (
@@ -157,6 +231,76 @@ function ProviderCard({ info, onRefresh }: { info: ProviderInfo; onRefresh: () =
         {info.baseUrl && <span className="cap">{info.baseUrl}</span>}
         {info.model && <span className="cap">{info.model}</span>}
       </div>
+
+      {editing && (
+        <div style={{ marginTop: 8, display: 'grid', gap: 8 }}>
+          <div className="row">
+            <label>{t('settings.provider.label', locale)}:</label>
+            <input value={label} onChange={(e) => setLabel(e.target.value)} style={{ flex: 1 }} />
+          </div>
+          <div className="row">
+            <label>{t('settings.provider.baseUrl', locale)}:</label>
+            <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} style={{ flex: 1 }} dir="ltr" />
+          </div>
+          <div className="row">
+            <label>{t('settings.provider.model', locale)}:</label>
+            <input value={model} onChange={(e) => setModel(e.target.value)} style={{ flex: 1 }} dir="ltr" />
+          </div>
+          <div className="row" style={{ flexWrap: 'wrap' }}>
+            <label>{t('settings.provider.capabilities', locale)}:</label>
+            {ALL_CAPABILITIES.map((c) => (
+              <label key={c} style={{ fontSize: '0.8rem' }}>
+                <input type="checkbox" checked={caps.includes(c)} onChange={() => toggleCap(c)} /> {c}
+              </label>
+            ))}
+          </div>
+          <div className="row">
+            <label>التسعير ($/نداء لكل قدرة، JSON):</label>
+            <input
+              value={pricing}
+              onChange={(e) => setPricing(e.target.value)}
+              placeholder='مثال: {"translation": 0.002} — يفعّل سقف الإنفاق النقدي'
+              style={{ flex: 1 }}
+              dir="ltr"
+            />
+          </div>
+          <div className="row">
+            <button
+              onClick={async () => {
+                try {
+                  let parsedPricing: Record<string, number> | null = null;
+                  if (pricing.trim() !== '') {
+                    parsedPricing = JSON.parse(pricing) as Record<string, number>;
+                    for (const v of Object.values(parsedPricing)) {
+                      if (!Number.isFinite(v) || v < 0) throw new Error('BAD_PRICE');
+                    }
+                  }
+                  await win.zenith.providerUpsert({
+                    id: info.id,
+                    label,
+                    kind: info.kind,
+                    capabilities: caps,
+                    production: info.production,
+                    enabled: info.enabled,
+                    baseUrl: baseUrl.trim() || null,
+                    model: model.trim() || null,
+                    // P23/PL3-048: التسعير يُثبَّت فعلاً الآن (كان يُكتب NULL دائماً)
+                    pricing: parsedPricing,
+                  } as never);
+                  setEditing(false);
+                  onRefresh();
+                  toast('ok', 'حُفظت إعدادات المزود');
+                } catch (e) {
+                  toast('error', `تعذر الحفظ: ${(e as Error).message}`);
+                }
+              }}
+            >
+              {t('common.save', locale)}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="row">
         {info.production && (
           <>
@@ -169,10 +313,15 @@ function ProviderCard({ info, onRefresh }: { info: ProviderInfo; onRefresh: () =
             />
             <button
               onClick={async () => {
-                await win.zenith.providerSetKey(info.id, key || null);
-                setKey('');
-                toast('ok', 'تم حفظ المفتاح بأمان');
-                onRefresh();
+                try {
+                  await win.zenith.providerSetKey(info.id, key || null);
+                  setKey('');
+                  toast('ok', 'تم حفظ المفتاح بأمان');
+                  onRefresh();
+                } catch (e) {
+                  // P23/PL3-069: أخطاء المخزن تظهر رسالة مفهومة — لا واجهة ميتة
+                  toast('error', (e as Error).message);
+                }
               }}
             >
               {t('common.save', locale)}
@@ -181,8 +330,13 @@ function ProviderCard({ info, onRefresh }: { info: ProviderInfo; onRefresh: () =
         )}
         <button
           onClick={async () => {
-            const r = await win.zenith.providerTest(info.id);
-            setTestResult(r.message);
+            // P23/PL3-069: providerTest لا يفجر الواجهة — رد {ok,message} دائماً
+            try {
+              const r = await win.zenith.providerTest(info.id);
+              setTestResult(r.message);
+            } catch (e) {
+              setTestResult(String((e as Error).message ?? e));
+            }
           }}
         >
           {t('settings.provider.test', locale)}
@@ -201,7 +355,7 @@ function ProviderCard({ info, onRefresh }: { info: ProviderInfo; onRefresh: () =
       </div>
       {testResult && <div style={{ marginTop: 8, color: 'var(--text-dim)' }}>{testResult}</div>}
       <div style={{ marginTop: 6, fontSize: '0.75rem', color: 'var(--text-dim)' }}>
-        القدرات المدعومة في Layer 1: {ALL_CAPABILITIES.join(' · ')}
+        القدرات المدعومة: {ALL_CAPABILITIES.join(' · ')}
       </div>
     </div>
   );

@@ -7,11 +7,14 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { zipSync, unzipSync } from 'fflate';
+import { makeZipFilter, ZipCapsError } from '../security/zipGuard';
+import { isPathInside } from '../security/containment';
 import type {
   Chapter,
   HistoryEntry,
@@ -330,6 +333,86 @@ export class ProjectService {
     db.prepare(`DELETE FROM text_blocks WHERE id = ?`).run(id);
   }
 
+  // ---- P23/PL3-078: واجهات حذف كانت غائبة كلياً (deleteTextBlock بلا مستدعٍ أيضاً) ----
+  // الحذف يتتال عبر FK ON DELETE CASCADE (المخطط): layer→text_blocks،
+  // region→ocr_results/translations، page→layers/regions/masks، chapter→pages
+
+  deleteLayer(db: Database.Database, id: string): void {
+    db.prepare(`DELETE FROM layers WHERE id = ?`).run(id);
+  }
+
+  deleteRegion(db: Database.Database, id: string): void {
+    db.prepare(`DELETE FROM regions WHERE id = ?`).run(id);
+  }
+
+  deletePage(projectId: string, pageId: string): void {
+    const { db } = this.openProject(projectId);
+    try {
+      db.prepare(`DELETE FROM pages WHERE id = ?`).run(pageId);
+    } finally {
+      db.close();
+    }
+  }
+
+  deleteChapter(projectId: string, chapterId: string): void {
+    const { db } = this.openProject(projectId);
+    try {
+      db.prepare(`DELETE FROM chapters WHERE id = ?`).run(chapterId);
+    } finally {
+      db.close();
+    }
+  }
+
+  /** P23/PL3-078: كان للأقنعة قراءة بلا كتابة إطلاقاً */
+  upsertMask(db: Database.Database, m: Mask): void {
+    db.prepare(
+      `INSERT INTO masks (id, page_id, layer_id, region_id, kind, polygon, source)
+       VALUES (@id, @pageId, @layerId, @regionId, @kind, @polygon, @source)
+       ON CONFLICT(id) DO UPDATE SET kind=@kind, polygon=@polygon, source=@source`,
+    ).run({
+      ...m,
+      polygon: JSON.stringify(m.polygon),
+    });
+  }
+
+  deleteMask(db: Database.Database, id: string): void {
+    db.prepare(`DELETE FROM masks WHERE id = ?`).run(id);
+  }
+
+  /**
+   * P23/PL3-183/M2: منطق pageUpdateState مُستخرج من ipc.ts إلى هنا — كان الاختبار
+   * القديم يعيد تنفيذ المنطق داخله (يتحقق من نسخة لا من المعالج الحقيقي).
+   * معاملة واحدة ذرّية: upsert + delete-diff لكتل/طبقات المستخدم فقط.
+   */
+  applyPageState(
+    db: Database.Database,
+    pageId: string,
+    state: { layers?: Layer[]; textBlocks?: TextBlock[]; regions?: TextRegion[] },
+  ): void {
+    const tx = db.transaction(() => {
+      for (const l of state.layers ?? []) this.upsertLayer(db, l);
+      for (const tb of state.textBlocks ?? []) this.upsertTextBlock(db, tb);
+      for (const r of state.regions ?? []) this.upsertRegion(db, r);
+      if (Array.isArray(state.layers)) {
+        const ids = (state.layers as { id: string }[]).map((l) => l.id);
+        const ph = ids.length ? ids.map(() => '?').join(',') : "''";
+        db.prepare(
+          `DELETE FROM layers WHERE page_id = ? AND origin = 'user' AND id NOT IN (${ph})`,
+        ).run(pageId, ...ids);
+      }
+      if (Array.isArray(state.textBlocks)) {
+        const ids = (state.textBlocks as { id: string }[]).map((t) => t.id);
+        const ph = ids.length ? ids.map(() => '?').join(',') : "''";
+        db.prepare(
+          `DELETE FROM text_blocks WHERE id NOT IN (${ph}) AND layer_id IN
+           (SELECT id FROM layers WHERE page_id = ? AND origin = 'user')`,
+        ).run(...ids, pageId);
+      }
+      db.prepare(`UPDATE pages SET status = 'edited' WHERE id = ?`).run(pageId);
+    });
+    tx();
+  }
+
   getRegions(db: Database.Database, pageId: string): TextRegion[] {
     // P20/PL3-112: ترتيب حتمي (ترتيب الإدراج المستقر) بدل ترتيب غير معرّف
     const rows = db.prepare(`SELECT * FROM regions WHERE page_id = ? ORDER BY rowid ASC`).all(pageId) as any[];
@@ -357,9 +440,9 @@ export class ProjectService {
          language, bubble_id, confidence, locked, edit_status, proc_status)
        VALUES (@id, @pageId, @type, @bbox, @polygon, @direction, @script, @orientation,
          @language, @bubbleId, @confidence, @locked, @editStatus, @procStatus)
-       ON CONFLICT(id) DO UPDATE SET type=@type, bbox=@bbox, polygon=@polygon,
+       ON CONFLICT(id) DO UPDATE SET type=@type, bbox=@bbox,
          confidence=@confidence
-       -- عمداً: إعادة الاكتشاف لا تمسح locked/edit_status/proc_status (قرارات المستخدم محفوظة)`,
+       -- عمداً: إعادة الاكتشاف لا تمسح locked/edit_status/proc_status/polygon (قرارات المستخدم ومضلعاته محفوظة — P23/PL3-119: كان polygon يُمسح NULL عند إعادة الكشف)`,
     ).run({
       ...r,
       bbox: JSON.stringify(r.bbox),
@@ -512,17 +595,112 @@ export class ProjectService {
   restore(projectId: string, zipFile: string): void {
     const meta = this.getMeta(projectId);
     if (!meta) throw new Error(`PROJECT_NOT_FOUND:${projectId}`);
-    const entries = unzipSync(new Uint8Array(readFileSync(zipFile)));
+    // P23/PL3-130+067: قبعات معلنة قبل التخصيص (فلتر fflate قبل new u8) —
+    // قنبلة أرشيف داخل نسخة احتياطية لا تمر، ولا تُقتل العملية.
+    let entries: Record<string, Uint8Array>;
+    try {
+      entries = unzipSync(new Uint8Array(readFileSync(zipFile)), {
+        filter: makeZipFilter({
+          maxEntryDeclaredBytes: 64 * 1024 * 1024, // backup() نفسه لا يضع مدخلاً أكبر من 64MB
+          maxTotalDeclaredBytes: 2 * 1024 * 1024 * 1024,
+          maxEntries: 5000,
+        }),
+      });
+    } catch (err) {
+      if (err instanceof ZipCapsError) throw new Error(`UNSAFE_BACKUP_ARCHIVE:${err.message}`);
+      throw err;
+    }
     // السلامة: لا مسارات خارجة (المفاتيح نسبية دائماً في أرشيفنا) — نتحقق مع ذلك
     for (const key of Object.keys(entries)) {
       if (key.includes('..') || key.startsWith('/') || key.includes('\\')) {
         throw new Error(`UNSAFE_BACKUP_ENTRY:${key}`);
       }
     }
+    // P23/PL3-067: لا نكتب zenith.db قبل التحقق منه — قاعدة مسمومة تسمم originalPath
+    // ثم تسلّب ملفات المستخدم إلى التصدير (سلسلة P21-08 الحية). تحقق كامل في ملف مؤقت.
+    if (entries['zenith.db']) {
+      validateRestoredProjectDb(meta.dirPath, entries['zenith.db']!);
+    }
     for (const [rel, data] of Object.entries(entries)) {
       const target = join(meta.dirPath, rel);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, data);
+    }
+  }
+}
+
+/** الجداول الجوهرية التي لا يقوم بدونها مشروع — النسخ الأقدم تُقبل إن احتتها */
+const RESTORE_REQUIRED_TABLES = [
+  'project_state',
+  'chapters',
+  'pages',
+  'layers',
+  'text_blocks',
+  'regions',
+  'masks',
+  'history',
+];
+
+/**
+ * P23/PL3-067: تحقق قاعدة بيانات مشروع مستعادة قبل كتابتها في مكانها:
+ * سلامة SQLite (quick_check) + وجود الجداول الجوهرية + احتواء original_path
+ * داخل مجلد المشروع (يقطع سلسلة تسريب الملفات عبر exportRun).
+ */
+function validateRestoredProjectDb(projectDir: string, dbBytes: Uint8Array): void {
+  const tmp = join(projectDir, `.restore-validate-${process.pid}-${Date.now()}.db`);
+  writeFileSync(tmp, dbBytes);
+  let db: Database.Database | null = null;
+  try {
+    try {
+      db = new Database(tmp, { readonly: true });
+    } catch (e) {
+      throw new Error(`UNSAFE_BACKUP_DB:NOT_SQLITE:${String((e as Error).message).slice(0, 80)}`);
+    }
+    const check = (() => {
+      try {
+        return db!.pragma('quick_check', { simple: true });
+      } catch (e) {
+        // ملف ليس SQLite أصلاً → رسالة مميزة
+        if (/not a database/i.test(String((e as Error).message))) {
+          throw new Error(`UNSAFE_BACKUP_DB:NOT_SQLITE:${String((e as Error).message).slice(0, 60)}`);
+        }
+        throw new Error(`UNSAFE_BACKUP_DB:CORRUPT:${String((e as Error).message).slice(0, 60)}`);
+      }
+    })();
+    if (check !== 'ok') {
+      throw new Error(`UNSAFE_BACKUP_DB:CORRUPT:${String(check).slice(0, 80)}`);
+    }
+    const have = new Set(
+      (db.prepare(`SELECT name FROM sqlite_master WHERE type='table'`).all() as { name: string }[]).map(
+        (r) => r.name,
+      ),
+    );
+    const missing = RESTORE_REQUIRED_TABLES.filter((t) => !have.has(t));
+    if (missing.length > 0) {
+      throw new Error(`UNSAFE_BACKUP_DB:SCHEMA:${missing.join(',')}`);
+    }
+    // احتواء original_path — كل صفحة يجب أن تشير إلى ملف داخل مجلد المشروع نفسه
+    const rows = db.prepare(`SELECT id, original_path FROM pages`).all() as {
+      id: string;
+      original_path: string | null;
+    }[];
+    for (const r of rows) {
+      if (typeof r.original_path === 'string' && r.original_path.length > 0) {
+        if (!isPathInside(projectDir, r.original_path)) {
+          throw new Error(`UNSAFE_BACKUP_DB:PATH_ESCAPE:${r.id}`);
+        }
+      }
+    }
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      /* أفضل جهد */
+    }
+    try {
+      rmSync(tmp, { force: true });
+    } catch {
+      /* أفضل جهد */
     }
   }
 }
