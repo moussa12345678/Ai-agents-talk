@@ -21,6 +21,17 @@ export interface FontFeatureSupport {
  *  الغائب/الفارغ = الميزات الافتراضية الكاملة (سلوك ما قبل PHASE 09 بالضبط). */
 export type ShapeFeatureSpec = Record<string, number> | Array<{ tag: string; value?: number }>;
 
+/** مواصفة محاور الخط المتغير: وسم ← قيمة (PHASE 10 — NEW-03-06/ADR-0012).
+ *  تطبَّق بـ set→shape→reset داخل try/finally: setVariations حالة مشتركة على كائن
+ *  الخط (فئة خطر S4-016) — نضمن العودة للإعدادات الافتراضية بعد كل نداء مهما حدث. */
+export type ShapeVariationSpec = Record<string, number>;
+
+/** تقرير التغطية الأولي (تنبؤ — الحقيقة الأرضية كشف gid-0 بعد التشكيل) — PHASE 10 */
+export interface CoverageReport {
+  covered: boolean;
+  missingCodepoints: number[];
+}
+
 // استيراد ديناميكي محمي ثنائي البيئة:
 // - في Vitest/ESM: dynamic import مباشر (تعرفه vite وتحوّله)
 // - في حزمة Electron (CJS عبر esbuild): يعرّف بناء البناء globalThis.__zenithDynamicImport
@@ -140,7 +151,13 @@ export class ShapingService {
    */
   async shape(
     text: string,
-    opts: { sizePx: number; fontPath?: string; direction?: 'rtl' | 'ltr'; features?: ShapeFeatureSpec },
+    opts: {
+      sizePx: number;
+      fontPath?: string;
+      direction?: 'rtl' | 'ltr';
+      features?: ShapeFeatureSpec;
+      variations?: ShapeVariationSpec;
+    },
   ): Promise<ShapedRun> {
     const { font } = await this.font(opts.fontPath ?? this.fallbackFontPath);
     font.setScale(opts.sizePx, opts.sizePx);
@@ -177,7 +194,27 @@ export class ShapingService {
       hbFeatures = entries.map(([tag, value]) => new this.hb.Feature(tag, value));
       if (hbFeatures.length === 0) hbFeatures = undefined;
     }
-    this.hb.shape(font, buf, hbFeatures);
+    // PHASE 10 (NEW-03-06/ADR-0012): محاور الخط المتغير — set→shape→reset داخل
+    // try/finally. setVariations حالة مشتركة على كائن الخط (فئة S4-016): بدون
+    // الإعادة الضامة كان وزن 700 لكتلةٍ يسرب لكل نداء لاحق (تحقك P10-A04: تسرب
+    // مؤكد بالمسبار). setVariations([]) = إعادة موثوقة للإعدادات الافتراضية.
+    const hadVariations = opts.variations != null && Object.keys(opts.variations).length > 0;
+    const hbVariations =
+      hadVariations && opts.variations != null
+        ? Object.entries(opts.variations).map(([tag, value]) => new this.hb.Variation(tag, value))
+        : null;
+    if (hbVariations) font.setVariations(hbVariations);
+    try {
+      this.hb.shape(font, buf, hbFeatures);
+    } finally {
+      if (hbVariations) {
+        try {
+          font.setVariations([]);
+        } catch {
+          /* خط بلا دعم محاور — لا شيء لإعادته */
+        }
+      }
+    }
     const infos = buf.getGlyphInfos() as any[];
     const poss = buf.getGlyphPositions() as any[];
     const glyphs: ShapedGlyph[] = infos.map((gi, i) => ({
@@ -190,7 +227,27 @@ export class ShapingService {
     // نبلّغ الاتجاه المطلوب بصدق (لا قارئ getter موثوق بعد التشكيل)
     const direction: 'rtl' | 'ltr' = opts.direction ?? 'rtl';
     const width = glyphs.reduce((s, g) => s + g.xAdvance, 0);
-    return { glyphs, width, direction, text };
+    // PHASE 10 (S4-003/S4-004): نعلن مسار الخط المستخدم — يميّز العرض مسارات
+    // الغليفات عند السلسلة الاحتياطية (glyphPath لكل غليف بالخط الصحيح).
+    const usedPath = opts.fontPath ?? this.fallbackFontPath;
+    return { glyphs, width, direction, text, fontPath: usedPath };
+  }
+
+  /** التغطية الأولية (تنبؤ nominalGlyph — PHASE 10، S4-004): كشف الفجوات قبل
+   *  التشكيل لاختيار خط بديل. الحقيقة الأرضية تظل كشف gid-0 بعد التشكيل —
+   *  هذا للأدوار الاستباقية فقط (تقدير التغطية بلا تشكيل: 0.11µs/محرف).
+   *  المحارف تُقرأ codePointAt على النص الكامل (واعية بالأزواج الفضائية)؛
+   *  المحرف 0 مستثنى (cp-0 مرسوم دائماً — فخ توثيق P10-A02). */
+  async coverage(text: string, fontPath?: string): Promise<CoverageReport> {
+    const { font } = await this.font(fontPath ?? this.fallbackFontPath);
+    const missing = new Set<number>();
+    for (let i = 0; i < text.length; ) {
+      const cp = text.codePointAt(i)!;
+      const step = cp > 0xffff ? 2 : 1;
+      if (cp !== 0 && font.nominalGlyph(cp) === undefined) missing.add(cp);
+      i += step;
+    }
+    return { covered: missing.size === 0, missingCodepoints: [...missing].sort((a, b) => a - b) };
   }
 
   /** مسار SVG لغليف — وحدات البكسل عند sizePx (يضبط المقياس قبل الاستخراج).

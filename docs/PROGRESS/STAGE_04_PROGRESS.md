@@ -172,3 +172,28 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   `9d786d7` (P07): CI #47 success; Windows Build & Smoke #26 success. `78370a9` (P08): CI #48
   success; Windows #27 success. `a71716d` (P09): CI #49 success; Windows #28 success.
   No auto-merge (standing rule); PR deferred to stage completion per PR policy.
+
+- **2026-11-03 (session 4, continued — PHASE 10)**: Font management landed with **10 real
+  subagents** (A01..A07 analysis probe-verified; A08..A10 verification). **FontRegistry**
+  (family→file, probed name tables; strict/lenient split; listFonts with axes);
+  **resolution inside layout()** (optional registry ctor arg — absent = byte-identical,
+  pinned) threading resolved path through measure/tryWrap/layoutLine/fontMetrics/cacheKey;
+  all 5 hardcode sites + 2 SHADOW glyphPath sites (layoutToSvg + effects) registry-driven;
+  **coverage + per-run fallback + no silent tofu** (gid-0 ground truth — cmap false-positives
+  documented; unknown fallback families skipped with declared warnings — never silently
+  substituted, probe-discriminated; TofuReport + fontWarnings on ok-branch; runtime relays
+  into job-warn channel); **ShapedRun/PositionedGlyph.fontPath** (fallback runs render own
+  outlines); **VF activation** (set→shape→reset try/finally — probe-confirmed leak closed;
+  variations + fontWeight; engine-trusted clamping); **font_profiles activated** (CRUD;
+  projectId read-time injection; user_version migration runner v2 + migration test; profile
+  fallbackChain wired at pipeline typesetting); ENGINE_VERSION stage4-1.2.0; 5 validation
+  gates. Tests: font-registry 5 + fallback-coverage 9 + vf-axes 5 + font-profiles 5 +
+  corpus T2-24..26 (59 entries) + pins ×2. Verification: A08 PASS-WITH-CONDITIONS (fontWarning
+  dead; silent fallback substitution; docs reconciliation — ALL applied incl. discriminating
+  test), A09 PASS-WITH-CONDITIONS (same cluster probed: fontTried discrimination, tofu
+  consumer added; D5/D6 registered), A10 PASS (0 missed hardcodes; all 4 probe claims
+  upheld; +23 delta exact). S4-003 CLOSED (engine level; UI/packaging registered 16/18);
+  S4-004 CLOSED; NEW-03-06 CLOSED; acceptance #8 evidence-backed; #9 Phase-10 half MET.
+  Gates: **typecheck 0/0 (canonical) · lint 0 err/162 warn · 43 files / 412 tests ·
+  build 0**. ADR-0012 written. Next: PHASE 11 (line breaking UAX#14 battery + multi-
+  paragraph + letterSpacing consumption start — S4-011, acceptance #10).

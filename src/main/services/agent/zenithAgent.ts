@@ -12,6 +12,7 @@ import type { ParsedAgentCommand } from '@shared/contracts/ipc';
 import type { AiGateway } from '../ai/gateway';
 import { AiError } from '../ai/errors';
 import { ShapingService } from '../typesetting/shaping';
+import { FontRegistry } from '../typesetting/fontRegistry';
 import { TextLayoutEngine } from '../typesetting/layout';
 import type { ProjectService } from '../projects/projectService';
 import * as engines from '../editor/engineDispatch';
@@ -35,6 +36,8 @@ export class ZenithAgent {
   private state: AgentState = idleState();
   private currentJobId: string | null = null;
   private shaper: ShapingService | null = null;
+  /** PHASE 10 (S4-003): سجل الخطوط — يُنشأ كسولاً مع المحرك */
+  private fontRegistry: FontRegistry | null = null;
 
   constructor(
     private projects: ProjectService,
@@ -51,11 +54,12 @@ export class ZenithAgent {
     return { ...this.state };
   }
 
-  /** S4-016: مشكّل واحد مشترك عبر الحقن إن توفر — وإلا إنشاء خاص (اختبارات) */
+  /** S4-016: مشكّل واحد مشترك عبر الحقن إن توفر — وإلا إنشاء خاص (اختبارات).
+   *  PHASE 10: إنشاء خاص يمر عبر التسجيل (المسار الافتراضي من سجله). */
   private async acquireShaper(): Promise<ShapingService> {
     return this.ensureShaper
       ? this.ensureShaper()
-      : ShapingService.create(`${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
+      : ShapingService.create((this.fontRegistry ??= FontRegistry.create(this.fontsDir)).defaultFontPath());
   }
 
   setAutonomy(level: AutonomyLevel): AgentState {
@@ -222,7 +226,9 @@ export class ZenithAgent {
         this.patch({ running: true, task: 'typesetting', phase: 'EXECUTE' });
         try {
           if (!this.shaper) this.shaper = await this.acquireShaper();
-          const engine = new TextLayoutEngine(this.shaper, `${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
+          // PHASE 10 (S4-003): التسجيل يحل fontFamily لكل كتلة داخل layout()
+          const registry = this.fontRegistry ??= FontRegistry.create(this.fontsDir);
+          const engine = new TextLayoutEngine(this.shaper, registry.defaultFontPath(), registry);
           const pages = this.scopePages(projectId, ctx, parsed.scope);
           for (const pageId of pages) {
             const { db } = this.projects.openProject(projectId);

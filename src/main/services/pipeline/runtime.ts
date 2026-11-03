@@ -11,6 +11,7 @@ import type { AiGateway } from '../ai/gateway';
 import type { ProjectService } from '../projects/projectService';
 import type { ShapingService } from '../typesetting/shaping';
 import { TextLayoutEngine } from '../typesetting/layout';
+import { FontRegistry } from '../typesetting/fontRegistry';
 import { ExportService } from '../export/exportService';
 import { createJobRecord, Orchestrator } from './orchestrator';
 import { pipelineFor } from './definitions';
@@ -25,6 +26,8 @@ export interface PipelineRuntimeDeps {
   /** S4-016 (إغلاق PHASE 09): قابل للتأخير — يُحقن من ipc عبر ensureShaper
    *  قبل أي تشغيل (لم يعد null-as-any يكذب على النظام النوعي). */
   shaper: ShapingService | null;
+  /** PHASE 10 (S4-003): سجل الخطوط — حل fontFamily من طرف إلى طرف */
+  fontRegistry?: FontRegistry;
   fontsDir: string;
   onEvent?: (job: JobRecord, kind: string, data: Record<string, unknown>) => void;
   persistEvent?: (projectId: string, jobId: string, kind: string, data: Record<string, unknown>) => void;
@@ -44,9 +47,11 @@ export class PipelineRuntime {
 
   constructor(private deps: PipelineRuntimeDeps) {}
 
-  /** S4-016 (إغلاق PHASE 09): حقن المشكّل المشترك — بدل كتابة deps الخاصة من ipc */
-  setShaper(shaper: ShapingService): void {
+  /** S4-016 (إغلاق PHASE 09): حقن المشكّل المشترك — بدل كتابة deps الخاصة من ipc.
+   *  PHASE 10: والتسجيل معه (حل fontFamily في خطوة التنضيد). */
+  setShaper(shaper: ShapingService, fontRegistry?: FontRegistry): void {
     this.deps.shaper = shaper;
+    if (fontRegistry) this.deps.fontRegistry = fontRegistry;
   }
 
   listJobs(projectId: string): JobRecord[] {
@@ -180,6 +185,7 @@ export class PipelineRuntime {
     req: PipelineRunRequest,
   ): Promise<void> {
     const { projects, gateway, shaper, fontsDir } = this.deps;
+    const projectId = req.projectId;
     const step = ctx.stepId;
     const runId = `job:${ctx.jobId}`;
 
@@ -449,9 +455,16 @@ export class PipelineRuntime {
         await withDb(async (db, pageId) => {
           // S4-016: رفض صريح لا TypeError غامض لو شُغّل المسار بلا مشكّل
           if (!shaper) throw new Error('pipeline typesetting: shaper not injected');
-          const engine = new TextLayoutEngine(shaper, `${fontsDir}/NotoNaskhArabic-VF.ttf`);
+          // PHASE 10 (S4-003): التسجيل يحل fontFamily لكل كتلة داخل layout()
+          const registry = this.deps.fontRegistry ?? FontRegistry.create(fontsDir);
+          const engine = new TextLayoutEngine(shaper, registry.defaultFontPath(), registry);
           const page = projects.getPageById(db, pageId)!;
           const blocks = projects.getTextBlocks(db, pageId);
+          // PHASE 10 (قبولية #9): ملفات الخطوط موصولة — سلسلة احتياط كل كتلة
+          // من font_profiles (بمطابقة العائلة) تدخل النمط كـ fallbacks
+          const fontProfiles = projects.getFontProfiles(db, projectId);
+          const profileFor = (family: string) =>
+            fontProfiles.find((fp) => fp.family === family) ?? null;
           // إن وُجدت ترجمات مسودة بلا TextBlock → أنشئها (ربط الترجمة بالتنضيد)
           const translations = db
             .prepare(`SELECT * FROM translations WHERE status = 'draft' ORDER BY created_at`)
@@ -492,7 +505,12 @@ export class PipelineRuntime {
             const box = region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 };
             // STAGE 04 · PHASE 05: النمط الكامل يمر للنموذج الموحد (لا انتقاء حقول)،
             // والناتج LayoutOutcome مصنَّف: فارغ/غير صالح لا يعود «نجاحاً» صامتاً
-            const res = await engine.layout(b.text, { w: box.w, h: box.h }, b.style);
+            // PHASE 10: سلسلة احتياط ملف الخط (إن وُجد لعائلة الكتلة) تدخل النمط
+            const fp = profileFor(b.style.fontFamily);
+            const styleWithFallbacks = fp?.fallbackChain?.length
+              ? { ...b.style, fallbacks: fp.fallbackChain }
+              : b.style;
+            const res = await engine.layout(b.text, { w: box.w, h: box.h }, styleWithFallbacks);
             // P23/PL3-077: بعد الانتظار نعيد قراءة الصف الحي وندمج ما تملكه الخطوة فقط
             // (fontSize/renderedAt) — كتابة اللاقطة الكاملة كانت تدهس نص المستخدم الذي
             // حرره أثناء انتظار التخطيط (مُثبت حياً P07-05)
@@ -509,6 +527,17 @@ export class PipelineRuntime {
                 `كتلة ${b.id}: ${res.issues.map((i) => `${i.code}:${i.field}`).join(', ')}`,
               );
               continue;
+            }
+            // PHASE 10 (S4-004، شرط P10-A09): لا توفو صامتاً في المسار الإنتاجي —
+            // تقرير التوفو وتحذيرات الخط ترفع في قناة تحذيرات المهمة (خيوط QC
+            // الكاملة تبقى للمراحل 12/20 — هذا الإعلان الأولي الموثق)
+            if (res.tofu) {
+              invalidWarnings.push(
+                `كتلة ${b.id}: توفو ${res.tofu.count} (${res.tofu.codepoints.map((c) => 'U+' + c.toString(16).toUpperCase()).join(' ')})`,
+              );
+            }
+            if (res.fontWarnings?.length) {
+              invalidWarnings.push(`كتلة ${b.id}: ${res.fontWarnings.join('؛ ')}`);
             }
             projects.upsertTextBlock(db, {
               ...live,

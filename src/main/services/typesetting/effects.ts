@@ -59,7 +59,9 @@ async function collectGlyphPlacements(
   const out: GlyphPlacement[] = [];
   for (const line of result.lines) {
     for (const g of line.glyphs) {
-      const d = await shaper.glyphPath(undefined, g.gid, line.fontSize);
+      // PHASE 10 (S4-003/S4-004): مسار الغليف من خطه الذي شكَّله (run احتياطي
+      // يرسم بمخط خطه — لا افتراضي الخدمة). غائب = سلوك ما قبل المرحلة.
+      const d = await shaper.glyphPath(g.fontPath, g.gid, line.fontSize);
       if (!d) continue;
       out.push({ d, x: x0 + g.x, y: y0 + g.y });
     }

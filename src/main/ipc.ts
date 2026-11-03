@@ -20,6 +20,7 @@ import { SettingsService } from './services/settings/settingsService';
 import { ShapingService } from './services/typesetting/shaping';
 import { PipelineRuntime } from './services/pipeline/runtime';
 import { ZenithAgent } from './services/agent/zenithAgent';
+import { FontRegistry } from './services/typesetting/fontRegistry';
 import { parseAgentCommand } from './services/agent/router';
 import { ExportService } from './services/export/exportService';
 import { assertExportContainment, isPathInside } from './services/security/containment';
@@ -158,9 +159,12 @@ export class ZenithBackend {
 
   /** P09-A09 D2: مذكرة وعد — نداءان متزامنان لا ينشئان نسختين من الخط في WASM */
   private shaperPromise: Promise<ShapingService> | null = null;
+  /** PHASE 10 (S4-003): سجل الخطوط — يُنشأ مرة مع المشكّل */
+  private fontRegistry: FontRegistry | null = null;
   async ensureShaper(): Promise<ShapingService> {
     if (!this.shaperPromise) {
-      this.shaperPromise = ShapingService.create(join(this.fontsDir, 'NotoNaskhArabic-VF.ttf'));
+      this.fontRegistry = FontRegistry.create(this.fontsDir);
+      this.shaperPromise = ShapingService.create(this.fontRegistry.defaultFontPath());
       this.shaper = await this.shaperPromise;
     }
     return this.shaperPromise;
@@ -411,7 +415,7 @@ export class ZenithBackend {
 
     // المسارات
     ipcMain.handle(IPC.pipelineRun, async (_e, req) => {
-      this.pipelineRuntime.setShaper(await this.ensureShaper());
+      this.pipelineRuntime.setShaper(await this.ensureShaper(), this.fontRegistry ?? undefined);
       return this.pipelineRuntime.run(req);
     });
     ipcMain.handle(IPC.pipelineControl, (_e, jobId, action, stepId) =>
@@ -424,7 +428,7 @@ export class ZenithBackend {
       const parsed = parseAgentCommand(req.command);
       log('agent command', { intent: parsed.intent, scope: parsed.scope });
       // مراجعة R2: مسارات الوكيل تحتاج المشكّل أيضاً (لا pipelineRun وحده)
-      this.pipelineRuntime.setShaper(await this.ensureShaper());
+      this.pipelineRuntime.setShaper(await this.ensureShaper(), this.fontRegistry ?? undefined);
       const res = await this.agent.executeCommand(parsed, {
         projectId: req.projectId,
         chapterId: req.chapterId,

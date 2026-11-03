@@ -160,8 +160,8 @@ describe('engine.layout — الناتج المصنَّف على الحدود (�
     if (res.kind === 'ok') {
       expect(res.lines.length).toBe(1);
       expect(res.cacheKey).toBeDefined();
-      // PHASE 08: الترقية stage4-1.1.0 — أساس السطر صار مقياسياً (hhea) فلا تختلط هندسة y القديمة/الجديدة في الكاش
-      expect(res.cacheKey!.engineVersion).toBe('stage4-1.1.0');
+      // PHASE 08: الترقية stage4-1.2.0 — أساس السطر صار مقياسياً (hhea) فلا تختلط هندسة y القديمة/الجديدة في الكاش
+      expect(res.cacheKey!.engineVersion).toBe('stage4-1.2.0');
     }
   });
   it('نص بمحارف تحكم ممنوعة → invalid بمشكلة مصنفة', async () => {

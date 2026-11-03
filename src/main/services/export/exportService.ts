@@ -35,6 +35,7 @@ initializeCanvas(
 import { toPng, toJpg } from '../images/imageService';
 import type { ShapingService } from '../typesetting/shaping';
 import { TextLayoutEngine, layoutToSvg } from '../typesetting/layout';
+import { FontRegistry } from '../typesetting/fontRegistry';
 
 export interface TextLayerSpec {
   name: string;
@@ -89,6 +90,8 @@ export class ExportService {
   constructor(
     private shaper: ShapingService | null,
     private fontsDir: string,
+    /** PHASE 10 (S4-003): حل عائلة كل طبقة نصية */
+    private fontRegistry?: FontRegistry,
   ) {}
 
   /** تنقيط طبقة نص عربية عبر مسارات الغليفات الحقيقية (نفس محرك التشكيل) */
@@ -98,8 +101,9 @@ export class ExportService {
     pageH: number,
   ): Promise<Buffer> {
     if (!this.shaper) throw new Error('SHAPER_UNAVAILABLE');
-    const fontPath = `${this.fontsDir}/NotoNaskhArabic-VF.ttf`;
-    const engine = new TextLayoutEngine(this.shaper, fontPath);
+    // PHASE 10 (S4-003): الخط من عائلة النمط عبر التسجيل — لا ترميز صلب بعد اليوم
+    const registry = this.fontRegistry ?? FontRegistry.create(this.fontsDir);
+    const engine = new TextLayoutEngine(this.shaper, registry.defaultFontPath(), registry);
     // STAGE 04 · PHASE 05: النموذج الموحد — النمط الكامل والناتج المصنَّف
     const outcome = await engine.layout(spec.text, { w: spec.box.w, h: spec.box.h }, spec.style);
     if (outcome.kind !== 'ok') {

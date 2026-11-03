@@ -1,5 +1,5 @@
 {
-  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 56 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 التي أغلقها تبنّي bidi-js (S4-009) مع البدايات المطلقة expectStarts (S4-005).",
+  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 59 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 التي أغلقها تبنّي bidi-js (S4-009) مع البدايات المطلقة expectStarts (S4-005).",
   "version": 3,
   "tier1Bidi": [
     { "id": "T1-01", "text": "مرحبا بالعالم", "base": "rtl", "expectRuns": [["مرحبا بالعالم", "rtl"]] },
@@ -44,7 +44,10 @@
     { "id": "T2-20", "kind": "lamAlefLigature", "text": "لآ", "size": 24, "defect": "S4-008" },
     { "id": "T2-21", "kind": "featureToggleMark", "text": "مُ", "text2": "م", "size": 24, "features": { "mark": 0 }, "defect": "FR-T4-005" },
     { "id": "T2-22", "kind": "featureToggleRlig", "text": "لا", "size": 24, "features": { "rlig": 0 }, "defect": "FR-T4-005" },
-    { "id": "T2-23", "kind": "featureToggleKern", "text": "AVATAR", "size": 24, "dir": "ltr", "features": { "kern": 0 }, "defect": "FR-T4-005" }
+    { "id": "T2-23", "kind": "featureToggleKern", "text": "AVATAR", "size": 24, "dir": "ltr", "features": { "kern": 0 }, "defect": "FR-T4-005" },
+    { "id": "T2-24", "kind": "fallbackTofuReported", "text": "مرحبا 日本語", "size": 24, "defect": "S4-004" },
+    { "id": "T2-25", "kind": "fallbackChainCovers", "text": "مرحبا Ŋ", "size": 24, "defect": "S4-004" },
+    { "id": "T2-26", "kind": "fallbackNoFalsePositive", "text": "مرحبا ŭ", "size": 24, "defect": "S4-004" }
   ],
   "tier3Layout": [
     { "id": "T3-01", "kind": "shrinkToFit", "text": "جملة عربية قصيرة", "box": { "w": 180, "h": 120 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true } },

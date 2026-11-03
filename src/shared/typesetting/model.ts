@@ -12,8 +12,10 @@ import { normalizeWithMap } from '../domain/unicode';
 
 /** نسخة المحرك — مفتاح جزئي لكل كاش/حتمية (NFR-T4-001)
  *  stage4-1.1.0 (PHASE 08): أساس السطر أصبح مقياسياً (خط الأساس = صعود الخط من hhea عبر
- *  hExtents) بدل الثابت السحري 0.8 — إصدار كاش جديد كي لا تختلط هندسة y القديمة/الجديدة. */
-export const ENGINE_VERSION = 'stage4-1.1.0';
+ *  hExtents) بدل الثابت السحري 0.8 — إصدار كاش جديد كي لا تختلط هندسة y القديمة/الجديدة.
+ *  stage4-1.2.0 (PHASE 10): حل الخط بعائلة + سلسلة احتياطية لكل run — نصوص كانت tofu
+ *  (gid 0) قد تُشكَّل الآن بخط بديل فتتغير أغلفة اللف/الautofit لنفس المفتاح. */
+export const ENGINE_VERSION = 'stage4-1.2.0';
 
 export interface Padding {
   top: number;
@@ -30,12 +32,21 @@ export interface Padding {
 export interface TypesetStyle extends TextStyle {
   padding?: Padding;
   effects?: TextEffectStack;
+  /** سلسلة الخطوط الاحتياطية (عائلات — PHASE 10، S4-004): عند توفو في run يُعاد
+   *  تشكيله بالتالي بالترتيب. تدخل styleHash (جزء من ...core منذ P05). */
   fallbacks?: string[];
   /** ميزات OpenType للتشكيل: وسم ← قيمة (0=إيقاف، 1=تشغيل، n=بديل) — PHASE 09
    *  (FR-T4-005، ADR-0011). الغائب = الميزات الافتراضية الكاملة (سلوك اليوم).
    *  يدخل styleHash تلقائياً (يبقى في ...core — JSON.stringify يسقط undefined
    *  فبصمة المسار الافتراضي لا تتغير بتاتاً). */
   features?: Record<string, number>;
+  /** محاور الخط المتغير: وسم ← قيمة (PHASE 10 — NEW-03-06، ADR-0012). القيم
+   *  موثوقة من المحرك: HarfBuzz يثبّتها إلى [min,max] للمحور بدقة (سلوك
+   *  مطابق للمواصفة — تحقق P10-A04)؛ والمحاور المجهولة يتجاهلها HB بصمت. */
+  variations?: Record<string, number>;
+  /** وزن الخط (محور wght) — الصيغة الدلالية للمحور الأهم (FR-T4-006 profiles:
+   *  family/weight/style/size). الأولوية: variations.wght الصريح > fontWeight > bold. */
+  fontWeight?: number;
 }
 
 export const DEFAULT_TYPESET_STYLE: TypesetStyle = DEFAULT_TEXT_STYLE;
@@ -106,6 +117,9 @@ export interface ShapedRun {
   width: number;
   direction: 'rtl' | 'ltr';
   text: string;
+  /** مسار الخط الذي شكَّل هذا الـrun (PHASE 10 — S4-003/S4-004): تمييز مسارات
+   *  الغليفات في العرض عند التسلسل الاحتياطي. اختياري توافقاً مع البُنى القديمة. */
+  fontPath?: string;
 }
 
 /** غليف موضوع — absCluster فهرس UTF-16 مطلق في النص المنطقي (خريطة المؤشر/الاختبار) */
@@ -115,6 +129,9 @@ export interface PositionedGlyph {
   gid: number;
   absCluster: number;
   advance: number;
+  /** مسار خط الغليف عند اختلافه عن خط السطر الأساسي (PHASE 10: run احتياطي) —
+   *  يضعه layoutLine؛ layoutToSvg يستخرج المسار الصحيح لكل غليف (تكافؤ العرض). */
+  fontPath?: string;
 }
 
 export interface LineLayout {
@@ -136,6 +153,20 @@ export interface CacheKey {
   engineVersion: string;
 }
 
+/** تقرير التوفو — لا توفو صامتاً أبداً (S4-004): كل محرف بلا غليف في السلسلة
+ *  كاملة يُعلَن هنا. الكشف على الغليفات المُشكَّلة (gid 0) — الحقيقة الأرضية،
+ *  لا كاشف cmap (يعطي إيجابيات كاذبة على ما يفكّه HarfBuzz: ŭ/ĝ — تحقق P10-A06). */
+export interface TofuReport {
+  /** عدد غليفات .notdef في المخرَج النهائي */
+  count: number;
+  /** المحارف (أرقامها) غير المغطاة — مرتبة تصاعدياً */
+  codepoints: number[];
+  /** الخطوط التي جرّبها الـrun المعني بالترتيب (الأساسي ثم السلسلة) */
+  fontTried: string[];
+  /** هل استُخدم خط احتياطي فعلاً لأي run؟ */
+  fellBack: boolean;
+}
+
 export interface TextLayoutResult {
   lines: LineLayout[];
   fontSize: number;
@@ -143,6 +174,11 @@ export interface TextLayoutResult {
   heightPx: number;
   /** مفتاح إعادة البناء الحتمي (text+font+style+engine) — قابل لإعادة الاشتقاق دائماً (FR-T4-016) */
   cacheKey?: CacheKey;
+  /** تقرير التوفو (PHASE 10 — S4-004): غائب/فارغ = تغطية كاملة. */
+  tofu?: TofuReport;
+  /** تحذيرات حل الخط (PHASE 10 — S4-003): إحلال عائلة غير معروفة على الافتراضي،
+   *  وتخطي عائلات احتياط مجهولة — معلَنة هنا لا صامتة (شرط P10-A08/A09). */
+  fontWarnings?: string[];
 }
 
 /**

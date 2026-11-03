@@ -12,7 +12,8 @@
 //  · اللف: على مقتطفات أصلية (بلا إعادة بناء بفراغات مفردة) مع إزاحات UTF-16 مطلقة،
 //    والأسطر الجديدة تفاصل فقرات (بداية إغلاق S4-011 — الانهيار متعدد الفقرات).
 //  · التطبيع: NFC على الحدود والأصل محفوظ (FR-T4-002)؛ cacheKey حتمي (NFR-T4-001).
-import { ShapingService, type ShapeFeatureSpec } from './shaping';
+import { ShapingService, type ShapeFeatureSpec, type ShapeVariationSpec } from './shaping';
+import type { FontRegistry } from './fontRegistry';
 import { visualRuns, splitRuns } from './bidi';
 import {
   DEFAULT_TYPESET_STYLE,
@@ -26,6 +27,7 @@ import {
   type TextLayoutResult,
   type LayoutOutcome,
   type ShapedRun,
+  type TofuReport,
 } from '@shared/typesetting/model';
 import { validateTextBox, validateStyleFields, classifyText, type ValidationIssue } from '@shared/domain/validation';
 
@@ -47,11 +49,61 @@ interface WrapLine {
   offset: number;
 }
 
+/** ناتج حل خط النمط — يُحسب مرة في layout() ويُخيط عبر اللف/القياس/التخطيط */
+interface ResolvedShaping {
+  /** مسار الخط المحلول من fontFamily (أو مسار المُنشئ عند غياب التسجيل) */
+  path: string;
+  features?: ShapeFeatureSpec;
+  /** المحاور الفعلية: variations الصريحة > fontWeight > bold→700 (تحقق P10-A04) */
+  variations?: ShapeVariationSpec;
+  /** تحذير الإحلال إن حلَّت عائلة غير معروفة على الافتراضي (معلَن لا صامت) */
+  fontWarning: string | null;
+}
+
+/** جامع توفو وتحذيرات الخط عبر الأسطر — يمتلئ في layoutLine ويُحصد في layout() */
+interface TofuCollector {
+  count: number;
+  codepoints: Set<number>;
+  fontTried: Set<string>;
+  fellBack: boolean;
+  /** تحذيرات حل الخط: عائلات احتياط مجهولة (تُتخطى بإعلان) — شرط P10-A09 */
+  warnings: string[];
+}
+
 export class TextLayoutEngine {
   constructor(
     private shaper: ShapingService,
     private fontPath: string,
+    /** سجل الخطوط (PHASE 10 — S4-003): غيابه = سلوك ما قبل المرحلة بالبايت
+     *  (مسار المُنشئ هو الحقيقة) — حراس عدم الانحدار يثبتونه. */
+    private registry?: FontRegistry,
   ) {}
+
+  /** حل خط النمط: fontFamily ← مسار عبر التسجيل (رحيم عند العرض — إحلال معلَن)
+   *  + دمج المحاور الفعلية (variations الصريحة تغلب fontWeight تغلب bold). */
+  private resolveShaping(st: TypesetStyle): ResolvedShaping {
+    let path = this.fontPath;
+    let fontWarning: string | null = null;
+    if (this.registry) {
+      const r = this.registry.resolveOrDefault(st.fontFamily);
+      path = r.path;
+      fontWarning = r.warning;
+    }
+    let variations: Record<string, number> | undefined =
+      st.variations != null ? { ...st.variations } : undefined;
+    if (variations == null || variations.wght == null) {
+      const w = st.fontWeight ?? (st.bold ? 700 : undefined);
+      if (w != null) {
+        (variations ??= {}).wght = w;
+      }
+    }
+    return {
+      path,
+      features: st.features,
+      variations: variations && Object.keys(variations).length > 0 ? variations : undefined,
+      fontWarning,
+    };
+  }
 
   /** P23/PL3-095: القياس لكل run اتجاهي على حدة ثم الجمع — تشكيل النص المختلط في
    *  مخزن واحد الاتجاه كان يعطي أشكال غليفات خاطئة وعرضاً أعلى بـ ~7% فيفشد autofit.
@@ -60,18 +112,83 @@ export class TextLayoutEngine {
     text: string,
     size: number,
     dir: 'rtl' | 'ltr' = 'rtl',
-    features?: ShapeFeatureSpec,
+    resolved?: ResolvedShaping,
   ): Promise<number> {
     let width = 0;
     for (const r of splitRuns(text, dir)) {
       width += (
-        await this.shaper.shape(r.text, { sizePx: size, fontPath: this.fontPath, direction: r.dir, features })
+        await this.shaper.shape(r.text, {
+          sizePx: size,
+          fontPath: resolved?.path ?? this.fontPath,
+          direction: r.dir,
+          features: resolved?.features,
+          variations: resolved?.variations,
+        })
       ).width;
     }
     return width;
   }
 
-  /** تخطيط سطر واحد: runs بصرية ← تشكيل ← مواضع L→R + محاذاة داخل الصندوق.
+  /** تشكيل run واحد مع السلسلة الاحتياطية (PHASE 10 — S4-004): التشكيل بالأساسي
+   *  ثم كشف gid-0 (الحقيقة الأرضية — كاشف cmap يعطي إيجابيات كاذبة على ما يفكّه
+   *  HarfBuzz مثل ŭ/ĝ، تحقق P10-A06). عند توفو: إعادة تشكيل الـrun كاملاً بكل
+   *  خط في style.fallbacks بالترتيب حتى صفر gid-0. أول محاولة نظيفة تفوز؛
+   *  وإلا تبقى الأخيرة وتُسجَّل محارفها في جامع التوفو — لا توفو صامتاً أبداً.
+   *  قيد موثَّق: لا تشكيل مركّب لكل غليف في harfbuzzjs — الـrun كله بخط واحد. */
+  private async shapeRun(
+    run: { text: string; dir: 'rtl' | 'ltr'; start: number },
+    size: number,
+    resolved: ResolvedShaping,
+    style: TypesetStyle,
+    tofu?: TofuCollector,
+  ): Promise<ShapedRun> {
+    const tryFont = async (path: string): Promise<ShapedRun> =>
+      this.shaper.shape(run.text, {
+        sizePx: size,
+        fontPath: path,
+        direction: run.dir,
+        features: resolved.features,
+        variations: resolved.variations,
+      });
+    let current = await tryFont(resolved.path);
+    if (tofu) tofu.fontTried.add(resolved.path);
+    const zeros = () => current.glyphs.filter((g) => g.gid === 0);
+    if (zeros().length === 0) return current;
+    // السلسلة الاحتياطية: عائلة مجهولة تُتخطى بتحذير معلَن (لا تُستبدل
+    // بالافتراضي صامتة — كانت 'Amiri' كاحتياط لسطر سنس تجرب النسخ خطأً — P10-A09)
+    for (const family of style.fallbacks ?? []) {
+      let fbPath: string | null = null;
+      if (this.registry) {
+        if (!this.registry.has(family)) {
+          if (tofu) tofu.warnings.push(`FALLBACK_FAMILY_UNKNOWN:${family}`);
+          continue; // تخطٍّ صادق — لا محاولة بخط لم يطلبها المستخدم
+        }
+        fbPath = this.registry.resolve(family).path;
+      } else if (family.endsWith('.ttf') || family.endsWith('.otf')) {
+        fbPath = family; // توافق مباشر بالمسار (اختبارات بلا تسجيل)
+      }
+      if (!fbPath || fbPath === resolved.path) continue;
+      const attempt = await tryFont(fbPath);
+      if (tofu) tofu.fontTried.add(fbPath);
+      if (attempt.glyphs.every((g) => g.gid !== 0)) {
+        if (tofu) tofu.fellBack = true;
+        return attempt; // أول محاولة نظيفة تفوز
+      }
+      current = attempt; // تبقى الأخيرة (موثقة ADR-0012 §3) — والمسح النهائي عليها
+    }
+    // سجّل توفو المحاولة النهائية (المحارف عبر codePointAt على نص الـrun — واعٍ بالفضائيات)
+    if (tofu) {
+      for (const g of current.glyphs) {
+        if (g.gid !== 0) continue;
+        tofu.count++;
+        const cp = run.text.codePointAt(g.cluster);
+        if (cp !== undefined) tofu.codepoints.add(cp);
+      }
+    }
+    return current;
+  }
+
+  /** تخطيط سطر واحد: runs بصرية ← تشكيل (بسلسلة احتياطية) ← مواضع L→R + محاذاة.
    *  lineOffset: إزاحة السطر المطلقة — تجعل كل absCluster فهرساً مطلقاً في النص المنطقي. */
   private async layoutLine(
     line: string,
@@ -80,17 +197,14 @@ export class TextLayoutEngine {
     style: TypesetStyle,
     size: number,
     baselineY: number,
+    resolved: ResolvedShaping,
+    tofu?: TofuCollector,
   ): Promise<LineLayout> {
     const vRuns = visualRuns(line, style.direction, lineOffset);
     const shaped: { run: ShapedRun; runStart: number }[] = [];
     for (const r of vRuns) {
       shaped.push({
-        run: await this.shaper.shape(r.text, {
-          sizePx: size,
-          fontPath: this.fontPath,
-          direction: r.dir,
-          features: style.features,
-        }),
+        run: await this.shapeRun(r, size, resolved, style, tofu),
         runStart: r.start,
       });
     }
@@ -112,12 +226,15 @@ export class TextLayoutEngine {
       for (const g of run.glyphs) {
         // S4-002 (إغلاق مبكر — كان من نصيب PHASE 08): yOffset يُحترم —
         // الإزاحة الرأسية للعلامة (فوق خط الأساس في فضاء الخط) تنزل من baselineY.
+        // PHASE 10 (S4-003/S4-004): fontPath يُختم دائماً — layoutToSvg يستخرج
+        // مسار الغليف من الخط الذي شكَّله فعلاً (وإلا رسم run احتياطي بمخط النسخ).
         glyphs.push({
           x: gx + g.xOffset,
           y: baselineY - g.yOffset,
           gid: g.gid,
           absCluster: runStart + g.cluster,
           advance: g.xAdvance,
+          fontPath: run.fontPath,
         });
         gx += g.xAdvance;
       }
@@ -132,7 +249,7 @@ export class TextLayoutEngine {
     maxWidth: number,
     dir: 'rtl' | 'ltr',
     size: number,
-    features?: ShapeFeatureSpec,
+    resolved?: ResolvedShaping,
   ): Promise<{ lines: WrapLine[]; maxW: number }> {
     const lines: WrapLine[] = [];
     let maxW = 0;
@@ -148,11 +265,11 @@ export class TextLayoutEngine {
           let j = i;
           while (j + 1 < tokens.length) {
             const cand = para.substring(tokens[i]!.s, tokens[j + 1]!.s + tokens[j + 1]!.w.length);
-            if ((await this.measure(cand, size, dir, features)) <= maxWidth) j++;
+            if ((await this.measure(cand, size, dir, resolved)) <= maxWidth) j++;
             else break;
           }
           const slice = para.substring(tokens[i]!.s, tokens[j]!.s + tokens[j]!.w.length);
-          const w = await this.measure(slice, size, dir, features);
+          const w = await this.measure(slice, size, dir, resolved);
           lines.push({ text: slice, offset: paraOffset + tokens[i]!.s });
           maxW = Math.max(maxW, w);
           i = j + 1;
@@ -187,9 +304,10 @@ export class TextLayoutEngine {
     }
     if (cls.cls === 'invalid') return { kind: 'invalid', issues: cls.issues };
 
-    // PHASE 09: الميزات تُخيط عبر اللف/القياس أيضاً — قياس autofit يجب أن يرى
-    // نفس هندسة الميزات التي سيرسمها layoutLine وإلا انحرف البحث الثنائي.
-    const trySize = async (size: number) => this.tryWrap(src.logical, box.w, st.direction, size, st.features);
+    // PHASE 10 (S4-003): حل الخط مرة واحدة من fontFamily — autofit يرى نفس
+    // الخط/الميزات/المحاور التي سيرسمها layoutLine (وإلا انحرف البحث الثنائي).
+    const resolved = this.resolveShaping(st);
+    const trySize = async (size: number) => this.tryWrap(src.logical, box.w, st.direction, size, resolved);
 
     let size = st.fontSize;
     const firstAttempt = await trySize(size);
@@ -227,21 +345,52 @@ export class TextLayoutEngine {
     // hhea (hExtents عند التحميل) عبر firstBaselineOffset بنمط CSS half-leading
     // مع تحوّط. كان الثابت السحري 0.8×lineH أعمى عن الخط: يضع النسخ ~0.09em تحت
     // صعوده الحقيقي (1.374em) ويغرق خط الأساس ~0.21em تحت صعود النسخ (1.069em). الأسطر التالية تضيف lineH كما هو.
-    const metrics = await this.shaper.fontMetrics(this.fontPath);
+    // PHASE 08: المقاييس من الخط المحلول (لا خط المُنشئ — Sans له hhea مختلف)
+    const metrics = await this.shaper.fontMetrics(resolved.path);
     const firstBaseline = firstBaselineOffset(metrics, size, lineH);
     const laid: LineLayout[] = [];
+    // PHASE 10 (S4-004): جامع التوفو — يمتلئ عبر الأسطر ويُحصد أدناه
+    const tofu: TofuCollector = { count: 0, codepoints: new Set(), fontTried: new Set(), fellBack: false, warnings: [] };
     for (let i = 0; i < lines.length; i++) {
-      laid.push(await this.layoutLine(lines[i]!.text, lines[i]!.offset, box, st, size, firstBaseline + i * lineH));
+      laid.push(
+        await this.layoutLine(
+          lines[i]!.text,
+          lines[i]!.offset,
+          box,
+          st,
+          size,
+          firstBaseline + i * lineH,
+          resolved,
+          tofu,
+        ),
+      );
     }
     const heightPx = lines.length * lineH;
     const overflow = heightPx > box.h || laid.some((l) => l.width > box.w);
+    // S4-004: لا توفو صامتاً — التقرير يُرفق دائماً عند وجود أي gid-0
+    const tofuReport: TofuReport | undefined =
+      tofu.count > 0
+        ? {
+            count: tofu.count,
+            codepoints: [...tofu.codepoints].sort((a, b) => a - b),
+            fontTried: [...tofu.fontTried],
+            fellBack: tofu.fellBack,
+          }
+        : undefined;
+    // S4-003 (شرط P10-A08/A09): تحذيرات حل الخط معلَنة على الناتج — إحلال العائلة
+    // الرئيسية المجهولة على الافتراضي، وعائلات الاحتياط المتخطاة (لا صمت بعد اليوم)
+    const fontWarnings: string[] = [];
+    if (resolved.fontWarning) fontWarnings.push(resolved.fontWarning);
+    fontWarnings.push(...tofu.warnings);
     return {
       kind: 'ok',
       lines: laid,
       fontSize: size,
       overflow,
       heightPx,
-      cacheKey: buildCacheKey(src.logical, this.fontPath, st),
+      cacheKey: buildCacheKey(src.logical, resolved.path, st),
+      ...(tofuReport ? { tofu: tofuReport } : {}),
+      ...(fontWarnings.length > 0 ? { fontWarnings } : {}),
     };
   }
 }
@@ -268,7 +417,9 @@ export async function layoutToSvg(
   }
   for (const line of result.lines) {
     for (const g of line.glyphs) {
-      const d = await shaper.glyphPath(undefined, g.gid, line.fontSize);
+      // PHASE 10 (S4-003/S4-004): مسار الغليف من خطه الذي شكَّله — غائب (بُنى
+      // قديمة) يعود لافتراضي الخدمة كسلوك اليوم.
+      const d = await shaper.glyphPath(g.fontPath, g.gid, line.fontSize);
       if (!d) continue;
       const x = x0 + g.x;
       const y = y0 + g.y;

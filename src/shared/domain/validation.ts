@@ -27,7 +27,12 @@ export type ValidationIssueCode =
   | 'FONT_FAMILY_INVALID'
   | 'FEATURES_INVALID'
   | 'FEATURE_TAG_INVALID'
-  | 'FEATURE_VALUE_INVALID';
+  | 'FEATURE_VALUE_INVALID'
+  | 'FALLBACKS_INVALID'
+  | 'VARIATIONS_INVALID'
+  | 'VARIATION_AXIS_INVALID'
+  | 'VARIATION_VALUE_INVALID'
+  | 'FONT_WEIGHT_INVALID';
 
 export interface ValidationIssue {
   code: ValidationIssueCode;
@@ -66,6 +71,9 @@ export interface TextStyleNumericInput {
   align?: unknown;
   direction?: unknown;
   features?: unknown;
+  fallbacks?: unknown;
+  variations?: unknown;
+  fontWeight?: unknown;
 }
 
 /** التحقق من هندسة الصندوق — يغلق NEW-03-01 (NaN/Infinity/معدوم) */
@@ -120,6 +128,38 @@ export function validateStyleFields(style: TextStyleNumericInput): ValidationIss
   }
   if (style.direction !== undefined && style.direction !== 'rtl' && style.direction !== 'ltr') {
     issues.push({ code: 'DIRECTION_INVALID', field: 'direction' });
+  }
+  // PHASE 10 (S4-004): سلسلة الخطوط الاحتياطية — مصفوفة سلاسل (عائلات/مسارات)
+  const fbs = style.fallbacks;
+  if (fbs !== undefined) {
+    if (!Array.isArray(fbs) || fbs.some((f) => typeof f !== 'string' || f.length === 0 || f.length > 200)) {
+      issues.push({ code: 'FALLBACKS_INVALID', field: 'fallbacks' });
+    }
+  }
+  // PHASE 10 (NEW-03-06): محاور الخط المتغير — وسم wght-like وقيمة عددية محدودة
+  const vars = style.variations;
+  if (vars !== undefined) {
+    if (typeof vars !== 'object' || vars === null || Array.isArray(vars)) {
+      issues.push({ code: 'VARIATIONS_INVALID', field: 'variations' });
+    } else {
+      for (const [tag, value] of Object.entries(vars as Record<string, unknown>)) {
+        if (!/^[a-z0-9]{4}$/.test(tag)) {
+          issues.push({ code: 'VARIATION_AXIS_INVALID', field: 'variations' });
+        } else if (
+          typeof value !== 'number' ||
+          !Number.isFinite(value) ||
+          value < -10000 ||
+          value > 10000
+        ) {
+          issues.push({ code: 'VARIATION_VALUE_INVALID', field: 'variations' });
+        }
+      }
+    }
+  }
+  // PHASE 10 (FR-T4-006): وزن الخط — عدد محدود معقول (100..1000 عادة)
+  const fw = style.fontWeight;
+  if (fw !== undefined && (typeof fw !== 'number' || !Number.isFinite(fw) || fw < 1 || fw > 10000)) {
+    issues.push({ code: 'FONT_WEIGHT_INVALID', field: 'fontWeight' });
   }
   // PHASE 09 (FR-T4-005): ميزات OpenType — وسم OpenType حتى 4 محارف [A-Za-z0-9 ]
   // وقيمة عدد صحيح ≥ 0 (فهرس بديل). نمط حراسة P05-A08 letterSpacing: البوابة

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { splitRuns, visualRuns } from '@main/services/typesetting/bidi';
 import { ShapingService } from '@main/services/typesetting/shaping';
 import { TextLayoutEngine, layoutToSvg, unwrapOk } from '@main/services/typesetting/layout';
-import { NASKH } from '../helpers/context';
+import { NASKH, FONTS_DIR } from '../helpers/context';
 
 interface T1Entry {
   id: string;
@@ -223,6 +223,48 @@ async function runTier2(shaper: ShapingService): Promise<Record<string, unknown>
         digest[e.id] = { onW: on.width, offW: off.width };
         break;
       }
+      case 'fallbackTofuReported': {
+        // PHASE 10 (S4-004): اليابانية غير مغطاة في الخطين — التوفو مُعلن لا صامت
+        const res = unwrapOk(await engine.layout(e.text, { w: 500, h: 100 }, {
+          fontSize: e.size, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: false,
+        }));
+        expect(res.tofu).toBeDefined();
+        expect(res.tofu!.codepoints).toEqual([0x65e5, 0x672c, 0x8a9e]); // 日 本 語
+        expect(res.tofu!.count).toBe(3);
+        expect(res.tofu!.fellBack).toBe(false);
+        tick(4);
+        digest[e.id] = { cps: res.tofu!.codepoints.join(',') };
+        break;
+      }
+      case 'fallbackChainCovers': {
+        // PHASE 10 (S4-004): Ŋ (U+014A) يفتقده النسخ ويغطيه السنس (مسبَر) — السلسلة تنقذه
+        const SANS = join(FONTS_DIR, 'NotoSansArabic-VF.ttf');
+        const bare = unwrapOk(await engine.layout(e.text, { w: 300, h: 80 }, {
+          fontSize: e.size, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: false,
+        }));
+        expect(bare.tofu?.codepoints).toEqual([0x14a]); // توفو معلن بلا سلسلة
+        const rescued = unwrapOk(await engine.layout(e.text, { w: 300, h: 80 }, {
+          fontSize: e.size, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: false,
+          fallbacks: [SANS],
+        }));
+        expect(rescued.tofu).toBeUndefined(); // صفر gid-0 بعد الاحتياط
+        expect(rescued.lines[0]!.glyphs.some((g) => g.fontPath === SANS)).toBe(true);
+        expect(rescued.lines[0]!.width).toBeGreaterThan(bare.lines[0]!.width);
+        tick(5);
+        digest[e.id] = { rescued: true, w: +rescued.lines[0]!.width.toFixed(2) };
+        break;
+      }
+      case 'fallbackNoFalsePositive': {
+        // PHASE 10 (S4-004): ŭ يُفكّه HarfBuzz (تفكيك توافق) — لا إيجاب كاذب بعد التشكيل
+        const res = unwrapOk(await engine.layout(e.text, { w: 300, h: 80 }, {
+          fontSize: e.size, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: false,
+        }));
+        expect(res.tofu).toBeUndefined(); // كاشف gid-0 أعمى عن cmap (الحقيقة الأرضية)
+        expect(res.lines[0]!.glyphs.every((g) => g.gid !== 0)).toBe(true);
+        tick(3);
+        digest[e.id] = { tofu: 0 };
+        break;
+      }
       case 'marksZeroAdvance': {
         // S4-008 (PHASE 08): العلامات (حركات + نقاط النسخ المتحللة) صفرية التقدم،
         // تشارك عناقيد قواعدها، ولا تغير العرض إطلاقاً (نص مجرد بنفس العرض)
@@ -418,12 +460,12 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   return digest;
 }
 
-describe('P23/PL3-105: corpus الطباعة العربية الذهبي (56 مدخلاً × 3 مستويات)', () => {
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (59 مدخلاً × 3 مستويات)', () => {
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
     expect(corpus.tier1Bidi.length).toBe(18);
-    expect(corpus.tier2Shaping.length).toBe(23); // PHASE 08: +T2-13..20 · PHASE 09: +T2-21..23 (تبديل الميزات)
+    expect(corpus.tier2Shaping.length).toBe(26); // P08: +13..20 · P09: +21..23 · P10: +24..26 (تغطية/احتياط)
     expect(corpus.tier3Layout.length).toBe(15);
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(56); // PHASE 08+09
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(59); // P08+P09+P10
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);

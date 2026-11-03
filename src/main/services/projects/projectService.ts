@@ -28,6 +28,7 @@ import type {
   AutonomyLevel,
   StepState,
   JobRecord,
+  FontProfile,
 } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import { openProjectDb, jsonParse, newId } from '../../db/database';
@@ -510,6 +511,74 @@ export class ProjectService {
         ts: r.ts,
         revision: r.revision,
       }));
+    } finally {
+      db.close();
+    }
+  }
+
+  // ---- ملفات الخطوط (PHASE 10 — قبولية #9: font_profiles موصولة) ----
+
+  /** سرد ملفات الخطوط — projectId يُحقن عند القراءة (قاعدة لكل مشروع —
+   *  النمط المتبع في listHistory/listJobs: لا عمود project_id في المخطط). */
+  listFontProfiles(projectId: string): FontProfile[] {
+    const { db } = this.openProject(projectId);
+    try {
+      const rows = db.prepare(`SELECT * FROM font_profiles ORDER BY rowid ASC`).all() as any[];
+      return rows.map((r) => ({
+        id: r.id,
+        projectId,
+        name: r.name,
+        family: r.family,
+        size: r.size,
+        fallbackChain: jsonParse<string[]>(r.fallback_chain, []),
+      }));
+    } finally {
+      db.close();
+    }
+  }
+
+  /** نسخة بمرور قاعدة مفتوحة — لمسارات الوكيل/المسار الساخنة */
+  getFontProfiles(db: Database.Database, projectId: string): FontProfile[] {
+    const rows = db.prepare(`SELECT * FROM font_profiles ORDER BY rowid ASC`).all() as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      projectId,
+      name: r.name,
+      family: r.family,
+      size: r.size,
+      fallbackChain: jsonParse<string[]>(r.fallback_chain, []),
+    }));
+  }
+
+  /** إنشاء/تحديث ملف خط — سلسلة الاحتياط JSON عند حدود TEXT (نمط layers.bbox) */
+  upsertFontProfile(
+    projectId: string,
+    p: { id?: string; name: string; family: string; size: number; fallbackChain?: string[] },
+  ): FontProfile {
+    const { db } = this.openProject(projectId);
+    try {
+      const id = p.id ?? newId('fp');
+      db.prepare(
+        `INSERT INTO font_profiles (id, name, family, size, fallback_chain)
+         VALUES (@id, @name, @family, @size, @fallbackChain)
+         ON CONFLICT(id) DO UPDATE SET name=@name, family=@family, size=@size, fallback_chain=@fallbackChain`,
+      ).run({
+        id,
+        name: p.name,
+        family: p.family,
+        size: p.size,
+        fallbackChain: JSON.stringify(p.fallbackChain ?? []),
+      });
+      return { id, projectId, name: p.name, family: p.family, size: p.size, fallbackChain: p.fallbackChain ?? [] };
+    } finally {
+      db.close();
+    }
+  }
+
+  deleteFontProfile(projectId: string, id: string): void {
+    const { db } = this.openProject(projectId);
+    try {
+      db.prepare(`DELETE FROM font_profiles WHERE id = ?`).run(id);
     } finally {
       db.close();
     }
