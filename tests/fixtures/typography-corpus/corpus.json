@@ -1,6 +1,6 @@
 {
-  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 39 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: UAX#9-lite (ADR-0006) + مواصفات PL3-092/093/094/095.",
-  "version": 2,
+  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 45 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 التي أغلقها تبنّي bidi-js (S4-009) مع البدايات المطلقة expectStarts (S4-005).",
+  "version": 3,
   "tier1Bidi": [
     { "id": "T1-01", "text": "مرحبا بالعالم", "base": "rtl", "expectRuns": [["مرحبا بالعالم", "rtl"]] },
     { "id": "T1-02", "text": "hello world", "base": "rtl", "expectRuns": [["hello world", "ltr"]] },
@@ -13,7 +13,13 @@
     { "id": "T1-09", "text": "«اقتباس»", "base": "rtl", "expectRuns": [["«اقتباس»", "rtl"]] },
     { "id": "T1-10", "text": "123ABC", "base": "rtl", "expectRuns": [["123ABC", "ltr"]] },
     { "id": "T1-11", "text": "--- نص", "base": "rtl", "expectRuns": [["--- نص", "rtl"]] },
-    { "id": "T1-12", "text": "(نص)", "base": "rtl", "expectRuns": [["(نص)", "rtl"]] }
+    { "id": "T1-12", "text": "(نص)", "base": "rtl", "expectRuns": [["(نص)", "rtl"]] },
+    { "id": "T1-13", "text": "السعر ١٢٣٫٤٥ / 123.45", "base": "rtl", "defect": "S4-009", "expectRuns": [["السعر ", "rtl"], ["١٢٣٫٤٥", "ltr"], [" / ", "rtl"], ["123.45", "ltr"]], "expectStarts": [0, 6, 12, 15] },
+    { "id": "T1-14", "text": "٣،٥", "base": "rtl", "defect": "S4-009/PL3-097", "expectRuns": [["٣،٥", "ltr"]], "expectStarts": [0] },
+    { "id": "T1-15", "text": "مرحبا (عربي) world", "base": "ltr", "defect": "S4-009/N0", "expectRuns": [["مرحبا (عربي)", "rtl"], [" world", "ltr"]], "expectStarts": [0, 12] },
+    { "id": "T1-16", "text": "⁦hi!!!⁩ نص", "base": "rtl", "defect": "S4-009/X-isolates", "expectRuns": [["⁦", "rtl"], ["hi!!!", "ltr"], ["⁩ نص", "rtl"]], "expectStarts": [0, 1, 6] },
+    { "id": "T1-17", "text": "😀abc", "base": "rtl", "defect": "S4-009/astral", "expectRuns": [["😀", "rtl"], ["abc", "ltr"]], "expectStarts": [0, 2] },
+    { "id": "T1-18", "text": "خصم 100%", "base": "rtl", "defect": "S4-009/W2+W5", "expectRuns": [["خصم ", "rtl"], ["100", "ltr"], ["%", "rtl"]], "expectStarts": [0, 4, 7] }
   ],
   "tier2Shaping": [
     { "id": "T2-01", "kind": "basicArabic", "text": "سلام", "size": 24 },

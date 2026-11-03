@@ -103,3 +103,25 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   `ed107af` (P05): CI #41557875452 success; Windows Build & Smoke #41557875668 success.
   `d133788` (P06): CI #41560447930 success; Windows Build & Smoke #41560447966 success.
   No auto-merge (standing rule); PR deferred to stage completion per PR policy.
+
+- **2026-11-03 (session 4 — PHASE 07)**: Bidi engine landed with **10 real subagents**
+  (P07-A01..A07 analysis parallel; A08..A10 verification parallel). **bidi-js 1.1.0 adopted as the
+  sole UAX#9 authority** (ADR-0009, implements frozen P04-A05 decision): `bidi.ts` rewritten as a
+  thin wrapper — level-parity run splitting (absolute UTF-16 starts, S4-005), **full-L2 visual
+  composition** via `getReorderedIndices`, **astral pre-mask** (compensates upstream per-UTF-16-unit
+  typing — emoji participate in W/N/I via 2→2 class-true BMP stand-ins + NSM joiner), deprecated
+  embedding controls U+202A–U+202E neutralized (X9), orphan surrogates → deterministic ON, mirroring
+  never called (HarfBuzz owns it). Upstream L1.4 window bug dodged by per-line paragraph resolution
+  (windowed `getReorderSegments(start>0)` forbidden). bidi-js promoted transitive(dev)→**direct prod
+  dep pinned exact 1.1.0**; `layout.ts` zero-diff. **S4-009 CLOSED** (X-rules, W2/W4/W5/W7, N0, L1,
+  AN/EN — live probe «السعر ١٢٣٫٤٥ / 123.45» correct, corpus T1-13); **PL3-097 CLOSED** (U+060C=CS,
+  T1-14). Tests: bidi.test.ts 22 its + NEW bidi-parity.test.ts 3 its (vendored legacy vs wrapper,
+  whitelist = exactly 7 divergences) + corpus T1-13..18 with absolute expectStarts; 2 main-agent
+  expectation errors falsified by engine & corrected after direct probes (AL not R; LTR-base full
+  reversal is UAX#9-correct). One incident: failed python unicode_escape write truncated
+  bidi.test.ts to 0 bytes — fully rebuilt with reviewer conditions. Verification verdicts:
+  A08 PASS-WITH-CONDITIONS (ADR-0009 written; provenance d133788; س=AL + ٪=ET pin), A09
+  PASS-WITH-CONDITIONS (exact pin; orphan→ON; dir-alternation guard; UTF-16 contract), A10 PASS
+  (independent gates green). All conditions applied pre-commit. Gates: **typecheck 0/0 · lint
+  0 err/161 warn (baseline-exact) · 36 files / 355 tests · build 0**. Next: PHASE 08 (OpenType
+  shaping via harfbuzzjs — nominalGlyph/hExtents activation, S4-013 metrics start).

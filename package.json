@@ -21,6 +21,7 @@
   "dependencies": {
     "ag-psd": "^34.1.0",
     "better-sqlite3": "^13.0.3",
+    "bidi-js": "1.1.0",
     "fflate": "^0.8.3",
     "harfbuzzjs": "^1.6.4",
     "pdf-lib": "^1.17.1",

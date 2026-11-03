@@ -1,11 +1,13 @@
 // P23/PL3-105 — بطارية corpus الطباعة العربية الذهبي (إعادة بناء)
-// 39 مدخلاً × 3 مستويات (bidi/تشكيل/تنضيد) — يقرأ tests/fixtures/typography-corpus/corpus.json
+// 45 مدخلاً × 3 مستويات (bidi/تشكيل/تنضيد) — يقرأ tests/fixtures/typography-corpus/corpus.json
 // ويشغّل البطارية كاملة مرتين: الحتمية شرط (ملخص النتائج متطابق حرفياً).
 // المدخلات المرتبطة بعيوب: PL3-092/093/094/095/176 موسومة في الـfixture نفسه.
+// PHASE 07: T1-13..18 — مدخلات قواعد UAX#9 التي أغلقها تبنّي bidi-js (S4-009)
+// مع البدايات المطلقة expectStarts (S4-005).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { charClass, splitRuns, visualRuns } from '@main/services/typesetting/bidi';
+import { splitRuns, visualRuns } from '@main/services/typesetting/bidi';
 import { ShapingService } from '@main/services/typesetting/shaping';
 import { TextLayoutEngine, layoutToSvg, unwrapOk } from '@main/services/typesetting/layout';
 import { NASKH } from '../helpers/context';
@@ -15,6 +17,7 @@ interface T1Entry {
   text: string;
   base: 'rtl' | 'ltr';
   expectRuns: [string, 'rtl' | 'ltr'][];
+  expectStarts?: number[];
   defect?: string;
 }
 interface T2Entry {
@@ -55,6 +58,11 @@ async function runTier1(): Promise<Record<string, unknown>> {
     const runs = splitRuns(e.text, e.base);
     // 1) مطابقة البنية المتوقعة (نص + اتجاه لكل run)
     expect(runs.map((r) => [r.text, r.dir])).toEqual(e.expectRuns);
+    // 1ب) البدايات المطلقة (S4-005) — عند توفرها في المدخل
+    if (e.expectStarts) {
+      expect(runs.map((r) => r.start)).toEqual(e.expectStarts);
+      tick();
+    }
     // 2) لا فقدان: اتحاد الـruns = النص الأصلي
     expect(runs.map((r) => r.text).join('')).toBe(e.text);
     // 3) الترتيب البصري: معكوس للأساس RTL
@@ -115,7 +123,7 @@ async function runTier2(shaper: ShapingService): Promise<Record<string, unknown>
         const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'ltr' });
         const clusters = r.glyphs.map((g) => g.cluster);
         expect(clusters).toEqual([...clusters].sort((a, b) => a - b));
-        expect(charClass(e.text[0]!)).toBe('L'); // الأرقام (وفواصلها) تعرض LTR
+        expect(splitRuns(e.text, 'rtl')[0]!.dir).toBe('ltr'); // الأرقام (وفواصلها) تعرض LTR (AN/EN زمامية زوجية)
         tick(2);
         digest[e.id] = clusters.join(',');
         break;
@@ -303,12 +311,12 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   return digest;
 }
 
-describe('P23/PL3-105: corpus الطباعة العربية الذهبي (39 مدخلاً × 3 مستويات)', () => {
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (45 مدخلاً × 3 مستويات)', () => {
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
-    expect(corpus.tier1Bidi.length).toBe(12);
+    expect(corpus.tier1Bidi.length).toBe(18);
     expect(corpus.tier2Shaping.length).toBe(12);
     expect(corpus.tier3Layout.length).toBe(15);
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(39);
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(45);
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);

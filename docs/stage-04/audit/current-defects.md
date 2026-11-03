@@ -81,3 +81,10 @@ All other entries unchanged (OPEN, phases 06+ as scheduled).
 | P05-A10 INFO-1 | INFO | **CLOSED** | ZWSP/format-only text → 'empty' via hasVisibleInk policy |
 | **P06-D3** | NEW · MEDIUM | OPEN → PHASE 16 | TextSource.logicalToOriginal frame = sanitized text (CRLF +1 drift vs original) — compose sanitize-offsets when editor caret mapping lands |
 | P06-INFO-1 | NEW · INFO | OPEN | classifyText('\uD800') direct call → ok (sanitize is the boundary gate; engine path safe) |
+
+## Phase-07 status update (2026-11-03, session 4)
+
+| ID | Previous | Now | Evidence |
+|---|---|---|---|
+| S4-009 | MEDIUM · PARTIAL (W1 only, P06) | **CLOSED** | bidi-js 1.1.0 adopted as sole UAX#9 authority (ADR-0009): X-rules/isolates honored, W2/W4/W5/W7, N0 brackets, L1 trailing-whitespace, AN/EN split — live probe «السعر ١٢٣٫٤٥ / 123.45» now orders correctly (corpus T1-13); wrapper compensates 2 upstream defects (astral per-unit typing → pre-mask; windowed L1.4 → per-line paragraph resolution); parity harness proves whitelist = exactly 7 divergences from legacy, all spec-correct; 355/355 |
+| PL3-097 | MEDIUM · OPEN | **CLOSED** | U+060C = CS per UAX#9 (bidi-js): between Arabic-Indic digits folds the number into one LTR run (corpus T1-14 «٣،٥») + `٪`=ET pin test; header wording fixed (س=AL) |

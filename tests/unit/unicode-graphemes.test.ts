@@ -13,7 +13,7 @@ import {
   resolveW1Classes,
 } from '@shared/domain/unicode';import { normalizeTextSource } from '@shared/typesetting/model';
 import { classifyText } from '@shared/domain/validation';
-import { splitRuns, charClass } from '@main/services/typesetting/bidi';
+import { splitRuns, charTypeName } from '@main/services/typesetting/bidi';
 import { ShapingService } from '@main/services/typesetting/shaping';
 import { TextLayoutEngine, unwrapOk } from '@main/services/typesetting/layout';
 import { NASKH } from '../helpers/context';
@@ -115,7 +115,7 @@ describe('resolveW1Classes — شفافية NSM (S4-009 جزئياً)', () => {
     expect(eff).toEqual(['L', 'L', 'L', 'L']); // وراثة متسلسلة
   });
   it('P06-A10/D2: الحركات العربية NSM لا R — لا تعوم كـ run مستقل بعد قاعدة لاتينية', () => {
-    expect(charClass('\u064F')).toBe('N'); // كانت R (تلتقطها كتلة 06xx)
+    expect(charTypeName('\u064F')).toBe('NSM'); // كانت R (تلتقطها كتلة 06xx) — حقيقة bidi-js: علامة
     const runs = splitRuns('c\u064Fabc', 'rtl');
     expect(runs.filter((r) => r.dir === 'rtl').length).toBe(0); // لا run عربي عائم
     const latinRun = runs.find((r) => r.dir === 'ltr')!;
