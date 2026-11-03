@@ -139,7 +139,7 @@ export class ZenithBackend {
     this.pipelineRuntime = new PipelineRuntime({
       projects: this.projects,
       gateway: this.gateway,
-      shaper: null as any,
+      shaper: null,
       fontsDir,
       onEvent: (job, kind) => {
         if (kind === 'progress' || kind === 'job-completed' || kind === 'job-failed' || kind === 'job-paused') {
@@ -147,16 +147,23 @@ export class ZenithBackend {
         }
       },
     });
+    // S4-016 (إغلاق PHASE 09): مثيل ShapingService واحد مشترك — ipc والمسار
+    // والوكيل (كان الوكيل ينشئ نسخته الخاصة: تحميل خط مزدوج في كومة WASM)
     this.agent = new ZenithAgent(this.projects, this.gateway, this.pipelineRuntime, fontsDir, (s) => {
       this.win?.webContents.send(IPC.eventAgentState, s);
-    });
+    }, () => this.ensureShaper());
   }
 
   fontsDir: string;
 
+  /** P09-A09 D2: مذكرة وعد — نداءان متزامنان لا ينشئان نسختين من الخط في WASM */
+  private shaperPromise: Promise<ShapingService> | null = null;
   async ensureShaper(): Promise<ShapingService> {
-    if (!this.shaper) this.shaper = await ShapingService.create(join(this.fontsDir, 'NotoNaskhArabic-VF.ttf'));
-    return this.shaper;
+    if (!this.shaperPromise) {
+      this.shaperPromise = ShapingService.create(join(this.fontsDir, 'NotoNaskhArabic-VF.ttf'));
+      this.shaper = await this.shaperPromise;
+    }
+    return this.shaperPromise;
   }
 
   attachWindow(win: BrowserWindow): void {
@@ -404,8 +411,7 @@ export class ZenithBackend {
 
     // المسارات
     ipcMain.handle(IPC.pipelineRun, async (_e, req) => {
-      await this.ensureShaper();
-      (this.pipelineRuntime as any).deps.shaper = this.shaper;
+      this.pipelineRuntime.setShaper(await this.ensureShaper());
       return this.pipelineRuntime.run(req);
     });
     ipcMain.handle(IPC.pipelineControl, (_e, jobId, action, stepId) =>
@@ -418,8 +424,7 @@ export class ZenithBackend {
       const parsed = parseAgentCommand(req.command);
       log('agent command', { intent: parsed.intent, scope: parsed.scope });
       // مراجعة R2: مسارات الوكيل تحتاج المشكّل أيضاً (لا pipelineRun وحده)
-      await this.ensureShaper();
-      (this.pipelineRuntime as any).deps.shaper = this.shaper;
+      this.pipelineRuntime.setShaper(await this.ensureShaper());
       const res = await this.agent.executeCommand(parsed, {
         projectId: req.projectId,
         chapterId: req.chapterId,

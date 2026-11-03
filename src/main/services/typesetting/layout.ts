@@ -12,7 +12,7 @@
 //  · اللف: على مقتطفات أصلية (بلا إعادة بناء بفراغات مفردة) مع إزاحات UTF-16 مطلقة،
 //    والأسطر الجديدة تفاصل فقرات (بداية إغلاق S4-011 — الانهيار متعدد الفقرات).
 //  · التطبيع: NFC على الحدود والأصل محفوظ (FR-T4-002)؛ cacheKey حتمي (NFR-T4-001).
-import { ShapingService } from './shaping';
+import { ShapingService, type ShapeFeatureSpec } from './shaping';
 import { visualRuns, splitRuns } from './bidi';
 import {
   DEFAULT_TYPESET_STYLE,
@@ -56,10 +56,17 @@ export class TextLayoutEngine {
   /** P23/PL3-095: القياس لكل run اتجاهي على حدة ثم الجمع — تشكيل النص المختلط في
    *  مخزن واحد الاتجاه كان يعطي أشكال غليفات خاطئة وعرضاً أعلى بـ ~7% فيفشد autofit.
    *  (layoutLine كان يشكّل كل run باتجاهه أصلاً — القياس وحده كان يتجاوز نموذج الـ runs) */
-  private async measure(text: string, size: number, dir: 'rtl' | 'ltr' = 'rtl'): Promise<number> {
+  private async measure(
+    text: string,
+    size: number,
+    dir: 'rtl' | 'ltr' = 'rtl',
+    features?: ShapeFeatureSpec,
+  ): Promise<number> {
     let width = 0;
     for (const r of splitRuns(text, dir)) {
-      width += (await this.shaper.shape(r.text, { sizePx: size, fontPath: this.fontPath, direction: r.dir })).width;
+      width += (
+        await this.shaper.shape(r.text, { sizePx: size, fontPath: this.fontPath, direction: r.dir, features })
+      ).width;
     }
     return width;
   }
@@ -78,7 +85,12 @@ export class TextLayoutEngine {
     const shaped: { run: ShapedRun; runStart: number }[] = [];
     for (const r of vRuns) {
       shaped.push({
-        run: await this.shaper.shape(r.text, { sizePx: size, fontPath: this.fontPath, direction: r.dir }),
+        run: await this.shaper.shape(r.text, {
+          sizePx: size,
+          fontPath: this.fontPath,
+          direction: r.dir,
+          features: style.features,
+        }),
         runStart: r.start,
       });
     }
@@ -120,6 +132,7 @@ export class TextLayoutEngine {
     maxWidth: number,
     dir: 'rtl' | 'ltr',
     size: number,
+    features?: ShapeFeatureSpec,
   ): Promise<{ lines: WrapLine[]; maxW: number }> {
     const lines: WrapLine[] = [];
     let maxW = 0;
@@ -135,11 +148,11 @@ export class TextLayoutEngine {
           let j = i;
           while (j + 1 < tokens.length) {
             const cand = para.substring(tokens[i]!.s, tokens[j + 1]!.s + tokens[j + 1]!.w.length);
-            if ((await this.measure(cand, size, dir)) <= maxWidth) j++;
+            if ((await this.measure(cand, size, dir, features)) <= maxWidth) j++;
             else break;
           }
           const slice = para.substring(tokens[i]!.s, tokens[j]!.s + tokens[j]!.w.length);
-          const w = await this.measure(slice, size, dir);
+          const w = await this.measure(slice, size, dir, features);
           lines.push({ text: slice, offset: paraOffset + tokens[i]!.s });
           maxW = Math.max(maxW, w);
           i = j + 1;
@@ -174,7 +187,9 @@ export class TextLayoutEngine {
     }
     if (cls.cls === 'invalid') return { kind: 'invalid', issues: cls.issues };
 
-    const trySize = async (size: number) => this.tryWrap(src.logical, box.w, st.direction, size);
+    // PHASE 09: الميزات تُخيط عبر اللف/القياس أيضاً — قياس autofit يجب أن يرى
+    // نفس هندسة الميزات التي سيرسمها layoutLine وإلا انحرف البحث الثنائي.
+    const trySize = async (size: number) => this.tryWrap(src.logical, box.w, st.direction, size, st.features);
 
     let size = st.fontSize;
     const firstAttempt = await trySize(size);

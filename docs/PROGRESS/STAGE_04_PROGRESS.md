@@ -146,3 +146,24 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   build 0**. User directive honored: remote URL now carries the PAT persistently (no temp-file
   dance). Next: PHASE 09 (OpenType features per font — query + apply kern/mark/mkmk, acceptance
   #7).
+
+- **2026-11-03 (session 4, continued — PHASE 09)**: OpenType feature control landed with **10 real
+  subagents** (A01..A07 analysis probe-verified; A08..A10 verification — A08/A09 verdicts FAIL on
+  a REAL gate breach: the main agent had run bare `npx tsc --noEmit` (wrong config) instead of
+  canonical `npm run typecheck` (tsconfig.node+web, what CI runs) — 19 errors caught pre-push:
+  FEATURES_* codes missing from the ValidationIssueCode union, private-deps exposure from the
+  cast removal, byGid mis-typing; PLUS A09-D4 (harfbuzzjs silently truncates malformed tags →
+  loud validation + rejects-test added) and A09-D2 (ensureShaper race → promise-memoized).
+  Process rule recorded in ADR-0011: bare tsc is NOT the gate). **Landed:** fontFeatures()/
+  hasFeature() query (Face-based, deduped); shape(features) marshalling to hb.Feature[] (the
+  only accepted form); TypesetStyle.features threaded through layout→tryWrap→measure→layoutLine
+  (autofit = final geometry); validation gates (FEATURES_INVALID/TAG/VALUE); NEW-03-05 features
+  half CLOSED; **S4-016 CLOSED** (single ShapingService: setShaper injection, casts removed,
+  lint 161→158, memoized race); honest kern matrix (Latin both fonts; **Sans Arabic pairs real
+  (رمضان +4px@100); Naskh Arabic verified zero — both truths pinned**); feature-control.test.ts
+  13 its (default-invariance triple-equality, A-B-A′, mutation self-check, loud-tag-throw);
+  corpus T2-21..23 + features? field (53→56); ADR-0011; ADR-0009 deferrals documented (parity
+  test → Phase 17 visual sign-off; resolveW1Classes kept as domain utility). Gates (canonical):
+  **typecheck 0/0 · lint 0 err/158 warn (improved) · 39 files / 388 tests · build 0**. Next:
+  PHASE 10 (font registry/family resolution + coverage/fallback + font_profiles persistence —
+  S4-003/S4-004 + NEW-03-06 VF + acceptance #8/#9).

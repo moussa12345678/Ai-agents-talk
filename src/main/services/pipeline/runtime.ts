@@ -22,7 +22,9 @@ export class AwaitingUserError extends Error {
 export interface PipelineRuntimeDeps {
   projects: ProjectService;
   gateway: AiGateway;
-  shaper: ShapingService;
+  /** S4-016 (إغلاق PHASE 09): قابل للتأخير — يُحقن من ipc عبر ensureShaper
+   *  قبل أي تشغيل (لم يعد null-as-any يكذب على النظام النوعي). */
+  shaper: ShapingService | null;
   fontsDir: string;
   onEvent?: (job: JobRecord, kind: string, data: Record<string, unknown>) => void;
   persistEvent?: (projectId: string, jobId: string, kind: string, data: Record<string, unknown>) => void;
@@ -41,6 +43,11 @@ export class PipelineRuntime {
   lastJobId: string | null = null;
 
   constructor(private deps: PipelineRuntimeDeps) {}
+
+  /** S4-016 (إغلاق PHASE 09): حقن المشكّل المشترك — بدل كتابة deps الخاصة من ipc */
+  setShaper(shaper: ShapingService): void {
+    this.deps.shaper = shaper;
+  }
 
   listJobs(projectId: string): JobRecord[] {
     return this.deps.projects.listJobs(projectId);
@@ -440,6 +447,8 @@ export class PipelineRuntime {
       }
       case 'typesetting': {
         await withDb(async (db, pageId) => {
+          // S4-016: رفض صريح لا TypeError غامض لو شُغّل المسار بلا مشكّل
+          if (!shaper) throw new Error('pipeline typesetting: shaper not injected');
           const engine = new TextLayoutEngine(shaper, `${fontsDir}/NotoNaskhArabic-VF.ttf`);
           const page = projects.getPageById(db, pageId)!;
           const blocks = projects.getTextBlocks(db, pageId);
@@ -574,6 +583,7 @@ export class PipelineRuntime {
           // التصدير يجري مرة واحدة بعد كل الصفحات في Orchestrator؟ ننفذه لكل صفحة (ملف لكل صفحة)
           const { db } = projects.openProject(req.projectId);
           try {
+            if (!shaper) throw new Error('pipeline export: shaper not injected');
             const exportService = new ExportService(shaper, fontsDir);
             const page = projects.getPageById(db, ctx.pageId)!;
             const blocks = projects.getTextBlocks(db, ctx.pageId);

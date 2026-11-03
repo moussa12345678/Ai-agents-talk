@@ -28,6 +28,7 @@ interface T2Entry {
   half?: string;
   size: number;
   dir?: 'rtl' | 'ltr';
+  features?: Record<string, number>;
   defect?: string;
 }
 interface T3Entry {
@@ -167,6 +168,59 @@ async function runTier2(shaper: ShapingService): Promise<Record<string, unknown>
           tick();
         }
         digest[e.id] = { g: r.glyphs.length, w: +r.width.toFixed(2) };
+        break;
+      }
+      case 'featureToggleMark': {
+        // PHASE 09 (FR-T4-005): mark=0 يُصفّر إزاحات GPOS للعلامة — الهوية والتقدم
+        // والعرض محفوظة، والعرض يظل مساوياً للقاعدة المجردة (text2)
+        const on = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const off = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl', features: e.features });
+        const bare = await shaper.shape(e.text2!, { sizePx: e.size, direction: 'rtl' });
+        const mOn = on.glyphs.find((g) => g.xAdvance === 0)!;
+        const mOff = off.glyphs.find((g) => g.xAdvance === 0)!;
+        expect(mOn.xOffset).not.toBe(0); // GPOS فعّال افتراضياً (تحقق مسبق مضاد للفراغ)
+        expect(mOn.yOffset).not.toBe(0);
+        expect(mOff.gid).toBe(mOn.gid);
+        expect(mOff.xAdvance).toBe(0);
+        expect(mOff.xOffset).toBe(0); // الإيقاف صفّر الإزاحة تماماً
+        expect(mOff.yOffset).toBe(0);
+        expect(off.width).toBe(on.width);
+        expect(off.width).toBe(bare.width); // العلامات بلا أثر عرضي أصلاً
+        tick(8);
+        digest[e.id] = { on: [mOn.xOffset, mOn.yOffset], w: off.width };
+        break;
+      }
+      case 'featureToggleRlig': {
+        // PHASE 09 (FR-T4-005): rlig=0 يفكّ زوج لام-ألف — الوصل (init/fina) يبقى
+        // والعرض يتغير لكنه يظل أضيق من مجموع المفردَين
+        const on = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const off = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl', features: e.features });
+        const lamAlone = await shaper.shape('ل', { sizePx: e.size, direction: 'rtl' });
+        const alefAlone = await shaper.shape('ا', { sizePx: e.size, direction: 'rtl' });
+        expect(off.glyphs.length).toBe(on.glyphs.length); // غليفان في الحالتين
+        expect(off.glyphs.every((g) => g.gid > 0)).toBe(true);
+        expect(off.glyphs.map((g) => g.gid).join(',')).not.toBe(on.glyphs.map((g) => g.gid).join(','));
+        // الوصل باقٍ — ليس الشكل المعزول
+        const offLam = off.glyphs.filter((g) => g.cluster === 0)[0]!;
+        const offAlef = off.glyphs.filter((g) => g.cluster === 1)[0]!;
+        expect(offLam.gid).not.toBe(lamAlone.glyphs[0]!.gid);
+        expect(offAlef.gid).not.toBe(alefAlone.glyphs[0]!.gid);
+        expect(off.width).not.toBe(on.width);
+        expect(off.width).toBeLessThan(lamAlone.width + alefAlone.width);
+        tick(8);
+        digest[e.id] = { onW: on.width, offW: off.width };
+        break;
+      }
+      case 'featureToggleKern': {
+        // PHASE 09 (FR-T4-005): kern=0 يوسّع السطر اللاتيني (أزواج حقيقية في الخطين
+        // المودعين — تحقق P09-A04) — والهويات لا تتغير (الأثر في التقدمات فقط)
+        const on = await shaper.shape(e.text, { sizePx: e.size, direction: e.dir ?? 'ltr' });
+        const off = await shaper.shape(e.text, { sizePx: e.size, direction: e.dir ?? 'ltr', features: e.features });
+        expect(off.width).toBeGreaterThan(on.width);
+        expect(off.width - on.width).toBeGreaterThanOrEqual(e.size * 0.05); // هامش 5×+
+        expect(off.glyphs.map((g) => g.gid)).toEqual(on.glyphs.map((g) => g.gid));
+        tick(3);
+        digest[e.id] = { onW: on.width, offW: off.width };
         break;
       }
       case 'marksZeroAdvance': {
@@ -364,12 +418,12 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   return digest;
 }
 
-describe('P23/PL3-105: corpus الطباعة العربية الذهبي (53 مدخلاً × 3 مستويات)', () => {
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (56 مدخلاً × 3 مستويات)', () => {
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
     expect(corpus.tier1Bidi.length).toBe(18);
-    expect(corpus.tier2Shaping.length).toBe(20); // PHASE 08: +T2-13..20 (لام-ألف/وصل/علامات)
+    expect(corpus.tier2Shaping.length).toBe(23); // PHASE 08: +T2-13..20 · PHASE 09: +T2-21..23 (تبديل الميزات)
     expect(corpus.tier3Layout.length).toBe(15);
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(53); // PHASE 08
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(56); // PHASE 08+09
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);

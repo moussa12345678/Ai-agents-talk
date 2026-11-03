@@ -24,7 +24,10 @@ export type ValidationIssueCode =
   | 'TEXT_TOO_LONG'
   | 'TEXT_CONTROL_CHARS'
   | 'TEXT_NOT_STRING'
-  | 'FONT_FAMILY_INVALID';
+  | 'FONT_FAMILY_INVALID'
+  | 'FEATURES_INVALID'
+  | 'FEATURE_TAG_INVALID'
+  | 'FEATURE_VALUE_INVALID';
 
 export interface ValidationIssue {
   code: ValidationIssueCode;
@@ -62,6 +65,7 @@ export interface TextStyleNumericInput {
   letterSpacing?: unknown;
   align?: unknown;
   direction?: unknown;
+  features?: unknown;
 }
 
 /** التحقق من هندسة الصندوق — يغلق NEW-03-01 (NaN/Infinity/معدوم) */
@@ -116,6 +120,23 @@ export function validateStyleFields(style: TextStyleNumericInput): ValidationIss
   }
   if (style.direction !== undefined && style.direction !== 'rtl' && style.direction !== 'ltr') {
     issues.push({ code: 'DIRECTION_INVALID', field: 'direction' });
+  }
+  // PHASE 09 (FR-T4-005): ميزات OpenType — وسم OpenType حتى 4 محارف [A-Za-z0-9 ]
+  // وقيمة عدد صحيح ≥ 0 (فهرس بديل). نمط حراسة P05-A08 letterSpacing: البوابة
+  // قبل وصول مستهلكين — المدخل الفاسد يُرفض مصنَّفاً لا TypeError خام من WASM.
+  const feats = style.features;
+  if (feats !== undefined) {
+    if (typeof feats !== 'object' || feats === null || Array.isArray(feats)) {
+      issues.push({ code: 'FEATURES_INVALID', field: 'features' });
+    } else {
+      for (const [tag, value] of Object.entries(feats as Record<string, unknown>)) {
+        if (!/^[A-Za-z0-9 ]{1,4}$/.test(tag)) {
+          issues.push({ code: 'FEATURE_TAG_INVALID', field: 'features' });
+        } else if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 0xffff) {
+          issues.push({ code: 'FEATURE_VALUE_INVALID', field: 'features' });
+        }
+      }
+    }
   }
   return issues;
 }

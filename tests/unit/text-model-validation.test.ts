@@ -184,4 +184,23 @@ describe('engine.layout — الناتج المصنَّف على الحدود (�
     const notStr = await engine.layout(null as unknown as string, { w: 100, h: 50 }, { fontSize: 18 });
     expect(notStr.kind === 'invalid' && notStr.issues.some((i) => i.code === 'TEXT_NOT_STRING')).toBe(true);
   });
+
+  it('PHASE 09 (FR-T4-005): بوابات features — غير كائن/وسم فاسد/قيمة غير صحيحة → رفض مصنَّف', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    // ليس كائناً
+    const arr = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, features: ['kern'] as never });
+    expect(arr.kind === 'invalid' && arr.issues.some((i) => i.code === 'FEATURES_INVALID')).toBe(true);
+    // وسم أطول من 4 محارف
+    const tag = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, features: { toolong: 0 } });
+    expect(tag.kind === 'invalid' && tag.issues.some((i) => i.code === 'FEATURE_TAG_INVALID')).toBe(true);
+    // قيمة غير صحيحة / سالبة
+    const val = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, features: { kern: 1.5 } });
+    expect(val.kind === 'invalid' && val.issues.some((i) => i.code === 'FEATURE_VALUE_INVALID')).toBe(true);
+    const neg = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, features: { kern: -1 } });
+    expect(neg.kind === 'invalid' && neg.issues.some((i) => i.code === 'FEATURE_VALUE_INVALID')).toBe(true);
+    // والصالح يمر (kern=0 ميزة مشروعة)
+    const ok = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, features: { kern: 0 } });
+    expect(ok.kind).toBe('ok');
+  });
 });

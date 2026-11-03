@@ -11,6 +11,16 @@ import type { FontMetrics } from '@shared/typesetting/model';
 
 export type { ShapedGlyph, ShapedRun };
 
+/** دعم ميزات OpenType في خط (وسوم GSUB/GPOS، مُزالة التكرار) — PHASE 09 (FR-T4-005) */
+export interface FontFeatureSupport {
+  gsub: string[];
+  gpos: string[];
+}
+
+/** مواصفة الميزات للتشكيل: وسوم ← قيم (0=إيقاف، 1=تشغيل، n=فهرس بديل) — ADR-0011.
+ *  الغائب/الفارغ = الميزات الافتراضية الكاملة (سلوك ما قبل PHASE 09 بالضبط). */
+export type ShapeFeatureSpec = Record<string, number> | Array<{ tag: string; value?: number }>;
+
 // استيراد ديناميكي محمي ثنائي البيئة:
 // - في Vitest/ESM: dynamic import مباشر (تعرفه vite وتحوّله)
 // - في حزمة Electron (CJS عبر esbuild): يعرّف بناء البناء globalThis.__zenithDynamicImport
@@ -100,13 +110,37 @@ export class ShapingService {
     return f.metrics;
   }
 
+  /** ميزات OpenType المدعومة في الخط (GSUB/GPOS) — STAGE 04 · PHASE 09 (FR-T4-005).
+   *  الاستعلام عبر face.getTableFeatureTags (على Face لا Font — تحقق P08-A01/P09-A01)؛
+   *  الوسوم تتكرر بمقدار سجلات script/language فتُزال التكرارات. خط بلا جداول
+   *  مقروءة يعيد {[],[]} معلنة لا قيمة مزيّفة. */
+  async fontFeatures(fontPath?: string): Promise<FontFeatureSupport> {
+    const { face } = await this.font(fontPath ?? this.fallbackFontPath);
+    try {
+      const gsub = [...new Set((face.getTableFeatureTags('GSUB') ?? []) as string[])];
+      const gpos = [...new Set((face.getTableFeatureTags('GPOS') ?? []) as string[])];
+      return { gsub, gpos };
+    } catch {
+      return { gsub: [], gpos: [] };
+    }
+  }
+
+  /** هل يدعم الخط ميزةً ما؟ (table غائب = البحث في الجدولين) — PHASE 09 */
+  async hasFeature(tag: string, table?: 'GSUB' | 'GPOS', fontPath?: string): Promise<boolean> {
+    const f = await this.fontFeatures(fontPath);
+    if (table === 'GSUB') return f.gsub.includes(tag);
+    if (table === 'GPOS') return f.gpos.includes(tag);
+    return f.gsub.includes(tag) || f.gpos.includes(tag);
+  }
+
   /**
    * تشكيل نص واحد الاتجاه. HarfBuzz يعيد glyphs بالترتيب البصري (يسار→يمين) للاتجاهين.
    * scale = حجم الخط بالبكسل → التقدمات (advances) بالبكسل مباشرة (تمت معايرته عملياً).
+   * PHASE 09: features يتحكم في ميزات OpenType أثناء التشكيل (kern/mark/mkmk/rlig/…).
    */
   async shape(
     text: string,
-    opts: { sizePx: number; fontPath?: string; direction?: 'rtl' | 'ltr' },
+    opts: { sizePx: number; fontPath?: string; direction?: 'rtl' | 'ltr'; features?: ShapeFeatureSpec },
   ): Promise<ShapedRun> {
     const { font } = await this.font(opts.fontPath ?? this.fallbackFontPath);
     font.setScale(opts.sizePx, opts.sizePx);
@@ -124,7 +158,26 @@ export class ShapingService {
     } catch {
       /* إصدارات أقدم بلا setDirection — يبقى التخمين */
     }
-    this.hb.shape(font, buf);
+    // PHASE 09 (FR-T4-005): تحويل المواصفة إلى hb.Feature[] — تحكم حقيقي يصل إلى
+    // HarfBuzz (harfbuzzjs يقبل hb.Feature فقط؛ الكائنات العادية ترمي — تحقق P09-A01).
+    // الغائب/الفارغ = undefined = الميزات الافتراضية الكاملة (سلوك اليوم بالضبط —
+    // حارس عدم الانحدار في feature-control.test.ts يثبت التطابق بالبايت).
+    let hbFeatures: unknown[] | undefined;
+    if (opts.features != null) {
+      const entries: Array<[string, number]> = Array.isArray(opts.features)
+        ? opts.features.map((f) => [f.tag, f.value ?? 1])
+        : Object.entries(opts.features);
+      // تحقق الوسم هنا لا في harfbuzzjs: hb_tag يقتطع >4 محارف ويقنّع غير ASCII
+      // صامتاً (تحقق P09-A09 D4) — نرمي بوضوح بدل no-op كاذب (لا تايبوغرافيا مزيّفة).
+      for (const [tag] of entries) {
+        if (!/^[A-Za-z0-9 ]{1,4}$/.test(tag)) {
+          throw new Error(`shape(): وسم ميزة OpenType غير صالح: ${JSON.stringify(tag)}`);
+        }
+      }
+      hbFeatures = entries.map(([tag, value]) => new this.hb.Feature(tag, value));
+      if (hbFeatures.length === 0) hbFeatures = undefined;
+    }
+    this.hb.shape(font, buf, hbFeatures);
     const infos = buf.getGlyphInfos() as any[];
     const poss = buf.getGlyphPositions() as any[];
     const glyphs: ShapedGlyph[] = infos.map((gi, i) => ({

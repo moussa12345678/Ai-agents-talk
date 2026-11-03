@@ -42,10 +42,20 @@ export class ZenithAgent {
     private pipelines: PipelineRunner,
     private fontsDir: string,
     private onStateChange: (s: AgentState) => void = () => {},
+    /** S4-016 (إغلاق PHASE 09): مصدر المشكّل المشترك (ipc) — الغائب = إنشاء
+     *  خاص (توافق رجعياً للاختبارات المباشرة). */
+    private ensureShaper?: () => Promise<ShapingService>,
   ) {}
 
   getState(): AgentState {
     return { ...this.state };
+  }
+
+  /** S4-016: مشكّل واحد مشترك عبر الحقن إن توفر — وإلا إنشاء خاص (اختبارات) */
+  private async acquireShaper(): Promise<ShapingService> {
+    return this.ensureShaper
+      ? this.ensureShaper()
+      : ShapingService.create(`${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
   }
 
   setAutonomy(level: AutonomyLevel): AgentState {
@@ -211,7 +221,7 @@ export class ZenithAgent {
       case 'fix-formatting': {
         this.patch({ running: true, task: 'typesetting', phase: 'EXECUTE' });
         try {
-          if (!this.shaper) this.shaper = await ShapingService.create(`${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
+          if (!this.shaper) this.shaper = await this.acquireShaper();
           const engine = new TextLayoutEngine(this.shaper, `${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
           const pages = this.scopePages(projectId, ctx, parsed.scope);
           for (const pageId of pages) {
@@ -325,7 +335,7 @@ export class ZenithAgent {
       }
       case 'bubble-fit': {
         if (!ctx.pageId) return { note: 'حدد صفحة ومنطقة أولاً.' };
-        if (!this.shaper) this.shaper = await ShapingService.create(`${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
+        if (!this.shaper) this.shaper = await this.acquireShaper();
         const { db } = this.projects.openProject(projectId);
         try {
           const blocks = this.projects.getTextBlocks(db, ctx.pageId);

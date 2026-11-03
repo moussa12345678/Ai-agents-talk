@@ -31,6 +31,11 @@ export interface TypesetStyle extends TextStyle {
   padding?: Padding;
   effects?: TextEffectStack;
   fallbacks?: string[];
+  /** ميزات OpenType للتشكيل: وسم ← قيمة (0=إيقاف، 1=تشغيل، n=بديل) — PHASE 09
+   *  (FR-T4-005، ADR-0011). الغائب = الميزات الافتراضية الكاملة (سلوك اليوم).
+   *  يدخل styleHash تلقائياً (يبقى في ...core — JSON.stringify يسقط undefined
+   *  فبصمة المسار الافتراضي لا تتغير بتاتاً). */
+  features?: Record<string, number>;
 }
 
 export const DEFAULT_TYPESET_STYLE: TypesetStyle = DEFAULT_TEXT_STYLE;
