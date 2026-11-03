@@ -10,6 +10,7 @@
 // أي مرآة يدوية مسبقة تنتج مرآة مزدوجة خاطئة.
 
 import type { BidiRun } from '@shared/typesetting/model';
+import { resolveW1Classes } from '@shared/domain/unicode';
 export type { BidiRun };
 
 const RTL_RANGES: [number, number][] = [
@@ -24,6 +25,10 @@ const RTL_RANGES: [number, number][] = [
 
 export function charClass(ch: string): 'R' | 'L' | 'N' {
   const c = ch.codePointAt(0) ?? 0;
+  // PHASE 06 (P06-A10/D2): العلامات الممزوجة (Mn/Mc/Me — ومنها الحركات 064B-065F)
+  // صنفها UAX#9 = NSM لا R — كانت تلتقطها كتلة 0600-06FF فتعوم كـ run مستقل
+  // («cـُabc»: الضمة كانت تنفصل runَ rtl خاصاً). الآن W1 في splitRuns يورّثها صنف قاعدتها.
+  if (/\p{M}/u.test(ch)) return 'N';
   // الأرقام أولاً (بما فيها الهندية داخل الكتلة العربية 0660-0669 و06F0-06F9): تعرض LTR
   // P23/PL3-092: ٫ (066B) و ٬ (066C) فاصلا/فاصل آلاف الأرقام العربية صنفهما UAX#9 = AN
   // (ليسا R) — تصنيفهما R كان يكسر الرقم: «٣٫١٤» يعرض «١٤٫٣» أي 14.3!
@@ -51,7 +56,11 @@ export function charClass(ch: string): 'R' | 'L' | 'N' {
  */
 export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl', offset = 0): BidiRun[] {
   const chars = [...line];
-  const classes = chars.map(charClass);
+  const rawClasses = chars.map(charClass);
+  // PHASE 06 · W1/NSM (UAX#9): العلامة الممزوجة ترث صنف ما قبلها (وعند البداية اتجاه الفقرة)
+  // — وإلا انقسمت عن قاعدتها عند حد اتجاه متعاكس («abc\u0301 عربي»: العلامة اللاتينية كانت
+  // تسقط في run عربي فتنفصل عن قاعدتها — جزء من S4-009)
+  const classes = resolveW1Classes(chars, rawClasses, base);
   // إزاحات UTF-16 لكل نقطة ترميز (i => بداية الحرف بوحدات UTF-16 داخل السطر)
   const u16: number[] = [];
   let u = 0;

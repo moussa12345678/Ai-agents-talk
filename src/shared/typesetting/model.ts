@@ -8,6 +8,7 @@ import { DEFAULT_TEXT_STYLE } from '../domain/types';
 import type { TextEffectStack } from '../editor/ballon';
 import type { ValidationIssue } from '../domain/validation';
 import { sanitizeText } from '../domain/validation';
+import { normalizeWithMap } from '../domain/unicode';
 
 /** نسخة المحرك — مفتاح جزئي لكل كاش/حتمية (NFR-T4-001) */
 export const ENGINE_VERSION = 'stage4-1.0.0';
@@ -32,17 +33,20 @@ export interface TypesetStyle extends TextStyle {
 
 export const DEFAULT_TYPESET_STYLE: TypesetStyle = DEFAULT_TEXT_STYLE;
 
-/** المصدر النصي: الأصل محفوظ لا يُمس، والمنطقي = أصل معقَّم + NFC (FR-T4-002، بداية إغلاق S4-012) */
+/** المصدر النصي: الأصل محفوظ لا يُمس، والمنطقي = أصل معقَّم + NFC مع خريطة النطاقات الأصلية (FR-T4-002 — إغلاق S4-012) */
 export interface TextSource {
   original: string;
   logical: string;
   form: 'NFC';
+  /** لكل وحدة UTF-16 منطقية: نطاق عنقودها في الأصل [بداية، نهاية) — تنقّل المؤشر بين الطبقتين */
+  logicalToOriginal: Array<[number, number]>;
 }
 
-/** سياسة التطبيع غير المدمرة: NFC للنص المنطقي، والأصل يبقى باقياً كما ورد */
+/** سياسة التطبيع غير المدمرة: NFC لكل عنقود + خريطة المنطقي←الأصل، والأصل يبقى باقياً كما ورد */
 export function normalizeTextSource(text: string): TextSource {
-  const logical = sanitizeText(text).normalize('NFC');
-  return { original: text, logical, form: 'NFC' };
+  const sanitized = sanitizeText(text);
+  const { logical, logicalToOriginal } = normalizeWithMap(sanitized);
+  return { original: text, logical, form: 'NFC', logicalToOriginal };
 }
 
 // ---------------------------------------------------------------------------

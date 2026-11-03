@@ -4,6 +4,8 @@
 // لا بجواب صامت خاطئ. يغلق: NEW-03-01 (هندسة NaN → overflow=false)،
 // NEW-03-02 (نص فارغ يصغّر الخط ويُحفظ)، NEW-03-03 (قيم معدومة «نجاح» منحرف).
 
+import { hasVisibleInk } from './unicode';
+
 export type ValidationIssueCode =
   | 'BOX_NOT_FINITE'
   | 'BOX_NON_POSITIVE'
@@ -142,7 +144,9 @@ export type TextClass =
  */
 export function classifyText(text: string): TextClass {
   if (text.length === 0) return { cls: 'empty' };
-  if (text.trim().length === 0) return { cls: 'empty' };
+  // PHASE 06: سياسة الحبر المرئي — فراغات فقط أو محارف تنسيقية فقط (ZWSP/ZWJ/ZWNJ/BOM)
+  // بلا حبر قابل للعرض → «فارغ» (يغلق ملاحظة P05-A10 INFO-1: ZWSP كان يعبُر للتنضيد بغليف معدوم التقدم)
+  if (!hasVisibleInk(text)) return { cls: 'empty' };
   if (text.length > TEXT_MAX_LENGTH) {
     return { cls: 'invalid', issues: [{ code: 'TEXT_TOO_LONG', field: 'text' }] };
   }

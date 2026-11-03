@@ -71,3 +71,13 @@ to Phases 05–19 under the Root-Cause Repair Protocol). Every entry carries fil
 | — (new) | — | 2 LOW hardening notes from A10 | letterSpacing/enum validation (fixed pre-commit); layout(null) classified rejection (fixed) |
 
 All other entries unchanged (OPEN, phases 06+ as scheduled).
+
+## Phase-06 status update (2026-11-03, session 3)
+
+| ID | Previous | Now | Evidence |
+|---|---|---|---|
+| S4-012 | MEDIUM · PARTIAL (P05) | **CLOSED** | Full non-destructive policy: boundary sanitize + per-grapheme NFC + logicalToOriginal map (unicode.ts normalizeWithMap; model.ts TextSource); zero divergence vs whole-string NFC proven on battery incl. jamo/singleton decomposables |
+| S4-009 (mark-split part) | MEDIUM · OPEN | **PARTIAL→W1 closed** | W1/NSM transparency in splitRuns; D1 chain-inheritance + D2 harakat-NSM fixed with regression tests (P06-A10). Remaining S4-009 scope (U+060C→CS, AN/EN split, N0, X-rules) → PHASE 07 |
+| P05-A10 INFO-1 | INFO | **CLOSED** | ZWSP/format-only text → 'empty' via hasVisibleInk policy |
+| **P06-D3** | NEW · MEDIUM | OPEN → PHASE 16 | TextSource.logicalToOriginal frame = sanitized text (CRLF +1 drift vs original) — compose sanitize-offsets when editor caret mapping lands |
+| P06-INFO-1 | NEW · INFO | OPEN | classifyText('\uD800') direct call → ok (sanitize is the boundary gate; engine path safe) |
