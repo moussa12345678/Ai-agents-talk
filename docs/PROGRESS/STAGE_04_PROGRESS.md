@@ -235,3 +235,7 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   build 0**. ADR-0013 written. Next: PHASE 12 (line metrics/spacing — lineHeight threading
   at regionOps sites + justify/kashida + measure-fallback parity F4 + inscribed-geometry
   fitting S4-007 — acceptance #11/#12).
+
+- **2026-11-03 (session 5, CI evidence — PHASE 11)**: `8e60f01` (P11): CI #53 success;
+  Windows Build & Smoke #32 success. Session-5 head count: 2/2 batches dual-platform green.
+  No auto-merge (standing rule); PR deferred to stage completion per PR policy.
