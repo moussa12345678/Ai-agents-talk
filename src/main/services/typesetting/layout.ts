@@ -1,42 +1,49 @@
 // TextLayoutEngine — اللف + المحاذاة + AutoFit (بحث ثنائي — نمط Koharu) + تنقيط SVG (PHASE 17)
-import { ShapingService, type ShapedRun } from './shaping';
+//
+// STAGE 04 · PHASE 05 (النموذج الموحد — ADR-0008):
+//  · النمط: TypesetStyle (Partial في الدخول يُدمج بالافتراضيات — صفوف قواعد البيانات القديمة
+//    والاستدعاءات الجزئية تعمل بلا مفاجآت، والقيم الموجودة الفاسدة تُرفض لا تُصالح صامتة).
+//  · الناتج: LayoutOutcome مصنَّف — ok / empty / invalid. المدخل الفارغ لا يمر عبر autofit
+//    فيُصغَّر ويُحفظ (NEW-03-02)، والهندسة NaN/المعدومة تُرفض بصوت عالٍ (NEW-03-01/03).
+//  · العناقيد: absCluster = BidiRun.start المطلق + عنقود الغليف — خريطة نص↔غليف كاملة
+//    للمؤشر/الاختبار (S4-005).
+//  · yOffset: يُحترم الآن (y = baselineY − yOffset) — إغلاق مبكر لـ S4-002 كان يُسقط
+//    إزاحة العلامات فتضيع 40% من الغليفات المُشكَّلة (الشدّة/الفتحة ونقاط الحروف).
+//  · اللف: على مقتطفات أصلية (بلا إعادة بناء بفراغات مفردة) مع إزاحات UTF-16 مطلقة،
+//    والأسطر الجديدة تفاصل فقرات (بداية إغلاق S4-011 — الانهيار متعدد الفقرات).
+//  · التطبيع: NFC على الحدود والأصل محفوظ (FR-T4-002)؛ cacheKey حتمي (NFR-T4-001).
+import { ShapingService } from './shaping';
 import { visualRuns, splitRuns } from './bidi';
+import {
+  DEFAULT_TYPESET_STYLE,
+  buildCacheKey,
+  normalizeTextSource,
+  type LayoutBox,
+  type TypesetStyle,
+  type LineLayout,
+  type PositionedGlyph,
+  type TextLayoutResult,
+  type LayoutOutcome,
+  type ShapedRun,
+} from '@shared/typesetting/model';
+import { validateTextBox, validateStyleFields, classifyText, type ValidationIssue } from '@shared/domain/validation';
 
-export interface LayoutBox {
-  w: number;
-  h: number;
-}
+// إعادة تصدير الأنواع من النموذج الموحد — توافق مواقع الاستيراد القديمة
+export type {
+  LayoutBox,
+  TypesetStyle,
+  LineLayout,
+  PositionedGlyph,
+  TextLayoutResult,
+  LayoutOutcome,
+} from '@shared/typesetting/model';
+export { unwrapOk, ENGINE_VERSION, buildCacheKey } from '@shared/typesetting/model';
 
-export interface LayoutStyle {
-  fontSize: number;
-  minFontSize: number;
-  lineHeight: number; // معامل (مثال 1.6)
-  align: 'start' | 'center' | 'end';
-  direction: 'rtl' | 'ltr';
-  autofit: boolean;
-}
-
-export interface PositionedGlyph {
-  x: number; // يسار الصندوق
-  y: number; // خط الأساس
-  gid: number;
-  cluster: number;
-  advance: number;
-}
-
-export interface LineLayout {
-  glyphs: PositionedGlyph[];
-  segments: { text: string; x: number; width: number; dir: 'rtl' | 'ltr' }[];
-  width: number;
-  baselineY: number;
-  fontSize: number;
-}
-
-export interface TextLayoutResult {
-  lines: LineLayout[];
-  fontSize: number;
-  overflow: boolean;
-  heightPx: number;
+interface WrapLine {
+  /** نص السطر — مقتطع من المنطقي كما هو */
+  text: string;
+  /** بدايته — إزاحة UTF-16 مطلقة في النص المنطقي */
+  offset: number;
 }
 
 export class TextLayoutEngine {
@@ -56,18 +63,23 @@ export class TextLayoutEngine {
     return width;
   }
 
-  /** تخطيط سطر واحد: runs بصرية ← تشكيل ← مواضع L→R + محاذاة داخل الصندوق */
+  /** تخطيط سطر واحد: runs بصرية ← تشكيل ← مواضع L→R + محاذاة داخل الصندوق.
+   *  lineOffset: إزاحة السطر المطلقة — تجعل كل absCluster فهرساً مطلقاً في النص المنطقي. */
   private async layoutLine(
     line: string,
+    lineOffset: number,
     box: LayoutBox,
-    style: LayoutStyle,
+    style: TypesetStyle,
     size: number,
     baselineY: number,
   ): Promise<LineLayout> {
-    const vRuns = visualRuns(line, style.direction);
-    const shaped: { run: ShapedRun; startText: string }[] = [];
+    const vRuns = visualRuns(line, style.direction, lineOffset);
+    const shaped: { run: ShapedRun; runStart: number }[] = [];
     for (const r of vRuns) {
-      shaped.push({ run: await this.shaper.shape(r.text, { sizePx: size, fontPath: this.fontPath, direction: r.dir }), startText: r.text });
+      shaped.push({
+        run: await this.shaper.shape(r.text, { sizePx: size, fontPath: this.fontPath, direction: r.dir }),
+        runStart: r.start,
+      });
     }
     const lineWidth = shaped.reduce((s, x) => s + x.run.width, 0);
     // المحاذاة المنطقية: start = يمين للـ RTL / يسار للـ LTR
@@ -81,62 +93,104 @@ export class TextLayoutEngine {
     }
     const glyphs: PositionedGlyph[] = [];
     const segments: LineLayout['segments'] = [];
-    for (const { run } of shaped) {
+    for (const { run, runStart } of shaped) {
       segments.push({ text: run.text, x, width: run.width, dir: run.direction });
       let gx = x;
       for (const g of run.glyphs) {
-        glyphs.push({ x: gx + g.xOffset, y: baselineY, gid: g.gid, cluster: g.cluster, advance: g.xAdvance });
+        // S4-002 (إغلاق مبكر — كان من نصيب PHASE 08): yOffset يُحترم —
+        // الإزاحة الرأسية للعلامة (فوق خط الأساس في فضاء الخط) تنزل من baselineY.
+        glyphs.push({
+          x: gx + g.xOffset,
+          y: baselineY - g.yOffset,
+          gid: g.gid,
+          absCluster: runStart + g.cluster,
+          advance: g.xAdvance,
+        });
         gx += g.xAdvance;
       }
       x += run.width;
     }
-    return { glyphs, segments, width: lineWidth, baselineY, fontSize: size };
+    return { glyphs, segments, width: lineWidth, baselineY, fontSize: size, text: line, logicalStart: lineOffset };
   }
 
-  /** التخطيط الكامل مع AutoFit ثنائي البحث (أكبر حجم يلائم الصندوق) */
-  async layout(text: string, box: LayoutBox, style: LayoutStyle): Promise<TextLayoutResult> {
-    const trySize = async (size: number) => {
-      // لف فعلي بالقياس الحقيقي (لف منطقي على المسافات — UAX#14 للعربية)
-      const out: string[] = [];
-      let current = '';
-      let currentW = 0;
-      let maxW = 0; // P23/PL3-094: أعرض سطر فعلي — كلمة لا تُكسر يجب كشف عرضها
-      for (const w of text.split(/\s+/).filter(Boolean)) {
-        const cand = current ? `${current} ${w}` : w;
-        const cw = await this.measure(cand, size, style.direction);
-        if (cw <= box.w || !current) {
-          current = cand;
-          currentW = cw;
-        } else {
-          out.push(current);
-          maxW = Math.max(maxW, currentW);
-          current = w;
-          currentW = await this.measure(w, size, style.direction);
+  /** اللف بكلمات أصلية مع إزاحات مطلقة — الفقرات تفصلها '\n' (بداية إغلاق S4-011) */
+  private async tryWrap(
+    text: string,
+    maxWidth: number,
+    dir: 'rtl' | 'ltr',
+    size: number,
+  ): Promise<{ lines: WrapLine[]; maxW: number }> {
+    const lines: WrapLine[] = [];
+    let maxW = 0;
+    let paraOffset = 0;
+    for (const para of text.split('\n')) {
+      // رموز الكلمات بمواضعها UTF-16 الأصلية — السطر مقتطع من الأصل فلا انحراف قياس
+      const tokens = [...para.matchAll(/\S+/g)].map((m) => ({ w: m[0]!, s: m.index! }));
+      if (tokens.length === 0) {
+        lines.push({ text: '', offset: paraOffset });
+      } else {
+        let i = 0;
+        while (i < tokens.length) {
+          let j = i;
+          while (j + 1 < tokens.length) {
+            const cand = para.substring(tokens[i]!.s, tokens[j + 1]!.s + tokens[j + 1]!.w.length);
+            if ((await this.measure(cand, size, dir)) <= maxWidth) j++;
+            else break;
+          }
+          const slice = para.substring(tokens[i]!.s, tokens[j]!.s + tokens[j]!.w.length);
+          const w = await this.measure(slice, size, dir);
+          lines.push({ text: slice, offset: paraOffset + tokens[i]!.s });
+          maxW = Math.max(maxW, w);
+          i = j + 1;
         }
       }
-      if (current) {
-        out.push(current);
-        maxW = Math.max(maxW, currentW);
-      }
-      return { lines: out, maxW };
-    };
+      paraOffset += para.length + 1; // +1 للمحرف '\n' المستهلك في التقسيم
+    }
+    return { lines, maxW };
+  }
 
-    let size = style.fontSize;
+  /**
+   * التخطيط الكامل مع AutoFit ثنائي البحث (أكبر حجم يلائم الصندوق).
+   * الناتج LayoutOutcome: المدخل غير الصالح/الفارغ لا يعود «نجاحاً» صامتاً أبداً.
+   */
+  async layout(text: string, box: LayoutBox, style: Partial<TypesetStyle> = {}): Promise<LayoutOutcome> {
+    // P05-A10 ملاحظة 2: نص غير نصي (null/رقم عبر IPC فوضوي) → رفض مصنَّف لا TypeError بلا تصنيف
+    if (typeof text !== 'string') {
+      return { kind: 'invalid', issues: [{ code: 'TEXT_NOT_STRING', field: 'text' }] };
+    }
+    // 1) دمج الافتراضيات ثم التحقق الموحد (NEW-03-01/03) — الغائب يأخذ الافتراضي،
+    //    والحاضر الفاسد (NaN/صفر/سالب) يُرفض بكود مصنَّف لا «نجاحاً» منحرفاً.
+    const st: TypesetStyle = { ...DEFAULT_TYPESET_STYLE, ...style };
+    const issues: ValidationIssue[] = [...validateTextBox(box), ...validateStyleFields(st)];
+    if (issues.length > 0) return { kind: 'invalid', issues };
+
+    // 2) الأصل محفوظ؛ المنطقي = تعقيم حدود + NFC (FR-T4-002 — بداية إغلاق S4-012)
+    const src = normalizeTextSource(text);
+    const cls = classifyText(src.logical);
+    if (cls.cls === 'empty') {
+      // NEW-03-02: نص فارغ/فراغات فقط → ناتج معلن، حجم الخط كما هو (لا autofit، لا حفظ تصغير)
+      return { kind: 'empty', fontSize: st.fontSize };
+    }
+    if (cls.cls === 'invalid') return { kind: 'invalid', issues: cls.issues };
+
+    const trySize = async (size: number) => this.tryWrap(src.logical, box.w, st.direction, size);
+
+    let size = st.fontSize;
     const firstAttempt = await trySize(size);
     let lines = firstAttempt.lines;
     const maxW = firstAttempt.maxW;
     // P23/PL3-094: fits كان أعمى عن العرض — كان يقبل حجماً كلماته أعرض من الصندوق
     // (fs33 في صندوق لا يتسع إلا لـ 8-10). الآن العرض الفعلي الأقصى شرط أيضاً.
-    const fits = (ls: string[], mw: number, sz: number) => {
-      const height = ls.length * sz * style.lineHeight;
+    const fits = (ls: WrapLine[], mw: number, sz: number) => {
+      const height = ls.length * sz * st.lineHeight;
       return height <= box.h && ls.length > 0 && mw <= box.w + 0.001;
     };
-    if (style.autofit && !fits(lines, maxW, size)) {
+    if (st.autofit && !fits(lines, maxW, size)) {
       // بحث ثنائي [minFontSize .. fontSize]
-      let lo = Math.max(4, Math.min(style.minFontSize, style.fontSize));
-      let hi = style.fontSize;
+      let lo = Math.max(4, Math.min(st.minFontSize, st.fontSize));
+      let hi = st.fontSize;
       let best = lo;
-      let bestLines: string[] | null = null;
+      let bestLines: WrapLine[] | null = null;
       while (lo <= hi) {
         const mid = Math.floor((lo + hi) / 2);
         const attempt = await trySize(mid);
@@ -152,13 +206,21 @@ export class TextLayoutEngine {
       const fallback = await trySize(best);
       lines = bestLines ?? fallback.lines;
     }
-    const lineH = size * style.lineHeight;
+    const lineH = size * st.lineHeight;
     const laid: LineLayout[] = [];
     for (let i = 0; i < lines.length; i++) {
-      laid.push(await this.layoutLine(lines[i]!, box, style, size, (i + 0.8) * lineH));
+      laid.push(await this.layoutLine(lines[i]!.text, lines[i]!.offset, box, st, size, (i + 0.8) * lineH));
     }
     const heightPx = lines.length * lineH;
-    return { lines: laid, fontSize: size, overflow: heightPx > box.h || laid.some((l) => l.width > box.w), heightPx };
+    const overflow = heightPx > box.h || laid.some((l) => l.width > box.w);
+    return {
+      kind: 'ok',
+      lines: laid,
+      fontSize: size,
+      overflow,
+      heightPx,
+      cacheKey: buildCacheKey(src.logical, this.fontPath, st),
+    };
   }
 }
 

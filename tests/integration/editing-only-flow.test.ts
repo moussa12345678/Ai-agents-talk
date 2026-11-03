@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { ShapingService } from '@main/services/typesetting/shaping';
-import { TextLayoutEngine } from '@main/services/typesetting/layout';
+import { TextLayoutEngine, unwrapOk } from '@main/services/typesetting/layout';
 import { ExportService } from '@main/services/export/exportService';
 import { PipelineRuntime } from '@main/services/pipeline/runtime';
 import { AiGateway, InMemoryUsageStore } from '@main/services/ai/gateway';
@@ -84,14 +84,14 @@ describe('MODE A — Editing Only end-to-end (purity)', () => {
       try {
         const blocks = ctx.projects.getTextBlocks(db2, page1.id);
         expect(blocks.length).toBe(1);
-        const res = await engine.layout(blocks[0]!.text, { w: bbox.w, h: bbox.h }, {
+        const res = unwrapOk(await engine.layout(blocks[0]!.text, { w: bbox.w, h: bbox.h }, {
           fontSize: blocks[0]!.style.fontSize,
           minFontSize: blocks[0]!.style.minFontSize,
           lineHeight: blocks[0]!.style.lineHeight,
           align: blocks[0]!.style.align,
           direction: blocks[0]!.style.direction,
           autofit: blocks[0]!.style.autofit,
-        });
+        }));
         expect(res.overflow).toBe(false);
         ctx.projects.upsertTextBlock(db2, { ...blocks[0]!, style: { ...blocks[0]!.style, fontSize: res.fontSize }, renderedAt: new Date().toISOString() });
       } finally {

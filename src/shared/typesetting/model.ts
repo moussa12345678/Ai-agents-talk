@@ -1,0 +1,154 @@
+// نموذج بيانات النص الموحد — STAGE 04 · PHASE 05 (ADR-0008 الأساس النوعي)
+// الفصل الذي لا يجوز طيه أبداً (NFR-T4-002):
+//   النص الأصلي (original) → النص المنطقي (logical/NFC) → Bidi Runs → الغليفات المتشكلة → التخطيط → العرض.
+// كل غليف يحمل absCluster: فهرس UTF-16 مطلق في النص المنطقي (إصلاح S4-005 —
+// كانت العناقيد نسبية للـ run و BidiRun.start يُهدر، فلا خريطة نص↔غليف للمؤشر/الاختبار).
+import type { TextStyle } from '../domain/types';
+import { DEFAULT_TEXT_STYLE } from '../domain/types';
+import type { TextEffectStack } from '../editor/ballon';
+import type { ValidationIssue } from '../domain/validation';
+import { sanitizeText } from '../domain/validation';
+
+/** نسخة المحرك — مفتاح جزئي لكل كاش/حتمية (NFR-T4-001) */
+export const ENGINE_VERSION = 'stage4-1.0.0';
+
+export interface Padding {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * نمط التنضيد الموحد: امتداد TextStyle المجال (13 مفتاحاً قائمة) بحقول المراحل
+ * اللاحقة كخيارات اختيارية — القيم الغائبة تُدمج من DEFAULT_TYPESET_STYLE:
+ *   padding (PHASE 12/13) · effects (PHASE 14) · fallbacks (PHASE 10)
+ */
+export interface TypesetStyle extends TextStyle {
+  padding?: Padding;
+  effects?: TextEffectStack;
+  fallbacks?: string[];
+}
+
+export const DEFAULT_TYPESET_STYLE: TypesetStyle = DEFAULT_TEXT_STYLE;
+
+/** المصدر النصي: الأصل محفوظ لا يُمس، والمنطقي = أصل معقَّم + NFC (FR-T4-002، بداية إغلاق S4-012) */
+export interface TextSource {
+  original: string;
+  logical: string;
+  form: 'NFC';
+}
+
+/** سياسة التطبيع غير المدمرة: NFC للنص المنطقي، والأصل يبقى باقياً كما ورد */
+export function normalizeTextSource(text: string): TextSource {
+  const logical = sanitizeText(text).normalize('NFC');
+  return { original: text, logical, form: 'NFC' };
+}
+
+// ---------------------------------------------------------------------------
+// طبقة المحرك — الأنواع تنتقل هنا لتصبح مشتركة بين main/renderer (عقد text:layout
+// في PHASE 17 يحملها عبر IPC؛ إعادة التصدير من ملفات المحرك تحفظ التوافق).
+// ---------------------------------------------------------------------------
+
+export interface LayoutBox {
+  w: number;
+  h: number;
+}
+
+/** Run اتجاهي — start فهرس UTF-16 مطلق في النص المنطقي (كان نسبياً للسطر — عيب S4-005) */
+export interface BidiRun {
+  text: string;
+  dir: 'rtl' | 'ltr';
+  start: number;
+}
+
+export interface ShapedGlyph {
+  gid: number;
+  /** عنقود الغليف — إزاحة UTF-16 داخل نص الـ run (نسبي للمحرك؛ المطلق في PositionedGlyph) */
+  cluster: number;
+  xAdvance: number;
+  xOffset: number;
+  yOffset: number;
+}
+
+export interface ShapedRun {
+  glyphs: ShapedGlyph[];
+  width: number;
+  direction: 'rtl' | 'ltr';
+  text: string;
+}
+
+/** غليف موضوع — absCluster فهرس UTF-16 مطلق في النص المنطقي (خريطة المؤشر/الاختبار) */
+export interface PositionedGlyph {
+  x: number;
+  y: number;
+  gid: number;
+  absCluster: number;
+  advance: number;
+}
+
+export interface LineLayout {
+  glyphs: PositionedGlyph[];
+  segments: { text: string; x: number; width: number; dir: 'rtl' | 'ltr' }[];
+  width: number;
+  baselineY: number;
+  fontSize: number;
+  /** نص السطر كما هو في المنطقي (مقتطع من الأصل — بلا إعادة بناء) */
+  text: string;
+  /** بداية السطر — إزاحة UTF-16 مطلقة في النص المنطقي */
+  logicalStart: number;
+}
+
+export interface CacheKey {
+  textHash: string;
+  fontKey: string;
+  styleHash: string;
+  engineVersion: string;
+}
+
+export interface TextLayoutResult {
+  lines: LineLayout[];
+  fontSize: number;
+  overflow: boolean;
+  heightPx: number;
+  /** مفتاح إعادة البناء الحتمي (text+font+style+engine) — قابل لإعادة الاشتقاق دائماً (FR-T4-016) */
+  cacheKey?: CacheKey;
+}
+
+/**
+ * ناتج التخطيط الموحد — المدخل غير الصالح/الفارغ لا يعود أبداً «نجاحاً» صامتاً:
+ *   ok      → تخطيط حقيقي
+ *   empty   → نص فارغ/فراغات فقط: حجم الخط كما هو (لا تصغير autofit ولا حفظ — NEW-03-02)
+ *   invalid → مدخلات مرفوضة بمشكلات مصنفة (NEW-03-01/03)
+ */
+export type LayoutOutcome =
+  | ({ kind: 'ok' } & TextLayoutResult)
+  | { kind: 'empty'; fontSize: number }
+  | { kind: 'invalid'; issues: ValidationIssue[] };
+
+/** فك الناتج الناجح — للاختبارات والمسارات التي تعرف أن المدخل صالح */
+export function unwrapOk(outcome: LayoutOutcome): TextLayoutResult {
+  if (outcome.kind === 'ok') return outcome;
+  if (outcome.kind === 'empty') throw new Error('LAYOUT_EMPTY');
+  throw new Error(`LAYOUT_INVALID: ${outcome.issues.map((i) => `${i.code}:${i.field}`).join(', ')}`);
+}
+
+/** تجزئة مستقرة (FNV-1a) لمفتاح الكاش — حتمية عبر المنصات */
+function fnv1a(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+export function buildCacheKey(text: string, fontKey: string, style: TypesetStyle): CacheKey {
+  const { padding, effects, fallbacks, ...core } = style;
+  return {
+    textHash: fnv1a(text),
+    fontKey,
+    styleHash: fnv1a(JSON.stringify([core, padding ?? null, effects ?? null, fallbacks ?? null])),
+    engineVersion: ENGINE_VERSION,
+  };
+}

@@ -1,7 +1,7 @@
 // اختبار التشكيل العربي — إثبات الأشكال المتصلة + الترتيب البصري RTL (PHASE 21)
 import { describe, expect, it } from 'vitest';
 import { ShapingService } from '@main/services/typesetting/shaping';
-import { TextLayoutEngine, layoutToSvg } from '@main/services/typesetting/layout';
+import { TextLayoutEngine, layoutToSvg, unwrapOk } from '@main/services/typesetting/layout';
 import { generateSamplePage, assertNonBlank } from '@main/services/images/imageService';
 import { NASKH } from '../helpers/context';
 import sharp from 'sharp';
@@ -52,14 +52,14 @@ describe('Arabic shaping (HarfBuzz)', () => {
   it('visual-proof: تنقيط "سلام أيها العالم" عبر مسارات الغليفات → PNG غير فارغة', async () => {
     const shaper = await ShapingService.create(NASKH);
     const engine = new TextLayoutEngine(shaper, NASKH);
-    const result = await engine.layout('سلام أيها العالم', { w: 300, h: 160 }, {
+    const result = unwrapOk(await engine.layout('سلام أيها العالم', { w: 300, h: 160 }, {
       fontSize: 32,
       minFontSize: 12,
       lineHeight: 1.6,
       align: 'center',
       direction: 'rtl',
       autofit: true,
-    });
+    }));
     expect(result.lines.length).toBeGreaterThanOrEqual(1);
 
     const inner = await layoutToSvg(shaper, result, { x0: 10, y0: 10, color: '#000000' });

@@ -2,6 +2,7 @@
 // لا يستورد electron — يُختبر مباشرة في Node، ويُستخدم من ipc.ts.
 import type { Database as SqliteDB } from 'better-sqlite3';
 import type { JobRecord, StepId } from '@shared/domain/types';
+import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import type { PipelineRunRequest } from '@shared/contracts/ipc';
 import { AiError } from '../ai/errors';
 import { decideInpaint, DEFAULT_INPAINT_BUDGET } from '../ai/inpaintPolicy';
@@ -468,48 +469,51 @@ export class PipelineRuntime {
               layerId,
               regionId: tr.region_id,
               text: tr.arabic_text,
-              style: {
-                fontFamily: 'Noto Naskh Arabic',
-                fontSize: 18,
-                bold: false,
-                italic: false,
-                align: 'center',
-                color: '#111111',
-                outlineColor: null,
-                outlineWidth: 0,
-                lineHeight: 1.6,
-                letterSpacing: 0,
-                direction: 'rtl',
-                autofit: true,
-                minFontSize: 10,
-              },
+              // STAGE 04 · PHASE 05: مصدر وحيد للنمط الافتراضي — كان حرفياً مكرراً هنا (S4-003 جزئياً)
+              style: { ...DEFAULT_TEXT_STYLE },
               renderedAt: null,
             });
             db.prepare(`UPDATE translations SET status = 'approved' WHERE id = ?`).run(tr.id);
           }
           // AutoFit على كل الكتل
           const allBlocks = projects.getTextBlocks(db, pageId);
+          const invalidWarnings: string[] = [];
           for (const b of allBlocks) {
             const region = b.regionId ? projects.getRegions(db, pageId).find((r) => r.id === b.regionId) : null;
             const box = region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 };
-            const res = await engine.layout(b.text, { w: box.w, h: box.h }, {
-              fontSize: b.style.fontSize,
-              minFontSize: b.style.minFontSize,
-              lineHeight: b.style.lineHeight,
-              align: b.style.align,
-              direction: b.style.direction,
-              autofit: b.style.autofit,
-            });
+            // STAGE 04 · PHASE 05: النمط الكامل يمر للنموذج الموحد (لا انتقاء حقول)،
+            // والناتج LayoutOutcome مصنَّف: فارغ/غير صالح لا يعود «نجاحاً» صامتاً
+            const res = await engine.layout(b.text, { w: box.w, h: box.h }, b.style);
             // P23/PL3-077: بعد الانتظار نعيد قراءة الصف الحي وندمج ما تملكه الخطوة فقط
             // (fontSize/renderedAt) — كتابة اللاقطة الكاملة كانت تدهس نص المستخدم الذي
             // حرره أثناء انتظار التخطيط (مُثبت حياً P07-05)
             const live = projects.getTextBlocks(db, pageId).find((t) => t.id === b.id);
             if (!live) continue; // حذفها المستخدم أثناء الانتظار — لا نبعثها من جديد
+            if (res.kind === 'empty') {
+              // NEW-03-02 (إغلاق مبكر): فقاعة فارغة — لا تصغير autofit ولا كتابة حجم مصغّر
+              continue;
+            }
+            if (res.kind === 'invalid') {
+              // NEW-03-01/03: مدخل فاسد (هندسة NaN/قيم معدومة/محارف تحكم) — إعلان صريح
+              // لا جواب صامت خاطئ؛ تقرير تحذيري حتى خيوط QC الكاملة (PHASE 12/20)
+              invalidWarnings.push(
+                `كتلة ${b.id}: ${res.issues.map((i) => `${i.code}:${i.field}`).join(', ')}`,
+              );
+              continue;
+            }
             projects.upsertTextBlock(db, {
               ...live,
               style: { ...live.style, fontSize: res.fontSize },
               renderedAt: new Date().toISOString(),
             });
+          }
+          if (invalidWarnings.length > 0) {
+            const { db: pdb } = projects.openProject(req.projectId);
+            try {
+              projects.addJobEvent(pdb, ctx.jobId, 'warn', { pageId, warnings: invalidWarnings });
+            } finally {
+              pdb.close();
+            }
           }
           db.prepare(`UPDATE pages SET status = 'typeset' WHERE id = ?`).run(pageId);
         });

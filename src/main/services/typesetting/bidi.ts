@@ -2,12 +2,15 @@
 // استراتيجية (نمط Koharu): لف الكلمات على النص المنطقي، ثم لكل سطر: تقسيم runs
 // ثابتة الاتجاه، تشكيل كل run باتجاهه (setDirection)، إعادة ترتيب L2 للسطر.
 // مراجعة R4: المحايد بين اتجاهين متعاكسين يُحل إلى اتجاه الفقرة (N1/N2-lite).
+//
+// STAGE 04 · PHASE 05: BidiRun.start صار فهرس UTF-16 مطلقاً في النص المنطقي
+// (offset اختياري لكل سطر) — كان نسبياً للسطر ويُهدر في layout فتفقد خريطة
+// النص↔الغليف (S4-005). الوحدات = UTF-16 code units لتتطابق مع عناقيد HarfBuzz.
+// أزيل جدول MIRRORS الميت (S4-015): لا مستهلكات، وHarfBuzz يطبق المرآة بنفسه —
+// أي مرآة يدوية مسبقة تنتج مرآة مزدوجة خاطئة.
 
-export interface BidiRun {
-  text: string;
-  dir: 'rtl' | 'ltr';
-  start: number; // فهرس البداية في السطر المنطقي
-}
+import type { BidiRun } from '@shared/typesetting/model';
+export type { BidiRun };
 
 const RTL_RANGES: [number, number][] = [
   [0x0590, 0x05ff], // Hebrew
@@ -18,15 +21,6 @@ const RTL_RANGES: [number, number][] = [
   [0xfb50, 0xfdff], // Arabic Presentation Forms-A
   [0xfe70, 0xfeff], // Arabic Presentation Forms-B
 ];
-
-const MIRRORS: Record<string, string> = {
-  '(': ')', ')': '(',
-  '[': ']', ']': '[',
-  '{': '}', '}': '{',
-  '<': '>', '>': '<',
-  '«': '»', '»': '«',
-};
-export { MIRRORS }; // لمستخدمات مستقبلية غير HarfBuzz (لا تستخدم مع HB — مرآة مزدوجة)
 
 export function charClass(ch: string): 'R' | 'L' | 'N' {
   const c = ch.codePointAt(0) ?? 0;
@@ -46,14 +40,25 @@ export function charClass(ch: string): 'R' | 'L' | 'N' {
   return 'N'; // محايد: مسافات، ترقيم
 }
 
-/** تقسيم سطر منطقي إلى runs ثابتة الاتجاه.
- *  القواعد: الحروف القوية تحدد اتجاه الـ run؛ المحايد اللاحق ينضم للـ run إن كان
- *  التالي قوياً بنفس الاتجاه أو كان اتجاه الـ run هو اتجاه الفقرة (N1-lite)؛
- *  أما المحايد بين اتجاهين متعاكسين (والأساس مخالف) فيُحل إلى اتجاه الفقرة (N2-lite).
+/**
+ * تقسيم سطر منطقي إلى runs ثابتة الاتجاه.
+ * القواعد: الحروف القوية تحدد اتجاه الـ run؛ المحايد اللاحق ينضم للـ run إن كان
+ * التالي قوياً بنفس الاتجاه أو كان اتجاه الـ run هو اتجاه الفقرة (N1-lite)؛
+ * أما المحايد بين اتجاهين متعاكسين (والأساس مخالف) فيُحل إلى اتجاه الفقرة (N2-lite).
+ *
+ * @param offset إزاحة بداية السطر (وحدات UTF-16) في النص المنطقي الكامل —
+ *               الافتراضي 0؛ معها يكون BidiRun.start مطلقاً لا نسبياً (PHASE 05).
  */
-export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] {
+export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl', offset = 0): BidiRun[] {
   const chars = [...line];
   const classes = chars.map(charClass);
+  // إزاحات UTF-16 لكل نقطة ترميز (i => بداية الحرف بوحدات UTF-16 داخل السطر)
+  const u16: number[] = [];
+  let u = 0;
+  for (const ch of chars) {
+    u16.push(u);
+    u += ch.length;
+  }
   const runs: BidiRun[] = [];
   let i = 0;
   while (i < chars.length) {
@@ -61,7 +66,7 @@ export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] 
       // محايد توقف عنده دورة سابقة (بين متعاكسين / نهاية سطر بأساس مخالف) → اتجاه الفقرة
       let j = i;
       while (j < chars.length && classes[j] === 'N') j++;
-      runs.push({ text: chars.slice(i, j).join(''), dir: base, start: i });
+      runs.push({ text: chars.slice(i, j).join(''), dir: base, start: offset + u16[i]! });
       i = j;
       continue;
     }
@@ -72,7 +77,7 @@ export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] 
     // إن خالف أول قوي تالٍ اتجاه الفقرة فالمحايد محصور بين sos وقوي مخالف → يأخذ اتجاه
     // الفقرة. بدونه: «(mixed) نص» كان يبتلع «(» داخل run لاتيني فتختفي القوس عند العرض.
     if (k > i && k < chars.length && (classes[k] === 'R' ? 'rtl' : 'ltr') !== base) {
-      runs.push({ text: chars.slice(i, k).join(''), dir: base, start: i });
+      runs.push({ text: chars.slice(i, k).join(''), dir: base, start: offset + u16[i]! });
       i = k;
       continue;
     }
@@ -103,7 +108,7 @@ export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] 
       }
       break;
     }
-    runs.push({ text: chars.slice(i, j).join(''), dir, start: i });
+    runs.push({ text: chars.slice(i, j).join(''), dir, start: offset + u16[i]! });
     i = j;
   }
   // دمج المتجاورات بنفس الاتجاه
@@ -122,8 +127,8 @@ export function splitRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] 
  * ملاحظة: مرآة الأقواس لا تُطبَّق يدوياً هنا — HarfBuzz يطبق Bidi Mirroring أثناء التشكيل
  * للـ runs ذات الاتجاه RTL، وأي مرآة يدوية مسبقة ستنتج مرآة مزدوجة خاطئة.
  */
-export function visualRuns(line: string, base: 'rtl' | 'ltr' = 'rtl'): BidiRun[] {
-  const runs = splitRuns(line, base);
+export function visualRuns(line: string, base: 'rtl' | 'ltr' = 'rtl', offset = 0): BidiRun[] {
+  const runs = splitRuns(line, base, offset);
   return base === 'rtl' ? [...runs].reverse() : runs;
 }
 

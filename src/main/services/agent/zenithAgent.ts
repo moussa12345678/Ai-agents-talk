@@ -222,14 +222,19 @@ export class ZenithAgent {
               for (const b of blocks) {
                 const region = b.regionId ? this.getRegion(db, b.regionId) : null;
                 const box = region?.bbox ?? { x: 40, y: 40, w: (page?.width ?? 800) * 0.4, h: (page?.height ?? 1200) * 0.2 };
-                const res = await engine.layout(b.text, { w: box.w, h: box.h }, {
-                  fontSize: b.style.fontSize,
-                  minFontSize: b.style.minFontSize,
-                  lineHeight: b.style.lineHeight,
-                  align: b.style.align,
-                  direction: b.style.direction,
-                  autofit: b.style.autofit,
-                });
+                // STAGE 04 · PHASE 05: النموذج الموحد — الناتج مصنَّف (ok/empty/invalid)
+                const res = await engine.layout(b.text, { w: box.w, h: box.h }, b.style);
+                if (res.kind === 'empty') continue; // NEW-03-02: فقاعة فارغة — لا تصغير ولا حفظ
+                if (res.kind === 'invalid') {
+                  // NEW-03-01/03: مدخل فاسد — صف مراجعة صريح لا جواب صامت
+                  this.patch({
+                    reviewQueue: [...this.state.reviewQueue, {
+                      pageId,
+                      reason: `كتلة نص بمدخلات غير صالحة (${res.issues.map((i) => i.code).join(', ')})`,
+                    }],
+                  });
+                  continue;
+                }
                 const style = { ...b.style, fontSize: res.fontSize };
                 this.projects.upsertTextBlock(db, { ...b, style, renderedAt: new Date().toISOString() });
                 if (res.overflow) {

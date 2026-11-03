@@ -1,0 +1,186 @@
+// اختبارات حدود التحقق للنموذج الموحد — STAGE 04 · PHASE 05
+// كل فحص من مواصفة التحقق يقابله توكيد رافض بكود مصنَّف — لا toThrow عامة.
+// يغلق اختبارياً: NEW-03-01 (NaN)، NEW-03-02 (فارغ)، NEW-03-03 (قيم معدومة).
+import { describe, expect, it } from 'vitest';
+import {
+  validateTextBox,
+  validateStyleFields,
+  classifyText,
+  sanitizeText,
+  stripControlChars,
+  validateTextBlock,
+} from '@shared/domain/validation';
+import { ShapingService } from '@main/services/typesetting/shaping';
+import { TextLayoutEngine } from '@main/services/typesetting/layout';
+import { NASKH } from '../helpers/context';
+
+describe('validateTextBox — هندسة الصندوق (NEW-03-01)', () => {
+  it('يرفض NaN وInfinity لكل بعد بكود BOX_NOT_FINITE', () => {
+    expect(validateTextBox({ w: NaN, h: 100 })).toEqual([{ code: 'BOX_NOT_FINITE', field: 'w' }]);
+    expect(validateTextBox({ w: 100, h: NaN })).toEqual([{ code: 'BOX_NOT_FINITE', field: 'h' }]);
+    expect(validateTextBox({ w: Infinity, h: 100 })[0]!.code).toBe('BOX_NOT_FINITE');
+    expect(validateTextBox({ w: -Infinity, h: 100 })[0]!.code).toBe('BOX_NOT_FINITE');
+  });
+  it('يرفض الأبعاد المعدومة/السالبة بكود BOX_NON_POSITIVE', () => {
+    expect(validateTextBox({ w: 0, h: 100 })).toEqual([{ code: 'BOX_NON_POSITIVE', field: 'w' }]);
+    expect(validateTextBox({ w: 100, h: 0 })).toEqual([{ code: 'BOX_NON_POSITIVE', field: 'h' }]);
+    expect(validateTextBox({ w: -5, h: 100 })[0]!.code).toBe('BOX_NON_POSITIVE');
+  });
+  it('يرفض الأبعاد فوق السقف بكود BOX_TOO_LARGE', () => {
+    expect(validateTextBox({ w: 20001, h: 100 })[0]!.code).toBe('BOX_TOO_LARGE');
+    expect(validateTextBox({ w: 100, h: 999999 })[0]!.code).toBe('BOX_TOO_LARGE');
+  });
+  it('يقبل الهندسة السليمة بلا مشكلات', () => {
+    expect(validateTextBox({ w: 300, h: 120 })).toEqual([]);
+    expect(validateTextBox({ w: 0.5, h: 0.5 })).toEqual([]);
+  });
+});
+
+describe('validateStyleFields — نمط التنضيد (NEW-03-03)', () => {
+  const ok = { fontFamily: 'Noto Naskh Arabic', fontSize: 18, minFontSize: 10, lineHeight: 1.6 };
+  it('يرفض fontSize معدوماً/NaN/خارج المدى', () => {
+    expect(validateStyleFields({ ...ok, fontSize: 0 })[0]!.code).toBe('FONT_SIZE_NON_POSITIVE');
+    expect(validateStyleFields({ ...ok, fontSize: NaN })[0]!.code).toBe('FONT_SIZE_NON_POSITIVE');
+    expect(validateStyleFields({ ...ok, fontSize: 600 })[0]!.code).toBe('FONT_SIZE_OUT_OF_RANGE');
+    expect(validateStyleFields({ ...ok, fontSize: 0.5 })[0]!.code).toBe('FONT_SIZE_OUT_OF_RANGE');
+  });
+  it('يرفض lineHeight معدوماً/خارج المدى', () => {
+    expect(validateStyleFields({ ...ok, lineHeight: 0 })[0]!.code).toBe('LINE_HEIGHT_NON_POSITIVE');
+    expect(validateStyleFields({ ...ok, lineHeight: -1 })[0]!.code).toBe('LINE_HEIGHT_NON_POSITIVE');
+    expect(validateStyleFields({ ...ok, lineHeight: 9 })[0]!.code).toBe('LINE_HEIGHT_OUT_OF_RANGE');
+    expect(validateStyleFields({ ...ok, lineHeight: 0.2 })[0]!.code).toBe('LINE_HEIGHT_OUT_OF_RANGE');
+  });
+  it('يرفض minFontSize تحت الأرضية أو فوق fontSize', () => {
+    expect(validateStyleFields({ ...ok, minFontSize: 2 })[0]!.code).toBe('MIN_FONT_SIZE_OUT_OF_RANGE');
+    expect(validateStyleFields({ ...ok, minFontSize: 20 })[0]!.code).toBe('MIN_GT_FONT_SIZE');
+  });
+  it('يرفض fontFamily فارغاً أو بمسار اجتياز', () => {
+    expect(validateStyleFields({ ...ok, fontFamily: '' })[0]!.code).toBe('FONT_FAMILY_INVALID');
+    expect(validateStyleFields({ ...ok, fontFamily: '../../etc/passwd' })[0]!.code).toBe('FONT_FAMILY_INVALID');
+    expect(validateStyleFields({ ...ok, fontFamily: 'a/b' })[0]!.code).toBe('FONT_FAMILY_INVALID');
+    expect(validateStyleFields({ fontFamily: 123 as unknown as string, fontSize: 18, minFontSize: 10, lineHeight: 1.6 })[0]!.code).toBe('FONT_FAMILY_INVALID');
+  });
+  it('يقبل النمط السليم بلا مشكلات', () => {
+    expect(validateStyleFields(ok)).toEqual([]);
+  });
+});
+
+describe('classifyText — تصنيف المحتوى (NEW-03-02)', () => {
+  const invalidCodes = (t: string): string[] => {
+    const c = classifyText(t);
+    return c.cls === 'invalid' ? c.issues.map((i) => i.code) : [];
+  };
+  it('الفارغ والفراغات فقط = empty — لا invalid ولا ok', () => {
+    expect(classifyText('')).toEqual({ cls: 'empty' });
+    expect(classifyText('   ')).toEqual({ cls: 'empty' });
+    expect(classifyText('\n\t\n')).toEqual({ cls: 'empty' });
+  });
+  it('النص السليم = ok', () => {
+    expect(classifyText('سلام')).toEqual({ cls: 'ok' });
+    expect(classifyText('مرحبا بالعالم\nسطر ثانٍ')).toEqual({ cls: 'ok' });
+  });
+  it('محارف التحكم الممنوعة → TEXT_CONTROL_CHARS (\n و\t مسموحان)', () => {
+    expect(invalidCodes('سل\u0000ام')[0]).toBe('TEXT_CONTROL_CHARS');
+    expect(invalidCodes('سل\u0007ام')[0]).toBe('TEXT_CONTROL_CHARS');
+    expect(invalidCodes('سل\u009Fام')[0]).toBe('TEXT_CONTROL_CHARS');
+    // \n و\t ليسا تحكماً ممنوعاً — النص متعدد الأسطر سليم
+    expect(classifyText('a\tb\nc').cls).toBe('ok');
+  });
+  it('تجاوز سقف الطول → TEXT_TOO_LONG', () => {
+    expect(invalidCodes('a'.repeat(10001))[0]).toBe('TEXT_TOO_LONG');
+    expect(classifyText('a'.repeat(10000)).cls).toBe('ok'); // الحد نفسه مقبول
+  });
+});
+
+describe('sanitizeText — تعقيم الحدود', () => {
+  it('يوحد نهايات الأسطر CRLF/CR → LF', () => {
+    expect(sanitizeText('a\r\nb')).toBe('a\nb');
+    expect(sanitizeText('a\rb')).toBe('a\nb');
+  });
+  it('يستبدل البدائل المفردة بـ U+FFFD (لا كسر ترميز لاحقاً)', () => {
+    expect(sanitizeText('a\uD800b')).toBe('a\uFFFDb');
+    expect(sanitizeText('a\uDC00b')).toBe('a\uFFFDb');
+    expect(sanitizeText('a😀b')).toBe('a😀b'); // الزوج السليم يبقى
+  });
+  it('stripControlChars يزيل المحارف الممنوعة لمدخلات الاستيراد', () => {
+    expect(stripControlChars('سل\u0000\u0007ام')).toBe('سلام');
+  });
+});
+
+describe('validateTextBlock — التحقق الكامل للكتلة', () => {
+  it('يقبل الكتلة السليمة ويعيد قيمتها', () => {
+    const v = validateTextBlock({ text: 'سلام', box: { w: 100, h: 50 }, style: { fontFamily: 'Noto Naskh Arabic', fontSize: 18, minFontSize: 10, lineHeight: 1.6 } });
+    expect(v.ok).toBe(true);
+    expect(v.value!.text).toBe('سلام');
+    expect(v.issues).toEqual([]);
+  });
+  it('يجمع مشكلات الصندوق والنمط والنص معاً (لا يكفي رفض صامت)', () => {
+    const v = validateTextBlock({ text: 'سل\u0000ام', box: { w: NaN, h: 0 }, style: { fontSize: 0 } as never });
+    expect(v.ok).toBe(false);
+    const codes = v.issues.map((i) => i.code);
+    expect(codes).toContain('BOX_NOT_FINITE');
+    expect(codes).toContain('BOX_NON_POSITIVE');
+    expect(codes).toContain('FONT_SIZE_NON_POSITIVE');
+    expect(codes).toContain('FONT_FAMILY_INVALID');
+    expect(codes).toContain('TEXT_CONTROL_CHARS');
+  });
+});
+
+describe('engine.layout — الناتج المصنَّف على الحدود (تكامل التحقيق بالمحرك)', () => {
+  it('هندسة NaN → invalid (كان: overflow=false كذباً + مواضع NaN — NEW-03-01)', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    const res = await engine.layout('سلام', { w: NaN, h: 100 }, { fontSize: 18 });
+    expect(res.kind).toBe('invalid');
+    expect(res.kind === 'invalid' && res.issues.some((i) => i.code === 'BOX_NOT_FINITE')).toBe(true);
+  });
+  it('نص فارغ → empty وحجم الخط كما هو (لا تصغير autofit — NEW-03-02)', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    const res = await engine.layout('', { w: 100, h: 50 }, { fontSize: 24, minFontSize: 8, autofit: true });
+    expect(res.kind).toBe('empty');
+    expect(res.kind === 'empty' && res.fontSize).toBe(24); // لم يُصغَّر إلى 8
+    const ws = await engine.layout('   \n\t ', { w: 100, h: 50 }, { fontSize: 24, minFontSize: 8, autofit: true });
+    expect(ws.kind).toBe('empty');
+    expect(ws.kind === 'empty' && ws.fontSize).toBe(24);
+  });
+  it('fontSize=0 / lineHeight=0 → invalid (كان: «نجاح» منحرف — NEW-03-03)', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    const a = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 0 });
+    expect(a.kind).toBe('invalid');
+    const b = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, lineHeight: 0 });
+    expect(b.kind).toBe('invalid');
+  });
+  it('نمط جزئي → يُدمج بالافتراضيات وينجح (توافق صفوف قواعد البيانات القديمة)', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    const res = await engine.layout('سلام', { w: 300, h: 100 }, { fontSize: 20 });
+    expect(res.kind).toBe('ok');
+    if (res.kind === 'ok') {
+      expect(res.lines.length).toBe(1);
+      expect(res.cacheKey).toBeDefined();
+      expect(res.cacheKey!.engineVersion).toBe('stage4-1.0.0');
+    }
+  });
+  it('نص بمحارف تحكم ممنوعة → invalid بمشكلة مصنفة', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    const res = await engine.layout('سل\u0000ام', { w: 100, h: 50 }, { fontSize: 18 });
+    expect(res.kind).toBe('invalid');
+    expect(res.kind === 'invalid' && res.issues.some((i) => i.code === 'TEXT_CONTROL_CHARS')).toBe(true);
+  });
+  it('شروط المراجعين (P05-A08/A10): letterSpacing NaN وalign/direction غير تعداديين ونص غير نصي → رفض', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    const ls = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, letterSpacing: NaN });
+    expect(ls.kind).toBe('invalid');
+    expect(ls.kind === 'invalid' && ls.issues.some((i) => i.code === 'LETTER_SPACING_INVALID')).toBe(true);
+    const al = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, align: 'middle' as never });
+    expect(al.kind === 'invalid' && al.issues.some((i) => i.code === 'ALIGN_INVALID')).toBe(true);
+    const dr = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, direction: 'ttb' as never });
+    expect(dr.kind === 'invalid' && dr.issues.some((i) => i.code === 'DIRECTION_INVALID')).toBe(true);
+    const notStr = await engine.layout(null as unknown as string, { w: 100, h: 50 }, { fontSize: 18 });
+    expect(notStr.kind === 'invalid' && notStr.issues.some((i) => i.code === 'TEXT_NOT_STRING')).toBe(true);
+  });
+});

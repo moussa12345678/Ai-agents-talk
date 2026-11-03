@@ -55,3 +55,19 @@ to Phases 05–19 under the Root-Cause Repair Protocol). Every entry carries fil
 7. **Phase 20–21 (Corpus/Adversarial):** 24-category corpus v3 with mark-level + glyph-order assertions; NaN/empty/zero regression tests; parity harness.
 
 **No code was modified in Phase 03** (analysis-only by rule; all repairs flow through the phase pipeline above).
+
+## Phase-05 status update (2026-11-03, session 3 — repairs landed, evidence in commit)
+
+| ID | Previous | Now | Evidence |
+|---|---|---|---|
+| NEW-03-01 | HIGH · OPEN | **CLOSED (engine)** | `LayoutOutcome{kind:'invalid'}` on NaN/Infinite/non-positive geometry (layout.ts:157-165); tests text-model-validation.test.ts; adversarial probe upheld |
+| NEW-03-02 | MEDIUM · OPEN | **CLOSED (engine+runtime+agent)** | `'empty'` outcome keeps fontSize (no autofit shrink); runtime.ts:492-495 + zenithAgent.ts:227 skip persist; export renders explicit transparent layer (exportService.ts:105-113) |
+| NEW-03-03 | MEDIUM · OPEN | **CLOSED (engine)** | fontSize=0 / lineHeight=0 → invalid (validateStyleFields); tests |
+| S4-002 | HIGH · OPEN | **CLOSED (early — was Phase 08)** | `y: baselineY − g.yOffset` (layout.ts:104-106); sign proven by A10 outline-math probe |
+| S4-005 | HIGH · OPEN | **HALF-CLOSED (model)** | absCluster absolute UTF-16 map end-to-end (bidi.ts u16 + layout.ts runStart); caret/hit-test IPC + overlay remain Phase 16 |
+| S4-012 | MEDIUM · OPEN | **PARTIAL** | NFC-at-boundary policy + original preserved (normalizeTextSource); full grapheme policy Phase 06 |
+| S4-011 | MEDIUM · OPEN | **PARTIAL** | '\n' now separates paragraphs with absolute line offsets (S4-011 collapse half); justify/kashida/letterSpacing consumption remain Phase 11/12 |
+| S4-015 | LOW · OPEN | **PARTIAL** | MIRRORS dead table removed; remaining dead code rides later phases |
+| — (new) | — | 2 LOW hardening notes from A10 | letterSpacing/enum validation (fixed pre-commit); layout(null) classified rejection (fixed) |
+
+All other entries unchanged (OPEN, phases 06+ as scheduled).

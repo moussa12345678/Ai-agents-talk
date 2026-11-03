@@ -1,0 +1,174 @@
+// التحقق من مدخلات نموذج النص الموحد — STAGE 04 · PHASE 05
+// حدود موحدة لكل مدخل غير موثوق (OCR / ترجمة / استيراد): النص بيانات لا يُفسَّر أبداً
+// (أمان حقن الأوامر بنيوياً — NFR-T4-004). كل مدخل غير صالح يُرفض بصوت عالٍ بكود مصنَّف
+// لا بجواب صامت خاطئ. يغلق: NEW-03-01 (هندسة NaN → overflow=false)،
+// NEW-03-02 (نص فارغ يصغّر الخط ويُحفظ)، NEW-03-03 (قيم معدومة «نجاح» منحرف).
+
+export type ValidationIssueCode =
+  | 'BOX_NOT_FINITE'
+  | 'BOX_NON_POSITIVE'
+  | 'BOX_TOO_LARGE'
+  | 'FONT_SIZE_NON_POSITIVE'
+  | 'FONT_SIZE_OUT_OF_RANGE'
+  | 'LINE_HEIGHT_NON_POSITIVE'
+  | 'LINE_HEIGHT_OUT_OF_RANGE'
+  | 'MIN_FONT_SIZE_OUT_OF_RANGE'
+  | 'MIN_GT_FONT_SIZE'
+  | 'LETTER_SPACING_INVALID'
+  | 'ALIGN_INVALID'
+  | 'DIRECTION_INVALID'
+  | 'TEXT_EMPTY'
+  | 'TEXT_WHITESPACE_ONLY'
+  | 'TEXT_TOO_LONG'
+  | 'TEXT_CONTROL_CHARS'
+  | 'TEXT_NOT_STRING'
+  | 'FONT_FAMILY_INVALID';
+
+export interface ValidationIssue {
+  code: ValidationIssueCode;
+  field: string;
+}
+
+export interface Validated<T> {
+  ok: boolean;
+  value?: T;
+  issues: ValidationIssue[];
+}
+
+/** سقوف الحماية (حراسة أداء — تخفيف NEW-03-10) */
+export const TEXT_MAX_LENGTH = 10_000;
+export const BOX_MAX_DIM = 20_000;
+export const FONT_SIZE_MIN = 1;
+export const FONT_SIZE_MAX = 512;
+export const LINE_HEIGHT_MIN = 0.5;
+export const LINE_HEIGHT_MAX = 8;
+export const MIN_FONT_SIZE_FLOOR = 4;
+
+/** اسم عائلة خط: حروف/أرقام/فراغات وفواصل قصيرة — لا مسارات ولا اجتياز مجلدات */
+const FONT_FAMILY_RE = /^[\p{L}\p{N}][\p{L}\p{N} ,.'@-]{0,99}$/u;
+
+export interface TextBoxInput {
+  w: unknown;
+  h: unknown;
+}
+
+export interface TextStyleNumericInput {
+  fontFamily?: unknown;
+  fontSize?: unknown;
+  minFontSize?: unknown;
+  lineHeight?: unknown;
+  letterSpacing?: unknown;
+  align?: unknown;
+  direction?: unknown;
+}
+
+/** التحقق من هندسة الصندوق — يغلق NEW-03-01 (NaN/Infinity/معدوم) */
+export function validateTextBox(box: TextBoxInput): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  for (const field of ['w', 'h'] as const) {
+    const v = box[field];
+    if (typeof v !== 'number' || !Number.isFinite(v)) {
+      issues.push({ code: 'BOX_NOT_FINITE', field });
+      continue;
+    }
+    if (v <= 0) issues.push({ code: 'BOX_NON_POSITIVE', field });
+    else if (v > BOX_MAX_DIM) issues.push({ code: 'BOX_TOO_LARGE', field });
+  }
+  return issues;
+}
+
+/** التحقق من الحقول الرقمية للنمط — يغلق NEW-03-03 (fontSize=0 / lineHeight=0) */
+export function validateStyleFields(style: TextStyleNumericInput): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const fs = style.fontSize;
+  if (typeof fs !== 'number' || !Number.isFinite(fs) || fs <= 0) {
+    issues.push({ code: 'FONT_SIZE_NON_POSITIVE', field: 'fontSize' });
+  } else if (fs < FONT_SIZE_MIN || fs > FONT_SIZE_MAX) {
+    issues.push({ code: 'FONT_SIZE_OUT_OF_RANGE', field: 'fontSize' });
+  }
+  const lh = style.lineHeight;
+  if (typeof lh !== 'number' || !Number.isFinite(lh) || lh <= 0) {
+    issues.push({ code: 'LINE_HEIGHT_NON_POSITIVE', field: 'lineHeight' });
+  } else if (lh < LINE_HEIGHT_MIN || lh > LINE_HEIGHT_MAX) {
+    issues.push({ code: 'LINE_HEIGHT_OUT_OF_RANGE', field: 'lineHeight' });
+  }
+  const mf = style.minFontSize;
+  if (typeof mf !== 'number' || !Number.isFinite(mf) || mf < MIN_FONT_SIZE_FLOOR) {
+    issues.push({ code: 'MIN_FONT_SIZE_OUT_OF_RANGE', field: 'minFontSize' });
+  } else if (typeof fs === 'number' && Number.isFinite(fs) && fs > 0 && mf > fs) {
+    issues.push({ code: 'MIN_GT_FONT_SIZE', field: 'minFontSize' });
+  }
+  const fam = style.fontFamily;
+  if (typeof fam !== 'string' || fam.length === 0 || !FONT_FAMILY_RE.test(fam)) {
+    issues.push({ code: 'FONT_FAMILY_INVALID', field: 'fontFamily' });
+  }
+  // P05-A08 شرط 1 / P05-A10 ملاحظة 1: letterSpacing غير مثبت اليوم لكن يجب حراسة البوابة
+  // قبل وصول مستهلكين (مرحلة 10/11) — NaN/Infinity هنا سيعيد إنتاج كذبة NEW-03-01
+  const ls = style.letterSpacing;
+  if (ls !== undefined && (typeof ls !== 'number' || !Number.isFinite(ls) || Math.abs(ls) > 100)) {
+    issues.push({ code: 'LETTER_SPACING_INVALID', field: 'letterSpacing' });
+  }
+  // P05-A08 شرط 2: أعمدة التعداد من صفوف قاعدة بيانات غير موثوقة — لا انزلاق صامت إلى end/LTR
+  if (style.align !== undefined && style.align !== 'start' && style.align !== 'center' && style.align !== 'end') {
+    issues.push({ code: 'ALIGN_INVALID', field: 'align' });
+  }
+  if (style.direction !== undefined && style.direction !== 'rtl' && style.direction !== 'ltr') {
+    issues.push({ code: 'DIRECTION_INVALID', field: 'direction' });
+  }
+  return issues;
+}
+
+/**
+ * تعقيم النص على مستوى الحدود: CRLF/CR → LF (توحيد الأسطر)، والبدائل المفردة
+ * (lone surrogates) → U+FFFD (بديل محدد وآمن). لا يعدّل محتوى منطقياً آخر.
+ * الأصل يبقى محفوظاً كما وصل — التعقيم ينتج «النص المنطقي» فقط (FR-T4-002).
+ */
+export function sanitizeText(text: string): string {
+  let out = text.replace(/\r\n?/g, '\n');
+  // استبدال البدائل المفردة (D800-DFFF غير المزدوجة) — لا تكسر الترميز لاحقاً
+  out = out.replace(/(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/g, '\uFFFD');
+  return out;
+}
+
+export type TextClass =
+  | { cls: 'empty' }
+  | { cls: 'ok' }
+  | { cls: 'invalid'; issues: ValidationIssue[] };
+
+/**
+ * تصنيف محتوى النص: فارغ (بما فيه الفراغات فقط) / صالح / غير صالح
+ * (محارف تحكم ممنوعة عدا \n و\t، أو تجاوز سقف الطول).
+ * النص الفارغ نتيجة مستقلة معلنة — لا يمر أبداً عبر autofit فيُصغَّر ويُحفظ (NEW-03-02).
+ */
+export function classifyText(text: string): TextClass {
+  if (text.length === 0) return { cls: 'empty' };
+  if (text.trim().length === 0) return { cls: 'empty' };
+  if (text.length > TEXT_MAX_LENGTH) {
+    return { cls: 'invalid', issues: [{ code: 'TEXT_TOO_LONG', field: 'text' }] };
+  }
+  // محارف التحكم C0/C1 ما عدا \n و\t (مسموحة) — الرفع بصوت عالٍ لا تمثيل صامت .notdef
+  const bad = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/.exec(text);
+  if (bad) {
+    return { cls: 'invalid', issues: [{ code: 'TEXT_CONTROL_CHARS', field: 'text' }] };
+  }
+  return { cls: 'ok' };
+}
+
+/** إزالة محارف التحكم الممنوعة (لمدخلات الاستيراد التي تريد التعقيم لا الرفض) */
+export function stripControlChars(text: string): string {
+  return text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '');
+}
+
+export interface TextBlockValidationInput {
+  text: string;
+  box: TextBoxInput;
+  style: TextStyleNumericInput;
+}
+
+/** التحقق الكامل لكتلة نص قبل أي تخطيط — المصنع الموحد للمدخلات */
+export function validateTextBlock(input: TextBlockValidationInput): Validated<TextBlockValidationInput> {
+  const issues = [...validateTextBox(input.box), ...validateStyleFields(input.style)];
+  const cls = classifyText(sanitizeText(input.text));
+  if (cls.cls === 'invalid') issues.push(...cls.issues);
+  return issues.length === 0 ? { ok: true, value: input, issues: [] } : { ok: false, issues };
+}

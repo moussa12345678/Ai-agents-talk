@@ -29,6 +29,7 @@ import type {
   StepState,
   JobRecord,
 } from '@shared/domain/types';
+import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import { openProjectDb, jsonParse, newId } from '../../db/database';
 import { PROJECT_SCHEMA } from '../../db/schema';
 
@@ -316,7 +317,10 @@ export class ProjectService {
       layerId: r.layer_id,
       regionId: r.region_id,
       text: r.text,
-      style: jsonParse(r.style, {} as any),
+      // STAGE 04 · PHASE 05 (P05-A05): دمج الافتراضيات عند القراءة — الصفوف القديمة
+      // كانت تصل المحرك بنمط فارغ/ناقص من jsonParse(r.style, {}) فيتفشى التحقيق؛
+      // الغائب يأخذ الافتراضي والحاضر يُحترم (لا إعادة كتابة هنا — القراءة فقط)
+      style: { ...DEFAULT_TEXT_STYLE, ...jsonParse(r.style, {} as any) },
       renderedAt: r.rendered_at,
     }));
   }

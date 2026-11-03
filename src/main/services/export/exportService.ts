@@ -100,15 +100,18 @@ export class ExportService {
     if (!this.shaper) throw new Error('SHAPER_UNAVAILABLE');
     const fontPath = `${this.fontsDir}/NotoNaskhArabic-VF.ttf`;
     const engine = new TextLayoutEngine(this.shaper, fontPath);
-    const result = await engine.layout(spec.text, { w: spec.box.w, h: spec.box.h }, {
-      fontSize: spec.style.fontSize,
-      minFontSize: spec.style.minFontSize,
-      lineHeight: spec.style.lineHeight,
-      align: spec.style.align,
-      direction: spec.style.direction,
-      autofit: spec.style.autofit,
-    });
-    const svg = await layoutToSvg(this.shaper, result, {
+    // STAGE 04 · PHASE 05: النموذج الموحد — النمط الكامل والناتج المصنَّف
+    const outcome = await engine.layout(spec.text, { w: spec.box.w, h: spec.box.h }, spec.style);
+    if (outcome.kind !== 'ok') {
+      // NEW-03-01/02: لا رسم صامت خاطئ لمدخل فاسد/فقاعة فارغة — طبقة شفافة صريحة
+      // (خيوط المراجعة/علم الفائض تكتمل في PHASE 19)
+      return sharp({
+        create: { width: pageW, height: pageH, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+      })
+        .png()
+        .toBuffer();
+    }
+    const svg = await layoutToSvg(this.shaper, outcome, {
       x0: spec.box.x,
       y0: spec.box.y,
       color: spec.style.color,

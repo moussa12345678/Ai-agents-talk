@@ -1,21 +1,14 @@
 // ShapingService — محرك التشكيل عبر harfbuzzjs (HarfBuzz WASM) — ADR-0006
 // تقسيم النص إلى runs سكربت/اتجاه قبل التشكيل (نمط Koharu shape.rs المؤكد بالتدقيق).
 // ملاحظة تقنية: harfbuzzjs v1+ هو ESM مع TLA — لذلك نستورد ديناميكياً خارج تجميع esbuild.
+// STAGE 04 · PHASE 05: الأنواع ShapedGlyph/ShapedRun انتقلت إلى النموذج الموحد
+// (src/shared/typesetting/model.ts) وأعيد تصديرها هنا حفظاً لمواقع الاستيراد.
+// عناقيد الغليف هنا نسبية لنص الـ run (كما يعيدها HarfBuzz) — المطلق يحسبه التخطيط
+// (absCluster = BidiRun.start + cluster) — فصل طبقات لا يُطوى (NFR-T4-002).
 
-export interface ShapedGlyph {
-  gid: number;
-  cluster: number;
-  xAdvance: number;
-  xOffset: number;
-  yOffset: number;
-}
+import type { ShapedGlyph, ShapedRun } from '@shared/typesetting/model';
 
-export interface ShapedRun {
-  glyphs: ShapedGlyph[];
-  width: number; // px
-  direction: 'rtl' | 'ltr';
-  text: string;
-}
+export type { ShapedGlyph, ShapedRun };
 
 // استيراد ديناميكي محمي ثنائي البيئة:
 // - في Vitest/ESM: dynamic import مباشر (تعرفه vite وتحوّله)

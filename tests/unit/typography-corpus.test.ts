@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { charClass, splitRuns, visualRuns } from '@main/services/typesetting/bidi';
 import { ShapingService } from '@main/services/typesetting/shaping';
-import { TextLayoutEngine, layoutToSvg } from '@main/services/typesetting/layout';
+import { TextLayoutEngine, layoutToSvg, unwrapOk } from '@main/services/typesetting/layout';
 import { NASKH } from '../helpers/context';
 
 interface T1Entry {
@@ -98,9 +98,9 @@ async function runTier2(shaper: ShapingService): Promise<Record<string, unknown>
         for (const r of runs) sum += (await shaper.shape(r.text, { sizePx: e.size, direction: r.dir })).width;
         expect(runs.length).toBeGreaterThan(1); // فعلاً مختلط
         expect(sum).toBeGreaterThan(0);
-        const laid = await engine.layout(e.text, { w: 10000, h: 200 }, {
+        const laid = unwrapOk(await engine.layout(e.text, { w: 10000, h: 200 }, {
           fontSize: e.size, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: e.dir ?? 'rtl', autofit: false,
-        });
+        }));
         expect(laid.lines.length).toBe(1); // صندوق عريض — سطر واحد
         expect(laid.lines[0]!.width).toBeCloseTo(sum, 1); // قياس المحرك = مجموع الـruns
         // المقطع اللاتيني داخل السطر مشكّل ltr — لا يُشكّل في مخزن RTL
@@ -185,7 +185,7 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   const digest: Record<string, unknown> = {};
   const engine = new TextLayoutEngine(shaper, NASKH);
   for (const e of corpus.tier3Layout) {
-    const layout = async () => engine.layout(e.text, e.box, e.style);
+    const layout = async () => unwrapOk(await engine.layout(e.text, e.box, e.style));
     switch (e.kind) {
       case 'shrinkToFit': {
         const r = await layout();
