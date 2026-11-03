@@ -136,6 +136,59 @@ async function runTier2(shaper: ShapingService): Promise<Record<string, unknown>
         digest[e.id] = [w1.toFixed(3), w2.toFixed(3)];
         break;
       }
+      case 'lamAlefLigature': {
+        // S4-008 (PHASE 08): عائلة لام-ألف — زوج rlig متفكك في النسخ؛ المتصل ≠ المفرد،
+        // والعرض أضيق من مجموع المفردَين (وصل حقيقي لا إلصاق)، ولا notdef إطلاقاً
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        expect(r.glyphs.every((g) => g.gid > 0)).toBe(true);
+        expect(r.glyphs.length).toBeGreaterThanOrEqual(2);
+        expect(r.glyphs.length).toBeLessThanOrEqual(3); // لا=2 · لأ/لإ/لآ=3 (الهمزة مكون منفصل)
+        const lamAlone = await shaper.shape('ل', { sizePx: e.size, direction: 'rtl' });
+        const alefAlone = await shaper.shape('ا', { sizePx: e.size, direction: 'rtl' });
+        const lamGid = r.glyphs.find((g) => g.cluster === 0 && g.xAdvance > 0)!.gid;
+        const alefGid = r.glyphs.filter((g) => g.xAdvance > 0 && g.cluster !== 0)[0]!.gid;
+        expect(lamGid).not.toBe(lamAlone.glyphs[0]!.gid);
+        expect(alefGid).not.toBe(alefAlone.glyphs[0]!.gid);
+        expect(r.width).toBeLessThan(lamAlone.width + alefAlone.width);
+        tick(6);
+        digest[e.id] = { g: r.glyphs.length, w: +r.width.toFixed(2) };
+        break;
+      }
+      case 'joiningForms': {
+        // S4-008 (PHASE 08): كل قاعدة متصلة ≠ معزولتها — يشمل الابتدائي/الوسطي/الختامي
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const advancing = r.glyphs.filter((g) => g.xAdvance > 0);
+        expect(advancing.length).toBe(e.text.length); // قاعدة متقدمة واحدة لكل محرف
+        for (let i = 0; i < e.text.length; i++) {
+          const alone = await shaper.shape(e.text[i]!, { sizePx: e.size, direction: 'rtl' });
+          const aloneGid = (alone.glyphs.find((g) => g.xAdvance > 0) ?? alone.glyphs[0])!.gid;
+          const joinedGid = advancing.find((g) => g.cluster === i)!.gid;
+          expect(joinedGid).not.toBe(aloneGid); // الوصل غيّر الهوية
+          tick();
+        }
+        digest[e.id] = { g: r.glyphs.length, w: +r.width.toFixed(2) };
+        break;
+      }
+      case 'marksZeroAdvance': {
+        // S4-008 (PHASE 08): العلامات (حركات + نقاط النسخ المتحللة) صفرية التقدم،
+        // تشارك عناقيد قواعدها، ولا تغير العرض إطلاقاً (نص مجرد بنفس العرض)
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const bare = await shaper.shape(e.text2!, { sizePx: e.size, direction: 'rtl' });
+        const bases = new Set(r.glyphs.filter((g) => g.xAdvance > 0).map((g) => g.cluster));
+        const zeros = r.glyphs.filter((g) => g.xAdvance === 0);
+        expect(zeros.length).toBeGreaterThan(0);
+        for (const z of zeros) {
+          expect(bases.has(z.cluster)).toBe(true); // كل صفرية على قاعدتها
+          tick();
+        }
+        expect(r.width).toBe(bare.width); // العلامات بلا أثر على العرض
+        // رتيبة العناقيد RTL: غير متزايدة يساراً→يميناً
+        const cs = r.glyphs.map((g) => g.cluster);
+        expect(cs).toEqual([...cs].sort((a, b) => b - a));
+        tick(3);
+        digest[e.id] = { g: r.glyphs.length, w: +r.width.toFixed(2) };
+        break;
+      }
       case 'singleChar': {
         const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
         expect(r.glyphs.length).toBeGreaterThanOrEqual(1);
@@ -311,12 +364,12 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   return digest;
 }
 
-describe('P23/PL3-105: corpus الطباعة العربية الذهبي (45 مدخلاً × 3 مستويات)', () => {
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (53 مدخلاً × 3 مستويات)', () => {
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
     expect(corpus.tier1Bidi.length).toBe(18);
-    expect(corpus.tier2Shaping.length).toBe(12);
+    expect(corpus.tier2Shaping.length).toBe(20); // PHASE 08: +T2-13..20 (لام-ألف/وصل/علامات)
     expect(corpus.tier3Layout.length).toBe(15);
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(45);
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(53); // PHASE 08
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);

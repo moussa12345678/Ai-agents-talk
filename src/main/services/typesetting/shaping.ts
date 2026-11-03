@@ -7,6 +7,7 @@
 // (absCluster = BidiRun.start + cluster) — فصل طبقات لا يُطوى (NFR-T4-002).
 
 import type { ShapedGlyph, ShapedRun } from '@shared/typesetting/model';
+import type { FontMetrics } from '@shared/typesetting/model';
 
 export type { ShapedGlyph, ShapedRun };
 
@@ -19,7 +20,7 @@ const dynamicImport: (m: string) => Promise<any> =
 
 export class ShapingService {
   private hb: any = null;
-  private fonts = new Map<string, { face: any; font: any; upem: number }>();
+  private fonts = new Map<string, { face: any; font: any; upem: number; metrics: FontMetrics }>();
   // P23/PL3-176: hb.Buffer بلا destroy في harfbuzzjs 1.6.4 — كل «new» سرب ~4.3KB
   // في كومة WASM بلا استرداد (autofit يضاعفها: ~320 تشكيل/تنضيد ≈ 1.4MB لكل ضغطة).
   // الحل المُتحقق منه: مخزن واحد يعاد استخدامه مع reset() قبل كل استخدام = RSS مسطح.
@@ -58,8 +59,12 @@ export class ShapingService {
     this.hb = await dynamicImport('harfbuzzjs');
   }
 
-  /** يفتح خطاً (مع كاش) — مسار ملف ttf */
-  async font(path: string): Promise<{ face: any; font: any; upem: number }> {
+  /** يفتح خطاً (مع كاش) — مسار ملف ttf.
+   *  PHASE 08: تُلتقط مقاييس hhea مرة واحدة هنا — مباشرة بعد إنشاء الخط وقبل أي
+   *  setScale لاحق (hExtents يتبع المقياس الجاري: قيمنا هنا بوحدات الخط عند upem
+   *  لأن المقياس الافتراضي عند الإنشاء = upem — تحقق عملي P08-A01). أي فشل يعطي
+   *  مقياساً محايداً معلناً لا قيمة مزيّفة صامتة. */
+  async font(path: string): Promise<{ face: any; font: any; upem: number; metrics: FontMetrics }> {
     await this.ensure();
     let f = this.fonts.get(path);
     if (!f) {
@@ -68,10 +73,31 @@ export class ShapingService {
       const blob = new this.hb.Blob(new Uint8Array(data));
       const face = new this.hb.Face(blob);
       const font = new this.hb.Font(face);
-      f = { face, font, upem: face.upem || 1000 };
+      const upem = face.upem || 1000;
+      let metrics: FontMetrics;
+      try {
+        const ext = font.hExtents() as { ascender?: number; descender?: number; lineGap?: number };
+        metrics = {
+          upem,
+          ascender: Number(ext?.ascender ?? 0) || Math.round(0.8 * upem),
+          descender: Number(ext?.descender ?? 0) || -Math.round(0.25 * upem),
+          lineGap: Number(ext?.lineGap ?? 0),
+        };
+      } catch {
+        // خط بلا hhea قابل للقراءة — مقياس محايد معلن (لا «تايبوغرافيا مزيّفة»)
+        metrics = { upem, ascender: Math.round(0.8 * upem), descender: -Math.round(0.25 * upem), lineGap: 0 };
+      }
+      f = { face, font, upem, metrics };
       this.fonts.set(path, f);
     }
     return f;
+  }
+
+  /** مقاييس الخط (hhea، بوحدات الخط عند upem) — STAGE 04 · PHASE 08 (إغلاق نصف S4-013).
+   *  الاستهلاك المرجعي: firstBaselineOffset(model.ts) يحوّلها إلى إزاحة خط أساس بالبكسل. */
+  async fontMetrics(fontPath?: string): Promise<FontMetrics> {
+    const f = await this.font(fontPath ?? this.fallbackFontPath);
+    return f.metrics;
   }
 
   /**

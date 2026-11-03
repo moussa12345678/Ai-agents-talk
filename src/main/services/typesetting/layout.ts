@@ -17,6 +17,7 @@ import { visualRuns, splitRuns } from './bidi';
 import {
   DEFAULT_TYPESET_STYLE,
   buildCacheKey,
+  firstBaselineOffset,
   normalizeTextSource,
   type LayoutBox,
   type TypesetStyle,
@@ -207,9 +208,15 @@ export class TextLayoutEngine {
       lines = bestLines ?? fallback.lines;
     }
     const lineH = size * st.lineHeight;
+    // STAGE 04 · PHASE 08 (إغلاق نصف S4-013): خط الأساس مقياسي — صعود الخط من
+    // hhea (hExtents عند التحميل) عبر firstBaselineOffset بنمط CSS half-leading
+    // مع تحوّط. كان الثابت السحري 0.8×lineH أعمى عن الخط: يضع النسخ ~0.09em تحت
+    // صعوده الحقيقي (1.374em) ويغرق خط الأساس ~0.21em تحت صعود النسخ (1.069em). الأسطر التالية تضيف lineH كما هو.
+    const metrics = await this.shaper.fontMetrics(this.fontPath);
+    const firstBaseline = firstBaselineOffset(metrics, size, lineH);
     const laid: LineLayout[] = [];
     for (let i = 0; i < lines.length; i++) {
-      laid.push(await this.layoutLine(lines[i]!.text, lines[i]!.offset, box, st, size, (i + 0.8) * lineH));
+      laid.push(await this.layoutLine(lines[i]!.text, lines[i]!.offset, box, st, size, firstBaseline + i * lineH));
     }
     const heightPx = lines.length * lineH;
     const overflow = heightPx > box.h || laid.some((l) => l.width > box.w);

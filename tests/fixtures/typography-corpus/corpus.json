@@ -1,5 +1,5 @@
 {
-  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 45 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 التي أغلقها تبنّي bidi-js (S4-009) مع البدايات المطلقة expectStarts (S4-005).",
+  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 53 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 التي أغلقها تبنّي bidi-js (S4-009) مع البدايات المطلقة expectStarts (S4-005).",
   "version": 3,
   "tier1Bidi": [
     { "id": "T1-01", "text": "مرحبا بالعالم", "base": "rtl", "expectRuns": [["مرحبا بالعالم", "rtl"]] },
@@ -33,7 +33,15 @@
     { "id": "T2-09", "kind": "upperLatin", "text": "HELLO", "size": 24 },
     { "id": "T2-10", "kind": "digitsAscendingClusters", "text": "٣٤", "size": 24, "defect": "R4-setDirection" },
     { "id": "T2-11", "kind": "mixedMeasureEqualsRunSum", "text": "السعر 120 ريالاً فقط", "size": 24, "dir": "rtl" },
-    { "id": "T2-12", "kind": "bufferPool", "text": "مخزن واحد", "size": 24, "defect": "PL3-176" }
+    { "id": "T2-12", "kind": "bufferPool", "text": "مخزن واحد", "size": 24, "defect": "PL3-176" },
+    { "id": "T2-13", "kind": "lamAlefLigature", "text": "لا", "size": 24, "defect": "S4-008" },
+    { "id": "T2-14", "kind": "lamAlefLigature", "text": "لأ", "size": 24, "defect": "S4-008" },
+    { "id": "T2-15", "kind": "joiningForms", "text": "محمد", "size": 24, "defect": "S4-008" },
+    { "id": "T2-16", "kind": "marksZeroAdvance", "text": "مُحَمَّد", "text2": "محمد", "size": 24, "defect": "S4-008" },
+    { "id": "T2-17", "kind": "marksZeroAdvance", "text": "كتابًا", "text2": "كتابا", "size": 24, "defect": "S4-008" },
+    { "id": "T2-18", "kind": "mixedMeasureEqualsRunSum", "text": "٣٫١٤ يساوي 3.14", "size": 24, "dir": "rtl", "defect": "S4-009/PL3-092" },
+    { "id": "T2-19", "kind": "lamAlefLigature", "text": "لإ", "size": 24, "defect": "S4-008" },
+    { "id": "T2-20", "kind": "lamAlefLigature", "text": "لآ", "size": 24, "defect": "S4-008" }
   ],
   "tier3Layout": [
     { "id": "T3-01", "kind": "shrinkToFit", "text": "جملة عربية قصيرة", "box": { "w": 180, "h": 120 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true } },

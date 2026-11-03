@@ -10,8 +10,10 @@ import type { ValidationIssue } from '../domain/validation';
 import { sanitizeText } from '../domain/validation';
 import { normalizeWithMap } from '../domain/unicode';
 
-/** نسخة المحرك — مفتاح جزئي لكل كاش/حتمية (NFR-T4-001) */
-export const ENGINE_VERSION = 'stage4-1.0.0';
+/** نسخة المحرك — مفتاح جزئي لكل كاش/حتمية (NFR-T4-001)
+ *  stage4-1.1.0 (PHASE 08): أساس السطر أصبح مقياسياً (خط الأساس = صعود الخط من hhea عبر
+ *  hExtents) بدل الثابت السحري 0.8 — إصدار كاش جديد كي لا تختلط هندسة y القديمة/الجديدة. */
+export const ENGINE_VERSION = 'stage4-1.1.0';
 
 export interface Padding {
   top: number;
@@ -32,6 +34,25 @@ export interface TypesetStyle extends TextStyle {
 }
 
 export const DEFAULT_TYPESET_STYLE: TypesetStyle = DEFAULT_TEXT_STYLE;
+
+/** مقاييس الخط من جدول hhea (وحدات الخط عند upem — STAGE 04 · PHASE 08، إغلاق نصف S4-013):
+ *  تُلتقط من hExtents عند تحميل الخط (قبل أي setScale — القيم تتبع المقياس الجاري!).
+ *  descender ≤ 0 دائماً وفق اصطلاح hhea. */
+export interface FontMetrics {
+  upem: number;
+  ascender: number;
+  descender: number;
+  lineGap: number;
+}
+
+/** إزاحة خط الأساس للسطر الأول داخل ارتفاع السطر — نمط CSS half-leading مع تحوّط:
+ *  صعود كامل + نصف الفائض (وإن سال الفائض فالصعود يطغى — خطوط hhea أكبر من lineHeight).
+ *  الأسطر التالية تضيف lineH لكل سطر. دالة نقية قابلة للاختبار بلا WASM. */
+export function firstBaselineOffset(m: FontMetrics, sizePx: number, lineH: number): number {
+  const ascPx = (m.ascender / m.upem) * sizePx;
+  const descPx = (-m.descender / m.upem) * sizePx;
+  return ascPx + Math.max(0, (lineH - ascPx - descPx) / 2);
+}
 
 /** المصدر النصي: الأصل محفوظ لا يُمس، والمنطقي = أصل معقَّم + NFC مع خريطة النطاقات الأصلية (FR-T4-002 — إغلاق S4-012) */
 export interface TextSource {

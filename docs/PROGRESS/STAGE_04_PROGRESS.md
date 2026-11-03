@@ -125,3 +125,24 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   (independent gates green). All conditions applied pre-commit. Gates: **typecheck 0/0 · lint
   0 err/161 warn (baseline-exact) · 36 files / 355 tests · build 0**. Next: PHASE 08 (OpenType
   shaping via harfbuzzjs — nominalGlyph/hExtents activation, S4-013 metrics start).
+
+- **2026-11-03 (session 4, continued — PHASE 08)**: Arabic shaping correctness + font metrics
+  landed with **10 real subagents** (P08-A01..A07 analysis parallel; A08..A10 verification —
+  first launch interrupted by server shutdown, re-launched with identical prompts after
+  re-verifying the tree intact). **Metrics (S4-013 baseline half):** FontMetrics (hhea) captured
+  at font-load before any setScale (hExtents follows current scale — 1069@upem → 107@100px);
+  firstBaselineOffset = ascent + CSS half-leading clamped; magic 0.8×lineH retired;
+  Naskh@32/LH1.6 40.96→34.208, Sans→43.968; autofit outcomes provably unchanged (fits
+  y-invariant; autofit.test unmodified & green); ENGINE_VERSION stage4-1.1.0; harfbuzzjs pinned
+  exact 1.6.4 (was ^1.6.4). **Linguistic battery (S4-008 CLOSED):** shaping.test 4→13 its
+  (joining forms, right-joining, lam-alef decomposed-rlig family with U+FEF5..B width parity,
+  hamza carriers, tanween, shadda+haraka stacking, GPOS, tatweel); NEW font-metrics.test.ts
+  (7 its, sha256 font-identity guards); NEW mark-placement.test.ts (3 its — pixel proof measured
+  relative to baseline + mutation self-check reproducing pre-PHASE-05 S4-002); corpus T2-13..20
+  with 3 new kinds (lamAlefLigature/joiningForms/marksZeroAdvance), gates 45→53. ADR-0010
+  written. Verification: A08 PASS-WITH-CONDITIONS (magnitude rewording 0.094em — applied),
+  A09 PASS (D1–D6 registered → 10/12), A10 PASS (374/374 exact, all claims upheld by direct
+  probe). Gates: **typecheck 0/0 · lint 0 err/161 warn (baseline-exact) · 38 files / 374 tests ·
+  build 0**. User directive honored: remote URL now carries the PAT persistently (no temp-file
+  dance). Next: PHASE 09 (OpenType features per font — query + apply kern/mark/mkmk, acceptance
+  #7).
