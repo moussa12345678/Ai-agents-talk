@@ -173,6 +173,11 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   success; Windows #27 success. `a71716d` (P09): CI #49 success; Windows #28 success.
   No auto-merge (standing rule); PR deferred to stage completion per PR policy.
 
+- **2026-11-03 (session 4, CI evidence — PHASE 10)**: `1bfa5e7` (P10): CI #51 success;
+  Windows Build & Smoke #30 success. Session-4 head count: 5/5 batches dual-platform green
+  (P06..P10). Gates at that head re-verified locally pre-evidence: typecheck 0/0 ·
+  lint 0 err/162 warn · 43 files / 412 tests.
+
 - **2026-11-03 (session 4, continued — PHASE 10)**: Font management landed with **10 real
   subagents** (A01..A07 analysis probe-verified; A08..A10 verification). **FontRegistry**
   (family→file, probed name tables; strict/lenient split; listFonts with axes);
