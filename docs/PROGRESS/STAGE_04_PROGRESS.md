@@ -167,3 +167,8 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   **typecheck 0/0 · lint 0 err/158 warn (improved) · 39 files / 388 tests · build 0**. Next:
   PHASE 10 (font registry/family resolution + coverage/fallback + font_profiles persistence —
   S4-003/S4-004 + NEW-03-06 VF + acceptance #8/#9).
+
+- **2026-11-03 (session 4, CI evidence)**: All session-4 heads green on both platforms —
+  `9d786d7` (P07): CI #47 success; Windows Build & Smoke #26 success. `78370a9` (P08): CI #48
+  success; Windows #27 success. `a71716d` (P09): CI #49 success; Windows #28 success.
+  No auto-merge (standing rule); PR deferred to stage completion per PR policy.
