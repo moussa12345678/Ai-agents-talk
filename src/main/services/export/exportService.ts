@@ -36,21 +36,16 @@ import { toPng, toJpg } from '../images/imageService';
 import type { ShapingService } from '../typesetting/shaping';
 import { TextLayoutEngine, layoutToSvg } from '../typesetting/layout';
 import { FontRegistry } from '../typesetting/fontRegistry';
+import type { TypesetStyle } from '@shared/typesetting/model';
 
 export interface TextLayerSpec {
   name: string;
   text: string;
   box: { x: number; y: number; w: number; h: number };
-  style: {
-    fontFamily: string;
-    fontSize: number;
-    minFontSize: number;
-    lineHeight: number;
-    align: 'start' | 'center' | 'end';
-    direction: 'rtl' | 'ltr';
-    autofit: boolean;
-    color: string;
-  };
+  /** PHASE 11 (P11-A06 — درء الانجراف البنيوي): النمط الكامل للمحرك بدل المجموعة
+   *  المقتطعة — letterSpacing/features/variations/fallbacks تصل للتصدير كما تصل
+   *  لخط الأنابيب (color تبقى إلزامية — يستهلكها rasterizeTextLayer). */
+  style: Partial<TypesetStyle> & { color: string };
 }
 
 export interface PageExportSpec {

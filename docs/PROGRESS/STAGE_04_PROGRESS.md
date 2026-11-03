@@ -202,3 +202,36 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   Gates: **typecheck 0/0 (canonical) · lint 0 err/162 warn · 43 files / 412 tests ·
   build 0**. ADR-0012 written. Next: PHASE 11 (line breaking UAX#14 battery + multi-
   paragraph + letterSpacing consumption start — S4-011, acceptance #10).
+
+- **2026-11-03 (session 5 — PHASE 11)**: Line breaking UAX#14 landed with **10 real subagents**
+  (A01..A07 analysis probe-verified; A08..A10 verification — conditions F1/F2/F3 + mutation-teeth
+  gap ALL applied pre-commit). **@cto.af/linebreak 5.0.0 pinned exact** (MIT, Unicode 18, 19,346/
+  19,346 LineBreakTest — P11-A10 ran the FULL file; ESM-no-TLA bundles with zero config changes)
+  behind leaf wrapper **linebreak.ts** with the **LB8a ZWJ compensation** via addRuleBefore('LB09')
+  (upstream breaks inside emoji-ZWJ families — probe-proven, V2 regression pin, no fork);
+  **tryWrap→wrapRange rewrite**: paragraphs at required breaks (\n + U+2028/29 — separator consumed,
+  trailing separator → trailing empty para — F1 fix), greedy over opportunities with per-call atom
+  memo (**linear cost** — adversarial 10K-ZWSP ~245ms vs 65-82s naive) + substring-exact
+  verification with bounded step-back; trailing SP/**ZWSP consumed** (HB joins through ZWSP —
+  consumption restores the unconnected final form, Z1 gid-pinned); **NBSP = glue** (behavior
+  change pinned; honored even in emergencies — never breaks at its positions); kinsoku ،؛؟!»/
+  «( (LB13/14/19/15d), LB25 digit groups atomic (also in emergencies), hyphen break-after;
+  **emergency grapheme breaking shrink-first** (search without it; floor-only; flag =
+  actual splits only; kinsoku+NBSP+numeric filters); **letterSpacing consumed** (S4-011 first
+  real consumer): em-fraction at CLUSTER boundaries only (marks never separate — acceptance #5
+  intact), lam-alef atomic (grapheme + bidirectional + «لَا» patterns — 3 test discoveries),
+  no trailing spacing (CSS Text 3 §7.2), run junctions attributed to advance, measure↔layoutLine
+  parity ±0.01px (30 combos), [−0.25,4] gate, LETTER_SPACING_ARABIC_JOINS advisory;
+  **agent bubble-fit converged onto engine.layout** (kills PL3-095 ~7% over-measure + P09-A09-D3
+  style blindness + rtl hardcode + 1.6 hardcode — persisted==direct fontSize convergence pin);
+  TextLayerSpec.style widened (ADR-0011 D5 seam closed); ENGINE_VERSION stage4-1.3.0. Corpus:
+  T2-27..30 + T3-16..25 (version 4, 73 entries; T3-09/10 re-based 40→12 — spill pins need
+  single-grapheme overflow now). Tests: line-break 28 + letter-spacing 14 + agent convergence 1.
+  Verification: A08 PASS-WITH-CONDITIONS (5/6 mutations killed; e-survival FIXED with the
+  wrap-under-ls test), A09 PASS-WITH-CONDITIONS (F1 trailing tofu FIXED + M2b pin; F2/F3/F5
+  FIXED; F4 registered → 12/13), A10 PASS (40/40 conformance + full LineBreakTest 100% +
+  kinsoku/harakat/emergency/mixed sweeps 0 violations; acceptance #10 evidence-backed on all
+  four criteria). Gates: **typecheck 0/0 · lint 0 err/164 warn · 45 files / 455 tests ·
+  build 0**. ADR-0013 written. Next: PHASE 12 (line metrics/spacing — lineHeight threading
+  at regionOps sites + justify/kashida + measure-fallback parity F4 + inscribed-geometry
+  fitting S4-007 — acceptance #11/#12).

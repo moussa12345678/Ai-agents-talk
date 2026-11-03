@@ -331,6 +331,44 @@ async function runTier2(shaper: ShapingService): Promise<Record<string, unknown>
         digest[e.id] = { dAlloc: after.allocations - before.allocations, dReuse: after.reuses - before.reuses };
         break;
       }
+      case 'zeroInkNoWidth': {
+        // P11: ZWSP ذيل بلا عرض — خطأ القياس صفر
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const r2 = await shaper.shape(e.text2!, { sizePx: e.size, direction: 'rtl' });
+        expect(r.width).toBeCloseTo(r2.width, 1);
+        expect(r.glyphs.some((g) => g.xAdvance === 0)).toBe(true);
+        tick(2);
+        digest[e.id] = { w: +r.width.toFixed(2) };
+        break;
+      }
+      case 'zwjJoiningKept': {
+        // P11 (LB8a): ZWJ يوصل — نفس هويات الغليفات (عدا غليف ZWJ الصفري) ونفس العرض
+        const a = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const b = await shaper.shape(e.text2!, { sizePx: e.size, direction: 'rtl' });
+        expect(a.width).toBeCloseTo(b.width, 1);
+        expect(a.glyphs.filter((g) => g.xAdvance !== 0).map((g) => g.gid)).toEqual(b.glyphs.map((g) => g.gid));
+        tick(2);
+        digest[e.id] = { w: +a.width.toFixed(2) };
+        break;
+      }
+      case 'zwspJoiningTransparent': {
+        // P11: ZWSP شفافة للوصل — العرض = نظيرتها بلا أي فاصل
+        const a = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const b = await shaper.shape(e.text2!, { sizePx: e.size, direction: 'rtl' });
+        expect(a.width).toBeCloseTo(b.width, 1);
+        tick(1);
+        digest[e.id] = { w: +a.width.toFixed(2) };
+        break;
+      }
+      case 'nbspSpaceWidth': {
+        // P11 (GLUE): NBSP حبر بعرض الفراغ — الغراء ليس فراغاً صفراً
+        const a = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const b = await shaper.shape(e.text2!, { sizePx: e.size, direction: 'rtl' });
+        expect(a.width).toBeCloseTo(b.width, 1);
+        tick(1);
+        digest[e.id] = { w: +a.width.toFixed(2) };
+        break;
+      }
       default:
         throw new Error(`unknown tier2 kind: ${e.kind}`);
     }
@@ -453,6 +491,101 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
         digest[e.id] = segs.map((s) => s.text);
         break;
       }
+      case 'zwspBreakConsumed': {
+        // P11: كسر ZWSP مُكرَّم — تُستهلك فلا يبقى وصل شبحي عبر الحدود
+        const r = await layout();
+        expect(r.lines.map((l) => l.text)).toEqual(['سلام', 'عليكم']);
+        expect(r.lines.map((l) => l.logicalStart)).toEqual([0, 5]);
+        tick(2);
+        digest[e.id] = { lines: r.lines.length, starts: r.lines.map((l) => l.logicalStart) };
+        break;
+      }
+      case 'nbspGlue': {
+        // P11 (GLUE): لا كسر عند NBSP أبداً — ولا عند حدودها (1 و 2)
+        const r = await layout();
+        expect(r.lines.map((l) => l.text).join('')).toBe('٥\u00a0كجم');
+        for (const l of r.lines) expect([1, 2]).not.toContain(l.logicalStart);
+        tick(1 + r.lines.length);
+        digest[e.id] = { lines: r.lines.length, starts: r.lines.map((l) => l.logicalStart) };
+        break;
+      }
+      case 'spaceBreaks': {
+        // P11: الفراغ العادي يكسر عنده — الزوج الضابط لغراء NBSP
+        const r = await layout();
+        expect(r.lines.map((l) => l.text)).toEqual(['٥', 'كجم']);
+        expect(r.overflow).toBe(false);
+        tick(2);
+        digest[e.id] = { lines: r.lines.length };
+        break;
+      }
+      case 'kinsokuNoLeadingPunct': {
+        // P11 (كنشوك): ، لا تبدء سطراً — والأسطر النصية مثبتة
+        const r = await layout();
+        expect(r.lines.map((l) => l.text)).toEqual(['مرحبا يا', 'صديقي، كيف', 'حالك']);
+        for (const l of r.lines) expect(l.text).not.toMatch(/^[،؛؟!»]/);
+        tick(1 + r.lines.length);
+        digest[e.id] = { lines: r.lines.map((l) => l.text) };
+        break;
+      }
+      case 'emergencyGraphemeBreak': {
+        // P11 (طوارئ): كسر عند حدود العناقيد بعلم صادق وملاءمة هندسية
+        const r = await layout();
+        expect(r.lines.map((l) => l.text)).toEqual(['ا'.repeat(8), 'ا'.repeat(7)]);
+        expect(r.emergencyBreaks).toBe(true);
+        expect(r.overflow).toBe(false);
+        for (const l of r.lines) expect(l.width).toBeLessThanOrEqual(e.box.w + 0.001);
+        tick(4 + r.lines.length);
+        digest[e.id] = { lines: r.lines.length, em: r.emergencyBreaks === true };
+        break;
+      }
+      case 'longWordNoBreakWide': {
+        // P11: الصندوق يتسع — لا كسر ولا علم
+        const r = await layout();
+        expect(r.lines.length).toBe(1);
+        expect(r.lines[0]!.text).toBe(e.text);
+        expect(r.emergencyBreaks ?? false).toBe(false);
+        tick(3);
+        digest[e.id] = { lines: 1, em: false };
+        break;
+      }
+      case 'digitGroupGlue': {
+        // P11 (LB25): الزمعة الرقمية ذرّة — حتى في الطوارئ (فيض صادق بلا علم)
+        const r = await layout();
+        expect(r.lines.length).toBe(1);
+        expect(r.lines[0]!.text).toBe(e.text);
+        expect(r.overflow).toBe(true);
+        expect(r.emergencyBreaks ?? false).toBe(false);
+        tick(4);
+        digest[e.id] = { lines: 1, ov: true, em: false };
+        break;
+      }
+      case 'mandatorySeparator': {
+        // P11 (BK): U+2028 فاصل إلزامي — يُستهلك ولا يدخل نص السطر
+        const r = await layout();
+        expect(r.lines.map((l) => l.text)).toEqual(['سطر أول', 'سطر ثانٍ']);
+        expect(r.lines.map((l) => l.logicalStart)).toEqual([0, 8]);
+        tick(2);
+        digest[e.id] = { lines: r.lines.length, starts: [0, 8] };
+        break;
+      }
+      case 'multiParagraphBlank': {
+        // S4-011: الفقرة الفارغة الوسطية سطر معلن
+        const r = await layout();
+        expect(r.lines.map((l) => l.text)).toEqual(['أ', '', 'ب']);
+        expect(r.lines.map((l) => l.logicalStart)).toEqual([0, 2, 3]);
+        tick(2);
+        digest[e.id] = { lines: r.lines.length };
+        break;
+      }
+      case 'hyphenBreakAfter': {
+        // P11 (HY): كسر بعد الشرطة لا قبلها
+        const r = await layout();
+        expect(r.lines.map((l) => l.text)).toEqual(['مصر-', 'السودان ثم']);
+        expect(r.lines[1]!.text.startsWith('ا')).toBe(true);
+        tick(2);
+        digest[e.id] = { lines: r.lines.map((l) => l.text) };
+        break;
+      }
       default:
         throw new Error(`unknown tier3 kind: ${e.kind}`);
     }
@@ -460,12 +593,12 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   return digest;
 }
 
-describe('P23/PL3-105: corpus الطباعة العربية الذهبي (59 مدخلاً × 3 مستويات)', () => {
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (73 مدخلاً × 3 مستويات)', () => {
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
     expect(corpus.tier1Bidi.length).toBe(18);
-    expect(corpus.tier2Shaping.length).toBe(26); // P08: +13..20 · P09: +21..23 · P10: +24..26 (تغطية/احتياط)
-    expect(corpus.tier3Layout.length).toBe(15);
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(59); // P08+P09+P10
+    expect(corpus.tier2Shaping.length).toBe(30); // P08: +13..20 · P09: +21..23 · P10: +24..26 · P11: +27..30 (كسور)
+    expect(corpus.tier3Layout.length).toBe(25);
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(73); // +P11
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);

@@ -14,8 +14,11 @@ import { normalizeWithMap } from '../domain/unicode';
  *  stage4-1.1.0 (PHASE 08): أساس السطر أصبح مقياسياً (خط الأساس = صعود الخط من hhea عبر
  *  hExtents) بدل الثابت السحري 0.8 — إصدار كاش جديد كي لا تختلط هندسة y القديمة/الجديدة.
  *  stage4-1.2.0 (PHASE 10): حل الخط بعائلة + سلسلة احتياطية لكل run — نصوص كانت tofu
- *  (gid 0) قد تُشكَّل الآن بخط بديل فتتغير أغلفة اللف/الautofit لنفس المفتاح. */
-export const ENGINE_VERSION = 'stage4-1.2.0';
+ *  (gid 0) قد تُشكَّل الآن بخط بديل فتتغير أغلفة اللف/الautofit لنفس المفتاح.
+ *  stage4-1.3.0 (PHASE 11): كسر الأسطر UAX#14 (@cto.af/linebreak — ADR-0013) — مواضع
+ *  اللف لنفس (نص، خط، نمط) تغيّرت جذرياً (ZWSP/NBSP/شرطة/كنشوك/طوارئ) + استهلاك
+ *  letterSpacing (كسر em بين العناقيد). */
+export const ENGINE_VERSION = 'stage4-1.3.0';
 
 export interface Padding {
   top: number;
@@ -122,7 +125,9 @@ export interface ShapedRun {
   fontPath?: string;
 }
 
-/** غليف موضوع — absCluster فهرس UTF-16 مطلق في النص المنطقي (خريطة المؤشر/الاختبار) */
+/** غليف موضوع — absCluster فهرس UTF-16 مطلق في النص المنطقي (خريطة المؤشر/الاختبار).
+ *  PHASE 11: advance = التقدم الفعلي (xAdvance + تباعد الحد الذي يليه إن وُجد) —
+ *  x_i + advance_i = x_{i+1} وغليف السطر الأخير ينتهي عند نهاية السطر بلا حاشية. */
 export interface PositionedGlyph {
   x: number;
   y: number;
@@ -179,6 +184,10 @@ export interface TextLayoutResult {
   /** تحذيرات حل الخط (PHASE 10 — S4-003): إحلال عائلة غير معروفة على الافتراضي،
    *  وتخطي عائلات احتياط مجهولة — معلَنة هنا لا صامتة (شرط P10-A08/A09). */
   fontWarnings?: string[];
+  /** كسر طارئ (PHASE 11): جزء مفرد أعرض من السطر كُسر عند حدود العناقيد المخطوطية
+   *  (آخر وسيلة بعد التصغير — shrink-first). مستقل عن overflow (الفيض الهندسي):
+   *  سطر مكسور طارئاً قد يلائم الصندوق تماماً؛ العلم يعلن أن الكلمة ضُحّيت. */
+  emergencyBreaks?: boolean;
 }
 
 /**

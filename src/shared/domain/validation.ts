@@ -53,6 +53,11 @@ export const FONT_SIZE_MAX = 512;
 export const LINE_HEIGHT_MIN = 0.5;
 export const LINE_HEIGHT_MAX = 8;
 export const MIN_FONT_SIZE_FLOOR = 4;
+/** مدى التباعد بالبوابة (PHASE 11 — P11-A06): كسر em من fontSize (0 = عادي).
+ *  السالب مشروع بتتباعد (CSS) لكن محدود: −0.25em يدفع العرض للمتحلل بلا انهيار؛
+ *  و 4em سقف يكفي أي تشفير SFX فضفاض — كلاهما يحرس fits() من كذبة الملاءمة. */
+export const LETTER_SPACING_MIN = -0.25;
+export const LETTER_SPACING_MAX = 4;
 
 /** اسم عائلة خط: حروف/أرقام/فراغات وفواصل قصيرة — لا مسارات ولا اجتياز مجلدات */
 const FONT_FAMILY_RE = /^[\p{L}\p{N}][\p{L}\p{N} ,.'@-]{0,99}$/u;
@@ -116,10 +121,14 @@ export function validateStyleFields(style: TextStyleNumericInput): ValidationIss
   if (typeof fam !== 'string' || fam.length === 0 || !FONT_FAMILY_RE.test(fam)) {
     issues.push({ code: 'FONT_FAMILY_INVALID', field: 'fontFamily' });
   }
-  // P05-A08 شرط 1 / P05-A10 ملاحظة 1: letterSpacing غير مثبت اليوم لكن يجب حراسة البوابة
-  // قبل وصول مستهلكين (مرحلة 10/11) — NaN/Infinity هنا سيعيد إنتاج كذبة NEW-03-01
+  // P05-A08 شرط 1 / P05-A10 ملاحظة 1: حراسة البوابة قبل المستهلكين — بوابة المرحلة 11
+  // (P11-A06): مدى تصميمي مسمّى [−0.25em، 4em] بدل |ls|≤100 الفضفاض — السالب غير المحدود
+  // كان يسمح بعرض متحلل ≤ 0 يمرّ من fits كذباً (نفس صنف NEW-03-01)
   const ls = style.letterSpacing;
-  if (ls !== undefined && (typeof ls !== 'number' || !Number.isFinite(ls) || Math.abs(ls) > 100)) {
+  if (
+    ls !== undefined &&
+    (typeof ls !== 'number' || !Number.isFinite(ls) || ls < LETTER_SPACING_MIN || ls > LETTER_SPACING_MAX)
+  ) {
     issues.push({ code: 'LETTER_SPACING_INVALID', field: 'letterSpacing' });
   }
   // P05-A08 شرط 2: أعمدة التعداد من صفوف قاعدة بيانات غير موثوقة — لا انزلاق صامت إلى end/LTR

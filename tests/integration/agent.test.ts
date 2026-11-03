@@ -6,6 +6,7 @@ import { AiGateway, InMemoryUsageStore } from '@main/services/ai/gateway';
 import { ProviderRegistry } from '@main/services/ai/providerRegistry';
 import { MemoryVault } from '@main/services/ai/secureStore';
 import { ShapingService } from '@main/services/typesetting/shaping';
+import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import { join } from 'node:path';
 import { makeContext, makeProjectWithPages, NASKH } from '../helpers/context';
 
@@ -194,5 +195,80 @@ describe('ZenithAgent — تنفيذ وإشراف', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('ZenithAgent — PHASE 11: تقارب ملاءمة الفقاعة على المحرك الواحد (PL3-095)', () => {
+  it('bubble-fit: حجم الوكيل المثبَّت = حجم المحرك المباشر على النص المختلط (لا تضخم القياس الأحادي)', async () => {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
+    const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
+    const mock = registry.list().find((p) => p.id === 'mock')!;
+    registry.upsert({ ...mock, enabled: true });
+    const gateway = new AiGateway(registry, new InMemoryUsageStore(), { timeoutMs: 5000, maxAttempts: 1, budgetUsd: null, maxRequestsPerRun: null });
+    const fontsDir = join(process.cwd(), 'resources', 'fonts');
+    const runner: PipelineRunner = {
+      run: async (req) => ({
+        id: 'job_bf', projectId: meta.id, chapterId: null, pageIds: req.pageIds ?? [],
+        pipeline: req.pipeline, mode: 'editing', status: 'completed', steps: [],
+        currentStep: null, currentPageId: null, progress: { done: 1, total: 1 }, error: null,
+        startedAt: new Date().toISOString(), endedAt: new Date().toISOString(),
+      }),
+      control: async () => ({} as any),
+    };
+    const agent = new ZenithAgent(ctx.projects, gateway, runner, fontsDir);
+
+    // اكتشف (مناطق وهمية) ثم زرع كتلة نصية مختلطة الاتجاه في أول منطقة
+    await agent.executeCommand(
+      { intent: 'detect', scope: 'page', params: {} },
+      { projectId: meta.id, chapterId, pageId: null, regionId: null, raw: 'اكتشف' },
+    );
+    const { db } = ctx.projects.openProject(meta.id);
+    const page = ctx.projects.listPages(db, chapterId)[0]!;
+    const region = ctx.projects.getRegions(db, page.id)[0]!;
+    const layerId = `${page.id}:txt:bf`;
+    ctx.projects.upsertLayer(db, {
+      id: layerId, pageId: page.id, kind: 'text', name: 'حوار', order: 10,
+      visible: true, opacity: 1, origin: 'user', bbox: region.bbox,
+    });
+    const mixedText = '٣٫١٤ يساوي 3.14 تماماً'; // PL3-095: مختلط عربي/أرقام/لاتيني
+    const blockStyle = { ...DEFAULT_TEXT_STYLE, fontSize: 40, minFontSize: 8, autofit: true };
+    ctx.projects.upsertTextBlock(db, {
+      id: `tb:${layerId}`, layerId, regionId: region.id,
+      text: mixedText, style: blockStyle, renderedAt: null,
+    });
+    db.close();
+
+    const res = await agent.executeCommand(
+      { intent: 'bubble-fit', scope: 'region', params: {} },
+      { projectId: meta.id, chapterId, pageId: page.id, regionId: region.id, raw: 'اجعل النص يلائم الفقاعة' },
+    );
+    expect(res.note).toContain('ملاءمة');
+
+    // اقرأ الحجم المثبَّت ثم قارنه بتخطيط مباشر بنفس الصندوق الداخلي والنمط
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    let persisted: number;
+    let historyRows: number;
+    try {
+      const blocks = ctx.projects.getTextBlocks(db2, page.id);
+      persisted = blocks.find((b) => b.regionId === region.id)!.style.fontSize;
+      historyRows = (db2
+        .prepare(`SELECT COUNT(*) c FROM history WHERE kind = 'agent:bubble-fit'`)
+        .get() as any).c;
+    } finally {
+      db2.close();
+    }
+    expect(historyRows).toBeGreaterThanOrEqual(1); // أثر تراجع محفوظ
+
+    const shaper = await ShapingService.create(NASKH);
+    const { FontRegistry } = await import('@main/services/typesetting/fontRegistry');
+    const { TextLayoutEngine, unwrapOk } = await import('@main/services/typesetting/layout');
+    const reg = FontRegistry.create(fontsDir);
+    const engine = new TextLayoutEngine(shaper, reg.defaultFontPath(), reg);
+    const inner = { w: Math.max(8, region.bbox.w - 8), h: Math.max(8, region.bbox.h - 8) };
+    const direct = unwrapOk(await engine.layout(mixedText, inner, { ...blockStyle, minFontSize: 8, fontSize: 40 }));
+    // المسار القديم (مخزن واحد اتجاه rtl صلب + 1.6 صلبة) كان يعطي حجماً أصغر
+    // بتضخم القياس ~7% — التقارب يعني التساوي الحرفي الآن
+    expect(persisted).toBe(direct.fontSize);
   });
 });

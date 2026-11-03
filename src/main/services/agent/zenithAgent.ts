@@ -16,7 +16,6 @@ import { FontRegistry } from '../typesetting/fontRegistry';
 import { TextLayoutEngine } from '../typesetting/layout';
 import type { ProjectService } from '../projects/projectService';
 import * as engines from '../editor/engineDispatch';
-import { fitTextToBubble } from '../editor/regionOps';
 import { newId } from '../../db/database';
 
 export const MAX_OP_RETRIES = 2;
@@ -350,14 +349,37 @@ export class ZenithAgent {
           const region = regions.find((r) => r.id === regionId);
           const block = blocks.find((b) => b.regionId === regionId) ?? blocks[0];
           if (!region || !block) return { note: 'لا نص/منطقة للملاءمة.' };
-          const polygon = region.polygon && region.polygon.length >= 3
-            ? region.polygon
-            : [[region.bbox.x, region.bbox.y], [region.bbox.x + region.bbox.w, region.bbox.y], [region.bbox.x + region.bbox.w, region.bbox.y + region.bbox.h], [region.bbox.x, region.bbox.y + region.bbox.h]];
-          const fit = await fitTextToBubble(async (text: string, fontSize: number) => {
-            const run = await this.shaper!.shape(text, { sizePx: fontSize, direction: 'rtl' });
-            return { width: run.width, height: fontSize * 1.6 };
-          }, { text: block.text, box: region.bbox, minFontSize: 8, maxFontSize: block.style.fontSize, direction: 'rtl', margin: 4 });
-          void polygon;
+          // PHASE 11 — تقارب مسار الوكيل على المحرك الواحد (PL3-095/P09-A09-D3):
+          // كانت الملاءمة تقيس بمخزن واحد اتجاه 'rtl' صلب بلا نمط الكتلة (عائلة/
+          // ميزات/محاور/سلسلة احتياط) وبـ lineHeight 1.6 صلبة وبانهيار الفقرات —
+          // كل مسارات الانحراف الأربعة. الآن: engine.layout بالنمط الكامل.
+          const registry = this.fontRegistry ??= FontRegistry.create(this.fontsDir);
+          const engine = new TextLayoutEngine(this.shaper, registry.defaultFontPath(), registry);
+          const margin = 4;
+          const inner = { w: Math.max(8, region.bbox.w - 2 * margin), h: Math.max(8, region.bbox.h - 2 * margin) };
+          const res = await engine.layout(block.text, inner, {
+            ...block.style,
+            minFontSize: 8,
+            fontSize: block.style.fontSize,
+          });
+          if (res.kind === 'empty') return { note: 'فقاعة فارغة — لا ملاءمة ولا حفظ (NEW-03-02).' };
+          if (res.kind === 'invalid') {
+            this.patch({
+              reviewQueue: [...this.state.reviewQueue, {
+                pageId: ctx.pageId,
+                reason: `ملاءمة بمدخلات غير صالحة (${res.issues.map((i) => i.code).join(', ')})`,
+              }],
+            });
+            return { note: `ملاءمة مرفوضة: ${res.issues.map((i) => i.code).join(', ')}` };
+          }
+          const wRatio = Math.max(0, ...res.lines.map((l) => l.width)) / Math.max(1, inner.w);
+          const hRatio = res.heightPx / Math.max(1, inner.h);
+          const fit = {
+            fontSize: res.fontSize,
+            fits: !res.overflow,
+            requiredScale: res.overflow ? Math.max(wRatio, hRatio) : 1,
+            emergencyBreaks: res.emergencyBreaks === true,
+          };
           const beforeSize = block.style.fontSize;
           this.projects.upsertTextBlock(db, { ...block, style: { ...block.style, fontSize: fit.fontSize } });
           // P23/V4: أثر تراجع لملاءمة الفقاعة (كان يكتب بلا سجل)
@@ -368,7 +390,9 @@ export class ZenithAgent {
             label: `ملاءمة فقاعة (${beforeSize}→${fit.fontSize})`, actor: 'agent', providerId: null,
             ts: Date.now(), revision: (db.prepare(`SELECT COALESCE(MAX(revision), 0) r FROM history`).get() as any).r + 1,
           });
-          return { note: `ملاءمة الفقاعة: الحجم ${fit.fontSize} (${fit.fits ? 'يلائم' : `يحتاج تكبير ×${fit.requiredScale}`}).` };
+          return {
+            note: `ملاءمة الفقاعة: الحجم ${fit.fontSize} (${fit.fits ? 'يلائم' : `يحتاج تكبير ×${fit.requiredScale.toFixed(3)}`})${fit.emergencyBreaks ? ' — بكسر طارئ للكلمات الطويلة' : ''}.`,
+          };
         } finally {
           db.close();
         }

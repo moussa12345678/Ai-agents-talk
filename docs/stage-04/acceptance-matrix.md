@@ -18,7 +18,7 @@ issued only in Phase 22 with evidence.
 | 7 | OpenType features per font support | Phase 09: feature-detection tests (query + apply kern/mark/mkmk) | PENDING |
 | 8 | Font fallback works | Phase 10: coverage/fallback tests (missing glyph → chain, no tofu) | PENDING |
 | 9 | Font profiles persisted | Phase 10/18: save/load + `font_profiles` wired + migration test | PENDING |
-| 10 | Line breaking correct | Phase 11: break test battery (grapheme/punctuation/long words/mixed) | PENDING |
+| 10 | Line breaking correct | Phase 11: break test battery (grapheme/punctuation/long words/mixed) | **MET** (P11-A10: battery 30 its + corpus 14 entries + 19,346/19,346 LineBreakTest + kinsoku/harakat/emergency sweeps 0 violations) |
 | 11 | AutoFit never unreadable | Phase 13: min-size floor + review-flag tests | PENDING |
 | 12 | No silent bubble overflow | Phase 13: overflow reported on ALL paths incl. pipeline (S4-007 fix) | PENDING |
 | 13 | Rich text effects work | Phase 14: effects tests + rendered in preview AND export (S4-010 fix) | PENDING |

@@ -107,6 +107,10 @@ export interface TextStyle {
   outlineColor: string | null;
   outlineWidth: number;
   lineHeight: number;
+  /** تباعد الحروف (PHASE 11 — S4-011): كسر em من fontSize (0 = عادي، السالب تتباعد).
+   *  يُستهلك عند حدود العناقيد المخطوطية فقط — الحركات لا تتباعد عن قواعدها،
+   *  ولام-ألف عنقود واحد. بلا حاشية بداية/نهاية سطر (CSS Text 3 §7.2).
+   *  البوابة: [LETTER_SPACING_MIN، LETTER_SPACING_MAX] = [−0.25، 4] em. */
   letterSpacing: number;
   direction: TextDirection;
   autofit: boolean;

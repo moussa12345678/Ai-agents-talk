@@ -118,3 +118,12 @@ All other entries unchanged (OPEN, phases 06+ as scheduled).
 | P10-A09 D6 | NEW · LOW | OPEN → future migration | openProjectDb migration failure leaks db handle (rollback verified clean; non-triggerable with empty v2) |
 | P10-A07 flag | NEW · INFO | OPEN → 16 | UI ARABIC_FONTS list (5 families, 3 unshipped) must become registry-driven; script/language explicit wiring rides Phase 16 |
 | ADR-0011 D5 | INFO · OPEN → 17 | unchanged | TextLayerSpec.style typing seam (runtime flows work) |
+
+## Phase-11 status update (2026-11-03, session 5)
+
+| ID | Previous | Now | Evidence |
+|---|---|---|---|
+| S4-011 | MEDIUM · PARTIAL | **CLOSED (line breaking + letterSpacing; justify/kashida → 12)** | UAX#14 full adoption (@cto.af/linebreak 5.0.0 pinned — ADR-0013): kinsoku/ZWSP-consumed/NBSP-glue/LB25/hyphen/mandatory-breaks/emergency-shrink-first (19,346/19,346 LineBreakTest — P11-A10); letterSpacing consumed at cluster boundaries only (em fraction, no trailing, lam-alef/Cf/grapheme guards, [−0.25,4] gate, ARABIC_JOINS advisory); agent-path 1.6 hardcode + PL3-095 killed by engine convergence. Remainder for 12: justify/kashida + regionOps hardcodes (now test-only) + BubbleFitRequest.lineHeight (moot — agent no longer calls it) |
+| S4-015 | LOW · PARTIAL | **PARTIAL+** | The wrap-drift site W3 (agent bubble-fit) converged onto the engine (PL3-095 class closed); regionOps.fitTextToBubble now test-only (retirement → 12); W4 preview convergence stays 16/17 per ADR-0008 |
+| — (new) | — | P11-A08 finding | Mutation-teeth gap FIXED pre-commit: wrap-decision-under-letterSpacing test added (measure's lsEm term was unguarded); trailing-separator tofu (P11-A09 F1) FIXED (trailing empty paragraph restored, regression-pinned M2b); lam-alef+mark (F2) + junction advance attribution (F3) FIXED |
+| P11-A09 F4 | NEW · LOW | OPEN → 12/13 | measure() shapes primary-font-only while layoutLine applies fallback chain → width-truth divergence under tofu rescue (~1px probed) — pre-existing since P10, registered now |
