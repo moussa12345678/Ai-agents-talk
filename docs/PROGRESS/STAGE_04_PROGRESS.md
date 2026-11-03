@@ -98,3 +98,8 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   hardwired R) fixed pre-commit with regression tests; D3 (map frame = sanitized, CRLF drift) registered
   for Phase 16. Gates: 338/338, typecheck 0/0, lint baseline-exact. Next: PHASE 07 (bidi engine —
   U+060C→CS, AN/EN split, N0 brackets, X-rules, bidi-js oracle adoption).
+
+- **2026-11-03 (session 3, CI evidence)**: Both session-3 heads green on both platforms —
+  `ed107af` (P05): CI #41557875452 success; Windows Build & Smoke #41557875668 success.
+  `d133788` (P06): CI #41560447930 success; Windows Build & Smoke #41560447966 success.
+  No auto-merge (standing rule); PR deferred to stage completion per PR policy.
