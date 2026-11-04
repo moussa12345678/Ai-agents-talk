@@ -351,7 +351,9 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   bubble-aware fitting)**: تضييق ww/wh بهندسة الفقاعة المنقوشة (نمط KŌMA fitProfile widthAt(y)) +
   حد أدنى للأحجام + خيط warn للفيض في pipeline — نصف S4-007 الباقي وخيط #11/#12 الكامل.
 
-- **2026-11-DD (session 6, CI evidence — PHASE 12)**: `<SHA>` (P12): CI #NN success; Windows
-  Build & Smoke #NN success. Session-6 head count: NN/NN batches dual-platform green.
-  **(يُملأ بعد الدفع: NN)** No auto-merge (standing rule); PR deferred to stage completion
-  per PR policy.
+- **2026-11-04 (session 6, CI evidence — PHASE 12)**: `4e1a3ec` (P12 fix بعد `56ff5e8`):
+  **CI #56 success + Windows Build & Smoke #35 success** (المنصتان خضراوان على رأس
+  المرحلة؛ Windows الأولى #34 فشلت بخطي H04-أ/ب فقط — خط نظام لينوكس Liberation —
+  فأُصلحت بتخطٍ مشروط موثق، انظر 4e1a3ec). Session-6 heads: 56ff5e8 (feat، CI نجح/
+  Windows فشل جزئياً) + 4e1a3ec (fix، كلاهما أخضر). No auto-merge (standing rule); PR
+  deferred to stage completion per PR policy.
