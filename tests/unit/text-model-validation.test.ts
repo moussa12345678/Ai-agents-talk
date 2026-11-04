@@ -160,8 +160,8 @@ describe('engine.layout — الناتج المصنَّف على الحدود (�
     if (res.kind === 'ok') {
       expect(res.lines.length).toBe(1);
       expect(res.cacheKey).toBeDefined();
-      // PHASE 11: الترقية stage4-1.3.0 — كسر الأسطر UAX#14 غيّر مواضع اللف لنفس المفتاح
-      expect(res.cacheKey!.engineVersion).toBe('stage4-1.3.0');
+      // PHASE 11: الترقية stage4-1.4.0 — كسر الأسطر UAX#14 غيّر مواضع اللف لنفس المفتاح
+      expect(res.cacheKey!.engineVersion).toBe('stage4-1.4.0');
     }
   });
   it('نص بمحارف تحكم ممنوعة → invalid بمشكلة مصنفة', async () => {
@@ -202,5 +202,27 @@ describe('engine.layout — الناتج المصنَّف على الحدود (�
     // والصالح يمر (kern=0 ميزة مشروعة)
     const ok = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, features: { kern: 0 } });
     expect(ok.kind).toBe('ok');
+  });
+
+  it('PHASE 12 (V07): بوابات كاشيدات الضبط — kashidaMaxPerWord/Line خارج [1..8]/[1..64] → KASHIDA_FIELDS_INVALID', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    for (const bad of [0, 9, 2.5, NaN]) {
+      const res = await engine.layout('سلام', { w: 300, h: 100 }, { fontSize: 20, align: 'justify', kashidaMaxPerWord: bad });
+      expect(res.kind).toBe('invalid');
+      if (res.kind === 'invalid') expect(res.issues.some((i) => i.code === 'KASHIDA_FIELDS_INVALID')).toBe(true);
+    }
+    for (const bad of [0, 65, '2' as unknown as number]) {
+      const res = await engine.layout('سلام', { w: 300, h: 100 }, { fontSize: 20, align: 'justify', kashidaMaxPerLine: bad });
+      expect(res.kind).toBe('invalid');
+      if (res.kind === 'invalid') expect(res.issues.some((i) => i.code === 'KASHIDA_FIELDS_INVALID')).toBe(true);
+    }
+    // القبول: الحدود الدنيا والعليا (هوية الغائب ضمن اختبارات 51/599 القائمة)
+    for (const ok of [1, 8]) {
+      const res = await engine.layout('سلام', { w: 300, h: 100 }, { fontSize: 20, align: 'justify', kashidaMaxPerWord: ok });
+      expect(res.kind).toBe('ok');
+    }
+    const okLine = await engine.layout('سلام', { w: 300, h: 100 }, { fontSize: 20, align: 'justify', kashidaMaxPerLine: 64 });
+    expect(okLine.kind).toBe('ok');
   });
 });

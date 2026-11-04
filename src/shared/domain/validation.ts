@@ -32,7 +32,10 @@ export type ValidationIssueCode =
   | 'VARIATIONS_INVALID'
   | 'VARIATION_AXIS_INVALID'
   | 'VARIATION_VALUE_INVALID'
-  | 'FONT_WEIGHT_INVALID';
+  | 'FONT_WEIGHT_INVALID'
+  | 'PADDING_INVALID'
+  | 'PADDING_EXCEEDS_BOX'
+  | 'KASHIDA_FIELDS_INVALID';
 
 export interface ValidationIssue {
   code: ValidationIssueCode;
@@ -58,6 +61,13 @@ export const MIN_FONT_SIZE_FLOOR = 4;
  *  و 4em سقف يكفي أي تشفير SFX فضفاض — كلاهما يحرس fits() من كذبة الملاءمة. */
 export const LETTER_SPACING_MIN = -0.25;
 export const LETTER_SPACING_MAX = 4;
+/** قبعات كاشيدات الضبط justify (PHASE 12 — مراجعة P12-A05/F01): [1..8] لكلمة،
+ *  [1..64] لسطر — الأغلب يُركّب سقف الموزّع الداخلي (ρ=0.25 لكل كلمة)؛ البوابة
+ *  تحرس صفوف DB غير الموثوقة (لا انزلاق صامت إلى Infinity/NaN). */
+export const KASHIDA_MAX_PER_WORD_MIN = 1;
+export const KASHIDA_MAX_PER_WORD_MAX = 8;
+export const KASHIDA_MAX_PER_LINE_MIN = 1;
+export const KASHIDA_MAX_PER_LINE_MAX = 64;
 
 /** اسم عائلة خط: حروف/أرقام/فراغات وفواصل قصيرة — لا مسارات ولا اجتياز مجلدات */
 const FONT_FAMILY_RE = /^[\p{L}\p{N}][\p{L}\p{N} ,.'@-]{0,99}$/u;
@@ -79,6 +89,11 @@ export interface TextStyleNumericInput {
   fallbacks?: unknown;
   variations?: unknown;
   fontWeight?: unknown;
+  /** الحشية (PHASE 12 — P12-B03): كائن الجهات الأربع — تُفحص بنية كل جهة هنا،
+   *  ومجموعها مقابل الصندوق في validatePaddingVsBox (يحتاج box). */
+  padding?: unknown;
+  kashidaMaxPerWord?: unknown;
+  kashidaMaxPerLine?: unknown;
 }
 
 /** التحقق من هندسة الصندوق — يغلق NEW-03-01 (NaN/Infinity/معدوم) */
@@ -106,7 +121,11 @@ export function validateStyleFields(style: TextStyleNumericInput): ValidationIss
     issues.push({ code: 'FONT_SIZE_OUT_OF_RANGE', field: 'fontSize' });
   }
   const lh = style.lineHeight;
-  if (typeof lh !== 'number' || !Number.isFinite(lh) || lh <= 0) {
+  // PHASE 12 (P12-B02/B07-D5): 'normal' قيمة مشتقة من الخط لا من المستخدم —
+  // تُقبل صراحة (مساواة سترنة: 'NORMAL'/'1.6'/null تسقط في NON_POSITIVE المصنّف).
+  if (lh === 'normal') {
+    // مقبول — المضاعف من hhea عبر resolveLineHeightEm (حزام السقف هناك)
+  } else if (typeof lh !== 'number' || !Number.isFinite(lh) || lh <= 0) {
     issues.push({ code: 'LINE_HEIGHT_NON_POSITIVE', field: 'lineHeight' });
   } else if (lh < LINE_HEIGHT_MIN || lh > LINE_HEIGHT_MAX) {
     issues.push({ code: 'LINE_HEIGHT_OUT_OF_RANGE', field: 'lineHeight' });
@@ -132,7 +151,14 @@ export function validateStyleFields(style: TextStyleNumericInput): ValidationIss
     issues.push({ code: 'LETTER_SPACING_INVALID', field: 'letterSpacing' });
   }
   // P05-A08 شرط 2: أعمدة التعداد من صفوف قاعدة بيانات غير موثوقة — لا انزلاق صامت إلى end/LTR
-  if (style.align !== undefined && style.align !== 'start' && style.align !== 'center' && style.align !== 'end') {
+  // PHASE 12: 'justify' قيمة رابعة (P12-F01) — لا إسقاط صامت في فرع end بعد اليوم
+  if (
+    style.align !== undefined &&
+    style.align !== 'start' &&
+    style.align !== 'center' &&
+    style.align !== 'end' &&
+    style.align !== 'justify'
+  ) {
     issues.push({ code: 'ALIGN_INVALID', field: 'align' });
   }
   if (style.direction !== undefined && style.direction !== 'rtl' && style.direction !== 'ltr') {
@@ -186,6 +212,74 @@ export function validateStyleFields(style: TextStyleNumericInput): ValidationIss
         }
       }
     }
+  }
+  // PHASE 12 (P12-B03 §3): الحشية — كائن الجهات الأربع، كل جهة عدد منتهٍ غير سالب،
+  // ولا جهة مفقودة (لا افتراضات صامتة لصفوف فاسدة — فلسفة NEW-03-03). السالب
+  // غير مشروع (inset كCSS)؛ «السالب المقيس» خاصية letterSpacing فقط.
+  const pad = style.padding;
+  if (pad !== undefined) {
+    const bad = (p: unknown): boolean => typeof p !== 'number' || !Number.isFinite(p) || p < 0;
+    if (
+      typeof pad !== 'object' ||
+      pad === null ||
+      Array.isArray(pad) ||
+      bad((pad as Record<string, unknown>).top) ||
+      bad((pad as Record<string, unknown>).right) ||
+      bad((pad as Record<string, unknown>).bottom) ||
+      bad((pad as Record<string, unknown>).left) ||
+      !('top' in pad) ||
+      !('right' in pad) ||
+      !('bottom' in pad) ||
+      !('left' in pad)
+    ) {
+      issues.push({ code: 'PADDING_INVALID', field: 'padding' });
+    }
+  }
+  // PHASE 12 (P12-F01/F02): قبعات كاشيدات الضبط — أعداد صحيحة داخل المدى المسمّى
+  const kpw = style.kashidaMaxPerWord;
+  if (
+    kpw !== undefined &&
+    (typeof kpw !== 'number' ||
+      !Number.isInteger(kpw) ||
+      kpw < KASHIDA_MAX_PER_WORD_MIN ||
+      kpw > KASHIDA_MAX_PER_WORD_MAX)
+  ) {
+    issues.push({ code: 'KASHIDA_FIELDS_INVALID', field: 'kashidaMaxPerWord' });
+  }
+  const kpl = style.kashidaMaxPerLine;
+  if (
+    kpl !== undefined &&
+    (typeof kpl !== 'number' ||
+      !Number.isInteger(kpl) ||
+      kpl < KASHIDA_MAX_PER_LINE_MIN ||
+      kpl > KASHIDA_MAX_PER_LINE_MAX)
+  ) {
+    issues.push({ code: 'KASHIDA_FIELDS_INVALID', field: 'kashidaMaxPerLine' });
+  }
+  return issues;
+}
+
+/** مجموع الحشية مقابل الصندوق (PHASE 12 — P12-B03 §3): الشريط الكتابي يجب أن يكون
+ *  موجباً — مجموع جهتي أي بعد ≥ البعد يعني لا سطر يلائم أبداً (fits يشترط mw>0)
+ *  فيُرفض لا حلقة عبث. العتبة >= لا >: ww=0 بالضبط مرفوض أيضاً. يستدعيه
+ *  validateTextBlock و layout() (الحارس الأخير) — قبل تصنيف النص (NEW-03-01). */
+export function validatePaddingVsBox(box: TextBoxInput, style: TextStyleNumericInput): ValidationIssue[] {
+  const pad = style.padding;
+  if (pad === undefined || typeof pad !== 'object' || pad === null || Array.isArray(pad)) return [];
+  const p = pad as Record<string, unknown>;
+  const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const l = num(p.left);
+  const r = num(p.right);
+  const t = num(p.top);
+  const b = num(p.bottom);
+  const w = box.w;
+  const h = box.h;
+  const issues: ValidationIssue[] = [];
+  if (l !== null && r !== null && typeof w === 'number' && Number.isFinite(w) && w > 0 && l + r >= w) {
+    issues.push({ code: 'PADDING_EXCEEDS_BOX', field: 'padding' });
+  }
+  if (t !== null && b !== null && typeof h === 'number' && Number.isFinite(h) && h > 0 && t + b >= h) {
+    issues.push({ code: 'PADDING_EXCEEDS_BOX', field: 'padding' });
   }
   return issues;
 }
@@ -241,7 +335,11 @@ export interface TextBlockValidationInput {
 
 /** التحقق الكامل لكتلة نص قبل أي تخطيط — المصنع الموحد للمدخلات */
 export function validateTextBlock(input: TextBlockValidationInput): Validated<TextBlockValidationInput> {
-  const issues = [...validateTextBox(input.box), ...validateStyleFields(input.style)];
+  const issues = [
+    ...validateTextBox(input.box),
+    ...validateStyleFields(input.style),
+    ...validatePaddingVsBox(input.box, input.style),
+  ];
   const cls = classifyText(sanitizeText(input.text));
   if (cls.cls === 'invalid') issues.push(...cls.issues);
   return issues.length === 0 ? { ok: true, value: input, issues: [] } : { ok: false, issues };

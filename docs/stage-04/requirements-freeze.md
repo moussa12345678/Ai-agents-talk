@@ -87,10 +87,32 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
 - **FR-T4-008 Paragraph layout** — alignment (start/center/end/**justify** with an explicit kashida
   decision), font-metric baselines (replace magic 0.8), line height/spacing, **letter spacing consumed**
   (currently dead), padding, indentation, per-run styles, rotation, scaling, multi-paragraph support.
+  - *Status:* ✓ **justify + the explicit kashida decision — implemented in Phase 12**: U+0640 inserted
+    in a justified copy inside `layoutLine` only (after wrap/size freeze), with an absCluster
+    compensation map (decision A03; strategy C01–C05; pure unit `kashida.ts` — 68 tests, D07;
+    integration `kashida-justify` 35 it — تستوعب justify-para-end وjustify-warnings); `align:'justify'`
+    + caps `kashidaMaxPerWord` [1,8]/`kashidaMaxPerLine` [1,64] (F01/F02); browser parity up to
+    `gap ≤ N × 0.5 × adv(SP)` then declared kashida above it — ADR-0014. ✓ line height/spacing
+    policy: `lineHeight:'normal'` = full hhea extent (asc+gap+|desc|)/upem — lineGap consumed through
+    'normal' only (CSS-exact; numeric path byte-identical) — B02/B07/E06 `resolveLineHeightEm`.
+    ✓ padding consumed geometrically (B03). ✓ letterSpacing consumed + multi-paragraph (P11,
+    ADR-0013); ✓ font-metric baselines (P08). Remaining: indentation / per-run styles / rotation /
+    scaling → later phases (§7).
 - **FR-T4-009 Bubble-aware fitting** — writable area from **inscribed geometry** (ellipse/polygon/
   irregular), padding honored on every path (incl. pipeline), min/max font size with readability floor,
   bounded autofit, overflow detection **reported on every path** (pipeline must not swallow `overflow`),
   review flag when unfit.
+  - *Status:* ✓ **padding honored on every path (incl. pipeline) — implemented in Phase 12**:
+    `TypesetStyle.padding` consumed by `layout()` (wrap width `ww`, first baseline `+pad.top`,
+    alignment origin `+pad.left`, overflow flag on `ww/wh` — B03); flows through pipeline/export/agent
+    with zero code change (F07); bubble-fit injects explicit padding {4,4,4,4} replacing the manual
+    `inner` shrink → fit/save/export on one coordinate source (FR-T4-014); gates
+    `PADDING_INVALID`/`PADDING_EXCEEDS_BOX` (F02); `padding-geometry.test.ts` (15) + corpus v5
+    T3-26..28 (G03/G04). ✓ ink-honest `fits()` + `visualOverflow`/`inkBottomPx` declared on the
+    result (B01/B04/E06) — descent-spill no longer silently "fits" (S4-013 remainder closed).
+    Remaining → Phase 13: inscribed geometry (ellipse/polygon/irregular writable area), pipeline
+    warn-threading of `overflow`/`visualOverflow` + review flag (13/19), readability floor +
+    non-monotonic autofit probes (Koharu).
 - **FR-T4-010 Rich text & effects** — bold/italic/family/size/color/outline/shadow/opacity/alignment/
   spacing/rotation/gradient; effects bound to shaped-glyph geometry; rendered **both** in preview and
   export; no clipping of letter edges/harakat by effect bounds.
@@ -106,6 +128,12 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
 - **FR-T4-014 Rendering integration** — **single source of layout truth**: preview and export consume
   the same layout result; coordinates consistent across text model/layout/editor canvas/rendered page;
   DPI/zoom/rotation do not move text.
+  - *Status:* ✓ (scoped, Phase 12) **F4 measure-fallback parity closed**: `measure()` shapes through
+    the shared `shapeRun` core with the resolved fallback chain (`ResolvedShaping.fallbacks`) —
+    a silent mirror, no tofu collector; `measure-parity.test.ts` (7 it — 6 فعالة + تخطٍ موثق MP-5b)
+    pins Δ=0 (C06/F06; was P11-A09 F4 — 25/181 false-overflow results). ✓ fit=save=export single
+    coordinate source (bubble-fit padding injection — B03 §4 row 5 / F05). Preview/export single-truth
+    remains Phase 16/17 (bridge B, ADR-0008) with declared deviations in ADR-0014 (H07).
 - **FR-T4-015 Export parity** — PNG/JPG/PSD/PDF/CBZ preserve glyph positions, line breaks, font size,
   direction, alignment, effects, clipping vs preview; parity proven by a comparison harness, not
   assertion.
@@ -115,6 +143,10 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
 - **FR-T4-017 Golden corpus** — expand to ≥ the 24 categories of the Stage-4 spec (incl. lam-alef
   ligatures, hamza carriers, tanween, shadda stacks, mixed AN+EN, quotes «», narrow/irregular bubbles);
   visual verification, not text assertions only.
+  - *Status:* ✓ (increment, Phase 12) corpus **v5**: +T3-26 `paddingWrap` · T3-27 `paddingBaseline`
+    · T3-28 `paddingOverflowFlag` · T3-29 `justifyDeterminism` (landed atomically with the justify
+    implementation — G04 verdict 2); counters tier3 25→29, total 73→**77**; `corpus.json` version 4→5 —
+    every value probe-measured, none estimated (G04; `corpus-v5-additions.json`).
 - **FR-T4-018 Stage-3 intake contract** — a typed intake interface for translated segments (text, style,
   text type, direction, region association, alternatives) that is **implemented and tested against
   fixtures**, independent of Layer-3 runtime (which does not exist yet); compatible with Layer-3 P01
@@ -128,6 +160,10 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
   Shaped Glyphs / Layout / Render is never collapsed.
 - **NFR-T4-003 Measured performance** — benchmarks measured before targets are set; no invented numbers;
   regressions tracked against the measured baseline.
+  - *Status:* ✓ (Phase 12 practice) H03 measured the baseline before the gates:
+    `probe-H03.baseline.json` (measure 121/708 · shape 132/714 — bit-reproducible counters) →
+    deterministic gates G1/G2/G3 (Δmedian ≤ +2% pure-Arabic · ≤ +25% justified + ≤ 0.12 ms/line ·
+    autofit attempts Δ=0) — no invented numbers.
 - **NFR-T4-004 Security** — all text from OCR/translation/import is untrusted input (prompt-injection
   safe by construction: typesetting never interprets text); no new IPC surface without contract types.
 - **NFR-T4-005 CI** — typecheck/lint/tests/build green on Linux + Windows per existing workflows; runs
@@ -148,15 +184,15 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
 | S4-004 | HIGH | No font fallback/coverage detection; one font per engine; missing glyphs → silent `.notdef` (tofu); `NotoSansArabic-VF` bundled but dormant; `font_profiles` table + `fallbackChain` vestigial | A03/A06 |
 | S4-005 | HIGH | No in-canvas editing: side-panel `<textarea>` only; no caret/selection/hit-test infrastructure; cluster indices run-relative, `BidiRun.start` discarded (layout.ts:70) → no absolute text↔glyph map | A03/A05/A08 |
 | S4-006 | HIGH | Undo granularity per keystroke + DB write per character (store.ts:363–381) — explodes on canvas typing | A08 |
-| S4-007 | HIGH | Bubble fitting uses bbox only (no inscribed area; polygon discarded `void polygon` zenithAgent.ts:332–339); no padding in pipeline path (runtime.ts:495); pipeline typesetting step ignores `res.overflow` | A07 |
+| S4-007 | HIGH | Bubble fitting uses bbox only (no inscribed area; polygon discarded `void polygon` zenithAgent.ts:332–339); ~~no padding in pipeline path (runtime.ts:495)~~ — **padding half CLOSED in Phase 12** (`TypesetStyle.padding` consumed by `layout()` on wrap/baseline/alignment/overflow — B03; gates PADDING_INVALID/PADDING_EXCEEDS_BOX — F02; corpus v5 T3-26..28 — G04); pipeline typesetting step ignores `res.overflow` (→ Phase 13 warn-thread; `visualOverflow`/`inkBottomPx` now declared — B01) | A07 |
 | S4-008 | HIGH | Arabic linguistic test net thin: no committed tests for lam-alef (لا/لأ/لإ/لآ), hamza carriers, tanween, shadda+haraka stacking; harakat test asserts length>0 only | A02 |
 | S4-009 | MEDIUM | Bidi gaps: no X-rules/isolates/N0/L1; EN/AN collapsed to `L` (I-rules impossible); **mixed AN+EN ordering diverges from UAX#9** (live probe: "السعر ١٢٣٫٤٥ / 123.45"); U+060C ، classed R (PL3-097 OPEN); Latin combining marks can split from base at run boundaries | A03/A04/A10 |
 | S4-010 | MEDIUM | Effects (outline/shadow/glow/gradient, effects.ts) rendered in **neither** preview nor export | A09 |
-| S4-011 | MEDIUM | `letterSpacing` dead (types.ts:110 never consumed); no justify/kashida; multi-paragraph collapses (newlines → spaces, layout.ts:104); lineHeight hardcoded 1.6 in two call sites | A07 |
+| S4-011 | MEDIUM | `letterSpacing` dead (types.ts:110 never consumed); no justify/kashida; multi-paragraph collapses (newlines → spaces, layout.ts:104); lineHeight hardcoded 1.6 in two call sites — **all four clauses CLOSED (P11 + P12)**: letterSpacing consumed (P11/ADR-0013); justify/kashida implemented (P12 — kashida.ts + kashida-justify 35 it); multi-paragraph restored (P05/P11); lineHeight hardcodes dead (P12 — regionOps retired C07 + `lineHeight:'normal'` B02). Live tracker: current-defects.md:126 | A07 |
 | S4-012 | MEDIUM | No normalization policy (zero `.normalize()` in src); composed/decomposed diverge in match/bidi | A03 |
 | S4-013 | MEDIUM | Baseline = magic 0.8 × lineH (layout.ts:158) vs CSS half-leading; clipping diverges (export clips, preview has no overflow:hidden) | A07/A09 |
 | S4-014 | MEDIUM | No render-parity harness; export.test.ts checks structure only, no glyph-position comparisons | A09 |
-| S4-015 | LOW | Duplicate wrap implementations (layout.ts vs regionOps.ts); dead `fonts:dir` IPC (PL3-009); textarea `dir` hardcoded; panel ignores per-block direction | A06/A07/A08 |
+| S4-015 | LOW | Duplicate wrap implementations (layout.ts vs regionOps.ts) — **wrap-duplication clause CLOSED in Phase 12: regionOps.ts deleted (P12-C07/G06), second measurement chain (lineHeight 1.6 · margin · `/\s+/`) removed from the tree**; dead `fonts:dir` IPC (PL3-009); textarea `dir` hardcoded; panel ignores per-block direction (→ later phases). Live tracker: current-defects.md:127 | A06/A07/A08 |
 | S4-016 | LOW | `(this.pipelineRuntime as any).deps.shaper` casts (ipc.ts:408,422); `shape()` without direction reports 'rtl' always; `setScale` shared-mutable-state fragility | A01/A05 |
 | S4-017 | INFO | Corpus lacks mixed AN+EN entry (unpinned behavior — cheap to close); 161 lint warnings (all `no-explicit-any`) | A10 |
 

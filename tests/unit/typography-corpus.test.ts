@@ -4,6 +4,10 @@
 // المدخلات المرتبطة بعيوب: PL3-092/093/094/095/176 موسومة في الـfixture نفسه.
 // PHASE 07: T1-13..18 — مدخلات قواعد UAX#9 التي أغلقها تبنّي bidi-js (S4-009)
 // مع البدايات المطلقة expectStarts (S4-005).
+// PHASE 12 (corpus v5 · P12-G04): T3-26..29 — هندسة padding (B03: paddingWrap/
+// paddingBaseline/paddingOverflowFlag — الشريط ww/wh وخط الأساس والعلم الصادق)
+// وحتمية الضبط justify مع خواتيم الفقرات بلا تمديد (justifyDeterminism —
+// C01/C05/B05-D2). القيم مقيسة أرضياً (probe-G04/probe-IMPL4b).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -36,7 +40,18 @@ interface T3Entry {
   kind: string;
   text: string;
   box: { w: number; h: number };
-  style: { fontSize: number; minFontSize: number; lineHeight: number; align: 'start' | 'center' | 'end'; direction: 'rtl' | 'ltr'; autofit: boolean };
+  style: {
+    fontSize: number;
+    minFontSize: number;
+    lineHeight: number;
+    align: 'start' | 'center' | 'end' | 'justify';
+    direction: 'rtl' | 'ltr';
+    autofit: boolean;
+    /** حشية الجهات الأربع (PHASE 12 · B03 — corpus v5): غيابها = الشريط هو الصندوق نفسه */
+    padding?: { top: number; right: number; bottom: number; left: number };
+  };
+  /** قيم حارسة مقيسة (corpus v5 — P12-G04): خط الأساس الأول بلا padding مثلاً */
+  expect?: { firstBaselineOffset?: number };
   defect?: string;
 }
 const corpus = JSON.parse(
@@ -586,6 +601,77 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
         digest[e.id] = { lines: r.lines.map((l) => l.text) };
         break;
       }
+      case 'paddingWrap': {
+        // PHASE 12 (v5 · P12-G04/B03): الحشية تضيّق الشريط الكتابي ww وحده —
+        // اللف يقع عليه لا box.w: «سلام عليكم»=81 يلائم 90 عارياً (سطر واحد)
+        // لكنه يلتف على ww=90−20=70 → سطران 35+42 كلاهما يلائم (مقيس)
+        const r = await layout();
+        const bare = unwrapOk(await engine.layout(e.text, e.box, { ...e.style, padding: undefined }));
+        expect(bare.lines.length).toBe(1); // مرساة السلوك العاري (85 ≤ 90)
+        expect(r.lines.length).toBeGreaterThanOrEqual(bare.lines.length); // الرتابة: الحزام يضيّق فقط
+        expect(r.lines.map((l) => l.text)).toEqual(['سلام', 'عليكم']);
+        expect(r.lines.map((l) => l.width)).toEqual([35, 42]); // مقيس
+        expect(r.heightPx).toBe(60); // 2×20×1.5 — heightPx بلا padding (B03 §1)
+        expect(r.overflow).toBe(false); // 60 ≤ wh = 80−10
+        tick(6);
+        digest[e.id] = { lines: r.lines.length, h: r.heightPx, ov: r.overflow };
+        break;
+      }
+      case 'paddingBaseline': {
+        // PHASE 12 (v5 · P12-G04/B03): خط الأساس الأول يقاس داخل الصندوق الكتابي —
+        // baselineY(0) = pad.top + القيمة الحارسة (firstBaselineOffset من hhea:
+        // 1069/1000×20 = 21.38 — الرقم مثبّت في الـfixture نفسه عبر expect)
+        const r = await layout();
+        const guard = e.expect?.firstBaselineOffset;
+        expect(guard).toBeDefined(); // عقد المدخل: القيمة الحارسة مذكورة
+        expect(r.lines.length).toBe(1);
+        expect(r.lines[0]!.baselineY).toBeCloseTo(e.style.padding!.top + guard!, 2); // 12+21.38=33.38 (مقيس)
+        expect(r.overflow).toBe(false);
+        tick(4);
+        digest[e.id] = { b0: +r.lines[0]!.baselineY.toFixed(3) };
+        break;
+      }
+      case 'paddingOverflowFlag': {
+        // PHASE 12 (v5 · P12-G04/B03): الحشية تقلب علم الفيض الرأسي — heightPx
+        // نفسه (108 = 3×36) يفيض wh=115−12=103 مع padding بينما الصندوق العاري
+        // يستوعبه (108 ≤ 115) — الحشية هي القالبة لا المحرك (مقيس)
+        const r = await layout();
+        const pad = e.style.padding!;
+        const wh = e.box.h - (pad.top + pad.bottom);
+        expect(r.lines.length).toBe(3); // مقيس — لا تصغير (autofit:false)
+        expect(r.overflow).toBe(true); // العلم صادق على الشريط الكتابي
+        expect(r.heightPx).toBeGreaterThan(wh + 0.001); // 108 > 103 — فيض رأسي فعلي
+        const bare = unwrapOk(await engine.layout(e.text, e.box, { ...e.style, padding: undefined }));
+        expect(bare.overflow).toBe(false); // بلا حشية لا فيض — التمييز الحاسم
+        expect(bare.heightPx).toBe(r.heightPx); // heightPx بلا padding (B03 §1)
+        tick(5);
+        digest[e.id] = { lines: r.lines.length, h: r.heightPx, ov: r.overflow, bareOv: bare.overflow };
+        break;
+      }
+      case 'justifyDeterminism': {
+        // PHASE 12 (v5 · P12-G04/C01·C05/B05-D2): الضبط حتمي عبر التشغيلتين —
+        // وخواتيم الفقرات لا تُمسّ (CSS §6.4): السطر الوحيد خاتمة فقرته → بلا
+        // تطويل U+0640 (نصاً وsegments) وبلا تحذيرات ضبط، والمحاذاة start فعلية
+        const d1 = await layout();
+        const d2 = await layout();
+        const strip = (r: typeof d1) => JSON.stringify({
+          fs: r.fontSize, ov: r.overflow, h: r.heightPx, warn: r.fontWarnings ?? [],
+          lines: r.lines.map((l) => [l.text, l.width, l.baselineY, l.segments.map((s) => [s.text, s.x, s.width])]),
+        });
+        expect(strip(d2)).toBe(strip(d1)); // حتمية — دالة نقطة (مدخلات مجمّدة)
+        expect(d1.lines.length).toBe(1);
+        for (const l of d1.lines) {
+          expect(l.text).not.toContain('\u0640'); // لا تطويل في نص المصدر
+          expect(l.segments.every((s) => !s.text.includes('\u0640'))).toBe(true); // ولا في المشكول
+        }
+        const last = d1.lines[d1.lines.length - 1]!;
+        expect(last.width).toBe(81); // العرض الطبيعي — الخاتمة بلا تمديد (مقيس)
+        expect(d1.overflow).toBe(false); // 30 ≤ 80 · 81 ≤ 200
+        expect(d1.fontWarnings).toBeUndefined(); // لا KASHIDA_JUSTIFIED_LINE ولا DEFICIT
+        tick(6);
+        digest[e.id] = { w: d1.lines[0]!.width, x: d1.lines[0]!.segments[0]!.x };
+        break;
+      }
       default:
         throw new Error(`unknown tier3 kind: ${e.kind}`);
     }
@@ -593,12 +679,12 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   return digest;
 }
 
-describe('P23/PL3-105: corpus الطباعة العربية الذهبي (73 مدخلاً × 3 مستويات)', () => {
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (77 مدخلاً × 3 مستويات)', () => {
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
     expect(corpus.tier1Bidi.length).toBe(18);
     expect(corpus.tier2Shaping.length).toBe(30); // P08: +13..20 · P09: +21..23 · P10: +24..26 · P11: +27..30 (كسور)
-    expect(corpus.tier3Layout.length).toBe(25);
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(73); // +P11
+    expect(corpus.tier3Layout.length).toBe(29); // P11: +16..25 · PHASE 12 (v5 · P12-G04): +26..29
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(77); // +P11 · +v5
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);

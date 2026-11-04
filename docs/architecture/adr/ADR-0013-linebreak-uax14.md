@@ -83,8 +83,11 @@ Load-bearing probe facts (P11-A01/A03/A04/A05, all verified live):
    single-buffer RTL measure ~7 % inflation of PL3-095, the P09-A09 D3 style blindness, the
    `direction:'rtl'` hard-code, the lineHeight 1.6 hard-code, and the multi-paragraph collapse).
    Pinned by a persisted-fontSize == direct-layout convergence test on mixed text.
-   `regionOps.fitTextToBubble` becomes test-only — retirement rides Phase 12 with the
-   inscribed-geometry fitting (S4-007). `TextLayerSpec.style` widened to
+   `regionOps.fitTextToBubble` becomes test-only — retirement rides Phase 12 ~~with the
+   inscribed-geometry fitting (S4-007)~~. **Executed (Phase 12 · P12-C07): regionOps retired —
+   file deleted, geometry helpers migrated to maskOps; the second measurement chain (lineHeight
+   1.6 / margin / space-split) no longer exists in the tree.** (Inscribed-geometry fitting itself
+   stays assigned to Phase 13 — B06 decision 3.) `TextLayerSpec.style` widened to
    `Partial<TypesetStyle> & {color}` (closes the P09-A09 D5 typing seam for export).
 
 7. **ENGINE_VERSION → `stage4-1.3.0`** (wrap positions for the same key change); corpus
@@ -106,3 +109,8 @@ Load-bearing probe facts (P11-A01/A03/A04/A05, all verified live):
   (width-truth parity under tofu rescue — pre-existing, P11-A09 F4 → Phase 12/13);
   justify/kashida (S4-011 remainder) → Phase 12; hanging punctuation (centered bubbles have no
   justified edge — revisit with justify).
+- Executed in Phase 12 (P12): justify/kashida (S4-011 remainder — A03/C01–E03/D04, ADR-0014);
+  measure-fallback parity F4 (P11-A09 F4 — C06/F06: `measure()` now sees the resolved fallback
+  chain, silently); the `LETTER_SPACING_ARABIC_JOINS` advisory's elongation path now exists
+  (kashida landed). Still deferred (declared): hanging punctuation — reopen now that justify has
+  landed (13+).

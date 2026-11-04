@@ -32,6 +32,21 @@ describe('تباعد الحروف (letterSpacing) — PHASE 11 · S4-011', () =>
     expect(snap(b)).toBe(a);
   });
 
+  it('P12-A04/R1 (I13/V10): حدّا الكاشيدا ليسا حدّين تباعديين — التطويل امتداد للوصل', async () => {
+    const { engine } = await mk();
+    const tr = async (text: string) => {
+      const w0 = unwrapOk(await lay(engine, text, 0)).lines[0]!.width;
+      const w1 = unwrapOk(await lay(engine, text, 0.1)).lines[0]!.width;
+      return Math.round((w1 - w0) / (0.1 * 20));
+    };
+    // جدول A04 (القيم القديمة قبل الحارس → الجديدة): التطويل حبر وصل لا وحدة طباعية
+    expect(await tr('بت')).toBe(1); // مرجع: حد قائم واحد
+    expect(await tr('بـت')).toBe(0); // كان 2 — حدّا الكاشيدا محجوبان كلياً
+    expect(await tr('سـلام')).toBe(1); // كان 3 — بقي حد لام-ألف|م فقط
+    expect(await tr('لـا')).toBe(0); // كان 2
+    expect(await tr('لَـا')).toBe(0); // كان 2 — الحارس يعبر الحركات
+  });
+
   it('صيغة العرض: Σ التقدم + تباعد×(حدود العناقيد) — «سلام» حدّان (لام-ألف ذرّة)', async () => {
     const { shaper, engine } = await mk();
     const base = (await shaper.shape('سلام', { sizePx: 20, fontPath: NASKH, direction: 'rtl' })).width;

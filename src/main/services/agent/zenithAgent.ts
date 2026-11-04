@@ -353,12 +353,17 @@ export class ZenithAgent {
           // كانت الملاءمة تقيس بمخزن واحد اتجاه 'rtl' صلب بلا نمط الكتلة (عائلة/
           // ميزات/محاور/سلسلة احتياط) وبـ lineHeight 1.6 صلبة وبانهيار الفقرات —
           // كل مسارات الانحراف الأربعة. الآن: engine.layout بالنمط الكامل.
+          // PHASE 12 (P12-F05/B03 §4-5): إحلال margin اليدوي بpadding عبر النمط —
+          // يغلق «انحراف الإحداثين» (ملاءمة على inner مقابل تصدير على bbox الكامل):
+          // ww/wh من المحرك نفسه، وpadding يُثبَّت في صف الكتلة فيتطابق الحفظ/التصدير.
           const registry = this.fontRegistry ??= FontRegistry.create(this.fontsDir);
           const engine = new TextLayoutEngine(this.shaper, registry.defaultFontPath(), registry);
-          const margin = 4;
-          const inner = { w: Math.max(8, region.bbox.w - 2 * margin), h: Math.max(8, region.bbox.h - 2 * margin) };
-          const res = await engine.layout(block.text, inner, {
+          const pad: import('@shared/typesetting/model').Padding =
+            (block.style as { padding?: import('@shared/typesetting/model').Padding }).padding ??
+            { top: 4, right: 4, bottom: 4, left: 4 };
+          const res = await engine.layout(block.text, { w: region.bbox.w, h: region.bbox.h }, {
             ...block.style,
+            padding: pad,
             minFontSize: 8,
             fontSize: block.style.fontSize,
           });
@@ -372,16 +377,36 @@ export class ZenithAgent {
             });
             return { note: `ملاءمة مرفوضة: ${res.issues.map((i) => i.code).join(', ')}` };
           }
-          const wRatio = Math.max(0, ...res.lines.map((l) => l.width)) / Math.max(1, inner.w);
-          const hRatio = res.heightPx / Math.max(1, inner.h);
+          // P12-F05: النسب على الشريط الكتابي (ww/wh — لا inner اليدوي) والحبر
+          // الصادق: visualOverflow يفجّر المراجعة (القصّ غير مشروط عند bbox — B06)،
+          // وrequiredScale يغطي الحبر كاملاً (inkHeight من inkBottomPx − pad.top).
+          const ww = region.bbox.w - pad.left - pad.right;
+          const wh = region.bbox.h - pad.top - pad.bottom;
+          const wRatio = Math.max(0, ...res.lines.map((l) => l.width)) / Math.max(1, ww);
+          const hRatio = res.heightPx / Math.max(1, wh);
+          const inkRatio =
+            res.inkBottomPx !== undefined ? (res.inkBottomPx - pad.top) / Math.max(1, wh) : hRatio;
           const fit = {
             fontSize: res.fontSize,
-            fits: !res.overflow,
-            requiredScale: res.overflow ? Math.max(wRatio, hRatio) : 1,
+            fits: !res.overflow && res.visualOverflow !== true,
+            requiredScale: Math.max(1, wRatio, hRatio, inkRatio),
             emergencyBreaks: res.emergencyBreaks === true,
           };
           const beforeSize = block.style.fontSize;
-          this.projects.upsertTextBlock(db, { ...block, style: { ...block.style, fontSize: fit.fontSize } });
+          // P12-F05/V08: الفشل الحبري (visualOverflow) يفجّر قائمة المراجعة —
+          // القصّ غير مشروط عند bbox (B06) فالإعلان البشري هو شبكة الأمان الأخيرة.
+          if (!fit.fits) {
+            this.patch({
+              reviewQueue: [...this.state.reviewQueue, {
+                pageId: ctx.pageId,
+                reason: `ملاءمة الفقاعة: الحبر يجاوز الشريط الكتابي (تكبير ×${fit.requiredScale.toFixed(3)})`,
+              }],
+            });
+          }
+          this.projects.upsertTextBlock(db, {
+            ...block,
+            style: { ...block.style, fontSize: fit.fontSize, padding: pad } as typeof block.style,
+          });
           // P23/V4: أثر تراجع لملاءمة الفقاعة (كان يكتب بلا سجل)
           this.projects.addHistory(db, {
             projectId, pageId: ctx.pageId,

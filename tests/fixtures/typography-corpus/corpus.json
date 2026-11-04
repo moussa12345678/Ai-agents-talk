@@ -1,6 +1,6 @@
 {
-  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 59 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 (S4-009). PHASE 11: T2-27..30 + T3-16..25 تثبّت كسر UAX#14 (@cto.af/linebreak — ZWSP مستهلكة عند الكسر، NBSP غراء، كنشوك، طوارئ العناقيد، زمر LB25، فواصل BK، شرطة HY)؛ T3-09/T3-10 أُعيد تأسيس صندوقيهما (40→12) لأن طوارئ العناقيد أصبحت تجعل كل غرافيم يلائم.",
-  "version": 4,
+  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 59 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 (S4-009). PHASE 11: T2-27..30 + T3-16..25 تثبّت كسر UAX#14 (@cto.af/linebreak — ZWSP مستهلكة عند الكسر، NBSP غراء، كنشوك، طوارئ العناقيد، زمر LB25، فواصل BK، شرطة HY)؛ T3-09/T3-10 أُعيد تأسيس صندوقيهما (40→12) لأن طوارئ العناقيد أصبحت تجعل كل غرافيم يلائم. PHASE 12 (v5 · P12-G04): T3-26..28 تثبّت هندسة padding (B03 — الشريط الكتابي ww/wh في اللف، وخط الأساس الأول pad.top+القيمة الحارسة، والعلم الصادق عند فيض heightPx على wh) وT3-29 حتمية الضبط justify مع خواتيم الفقرات بلا تمديد (C01/C05 · B05-D2) — القيم مقيسة أرضياً بمسباري probe-G04/probe-IMPL4b على المحرك/الخط المودَع.",
+  "version": 5,
   "tier1Bidi": [
     {
       "id": "T1-01",
@@ -962,6 +962,99 @@
         "autofit": false
       },
       "defect": "P11 (HY)"
+    },
+    {
+      "id": "T3-26",
+      "kind": "paddingWrap",
+      "text": "سلام عليكم",
+      "box": {
+        "w": 90,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 5,
+          "right": 10,
+          "bottom": 5,
+          "left": 10
+        }
+      },
+      "defect": "S4-007"
+    },
+    {
+      "id": "T3-27",
+      "kind": "paddingBaseline",
+      "text": "نص",
+      "box": {
+        "w": 300,
+        "h": 200
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 12,
+          "right": 8,
+          "bottom": 6,
+          "left": 8
+        }
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38
+      },
+      "defect": "S4-007"
+    },
+    {
+      "id": "T3-28",
+      "kind": "paddingOverflowFlag",
+      "text": "نص طويل جداً لن يدخل في هذا الصندوق الصغير أبداً",
+      "box": {
+        "w": 220,
+        "h": 115
+      },
+      "style": {
+        "fontSize": 24,
+        "minFontSize": 24,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 6,
+          "right": 5,
+          "bottom": 6,
+          "left": 5
+        }
+      },
+      "defect": "S4-007"
+    },
+    {
+      "id": "T3-29",
+      "kind": "justifyDeterminism",
+      "text": "سلام عليكم",
+      "box": {
+        "w": 200,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "justify",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "S4-011"
     }
   ]
 }

@@ -239,3 +239,119 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
 - **2026-11-03 (session 5, CI evidence — PHASE 11)**: `8e60f01` (P11): CI #53 success;
   Windows Build & Smoke #32 success. Session-5 head count: 2/2 batches dual-platform green.
   No auto-merge (standing rule); PR deferred to stage completion per PR policy.
+
+- **2026-11-03 (session 6 — PHASE 12)**: Justify-by-kashida + line metrics/spacing landed with
+  **80 real subagents — سمة المرحلة المميزة، مذكورة صراحةً بأمر المالك: 70 تحليلاً في 10 لوحات
+  A–J + 10 تحققات V01–V10** (اللوحات A–H: 56 تقرير تحليل مُتحقَّق بالمسبار على القرص في
+  `phase12-reports/`؛ اللوحتان I–J: الهبوط والجرائد الحية والقياس الختامي — هذه الدفعة؛ لوحة V:
+  تُطلق وفق ميثاق H01، وشروط PASS-WITH-CONDITIONS تُطبَّق قبل الالتزام — قاعدة P11 محفوظة).
+  **الضبط بالكاشيدا بالشريحتين** (التخطيط داخل layoutLine — C01/C02/C05/D04/E02/E07؛ layout.ts:412-620):
+  الشريحة 1 فراغات U+0020 فقط بسقف مشروط 0.5×adv(SP) (`JUSTIFY_SPACE_STRETCH_MAX` — يسري فقط
+  عند وجود سعة كاشيدا؛ عند سعة=0 تبتلع الفراغات الفجوة بلا سقف = تكافؤ «must be justified» في
+  Blink/Gecko)، ثم الشريحة 2 كاشيدا عند نقاط وصل مؤهلة — `canKashidaBetween` (kashida.ts:253)
+  بأهلية مقيسة 52/52 (حدود لام-ألف/الحركات/ZWJ/زمر LB25 محروسة) — بتكميم صحيح لكل خط
+  (7px/9px @32 Naskh/Sans عبر `kashidaAdvance` layout.ts:234)، سقوفان `kashidaMaxPerWord [1,8]` /
+  `kashidaMaxPerLine [1,64]` (الغائب = 2/∞)، وتراجع كامل إلى start عند عجز السعة (الحارس الجمعي
+  layout.ts:567-599 — محاولة واحدة بلا حلقات)؛ **تكافؤ بكسلي مع المتصفحات تحت حدّ معادلة المقيس
+  `gap ≤ N × (0.5 × adv(SP))`** وفوقه انحراف إرادي معلَن (قنوات `KASHIDA_JUSTIFIED_LINE` /
+  `KASHIDA_JUSTIFY_DEFICIT` / `JUSTIFY_LINE_UNEXPANDABLE` بصيغة `CODE:<n>` — layout.ts:1038-1044)؛
+  آخر سطر في الفقرة = start (CSS §6.4 — علم `isParaEnd` يضبطه tryWrap:704 وحده)؛ نص المصدر لا
+  يُمسّ أبداً (U+0640 في النسخة المشكولة وحدها: `segments[].text` تحمله و`line.text` أبداً)؛ justify
+  معطّل = مطابقة بالبايت لسلوك 1.3.0. **المقاييس الثلاثة** (B01/B02/B07/E05/E06/F03):
+  `lineHeight:'normal'` يُحلّ من OS/2-sTypo عبر `resolveLineHeightEm` (model.ts:99 — الاستهلاك
+  الوحيد layout.ts:922؛ sTypo == hhea للخطين المقيدين ⟵ 'normal' عند المحرك == Chromium:
+  1.703em Naskh / 2.112em Sans)؛ **fits الحبري** (`inkHeight ≤ box.h + ε` — layout.ts:940-953 عبر
+  `inkHeightOf` model.ts:110 — تقوية رتيبة لا تُفشل حالة كانت تنجح: Sans LH1.6 fs32 يبحث autofit
+  الآن 32→24 بدل قصّ 16.38px بصمت مع علم «يلائم»)؛ **`visualOverflow` + `inkBottomPx`** حقلا
+  اختياريان على `TextLayoutResult` (layout.ts:1017-1018 — مستويا صدق من ناتج واحد: overflow هندسي /
+  visualOverflow حبري — بنمط tofu/fontWarnings فلا يكسران مستهلكاً). **padding** (B03/E03):
+  `padding{4×4}` صريح يُنهي ثنائية margin/inner؛ ww/wh = box − padding (layout.ts:918-920)؛
+  bubble-fit الوكيل يحقنه (zenithAgent.ts:356-366) — تُقتل ازدواجية الإحداثيات (ملاءمة على inner
+  مقابل حفظ/تصدير على bbox الكامل): **fit=save=export**؛ الغائب = صفر = مطابقة بالبت لـ1.3.0
+  (كناري هوية الصفر)؛ corpus **v5** (+T3-26..29: paddingWrap/paddingBaseline/paddingOverflowFlag/
+  justifyDeterminism، version 4→5 — العدّادات T3 25→29 / الإجمالي 73→77)؛ عقد القصّ: الصندوق
+  الكامل غير المشروط (شبكة أمان — exportService.ts:113-118 → layoutToSvg layout.ts:1070؛ لا يقرأ
+  علماً ولا يطرح padding؛ أسطر الضبط لا تُقصّ أبداً برهاناً). **F4 مقفول** (C06/F06):
+  `measure()` يحلّ السلسلة الاحتياطية كاملة عبر `shapeRun` المشتركة (layout.ts:280 نداء :295-296 —
+  «القياس يرى ما يرسم» — قياس C06: 25/181 نتيجة overflow كاذبة كلها من F4) — يهبط **قبل** justify
+  كي لا تُخبز ذهبيات الضبط فوق لفّ كاذب. **تقاعد regionOps أولاً** (C07/G06 — الخطوة الأولى في
+  المرحلة): حذف `regionOps.ts` (−249 سطراً: تصلّب lineHeight 1.6 · margin بدل padding · لف `/\s+/` ·
+  القياس الميت · MeasureFn/UndoableOp)؛ حذف `l2-region-ops.test.ts` (−12) مع ترحيل 4 توكيدات إلى
+  `l2-mask-ops.test.ts` (12→16؛ الصافي −8)؛ صفر مطابقات `regionOps` في src/tests/scripts؛ حاشية
+  PERCEPTION_PARITY (migrated to maskOps). ENGINE_VERSION **stage4-1.4.0** (3 دبابيس:
+  line-break:379 · text-model-validation:164 · font-metrics:99 — الفاصل التعاقدي الوحيد: نتائج
+  autofit تتغير لنفس cacheKey). **إصلاحان أثناء التنفيذ (موثقان):** DEF-1 (محاذاة ترقيم مقاطع
+  الكلمات مع scanKashidaCandidates — كلمات الفراغ البادئ كانت تسقط من الأهلية — layout.ts:488-498)
+  + إزالة تكرار FALLBACK_FAMILY_UNKNOWN (مرة/layout — layout.ts:1031-1035) + H04-A1 (جامع توفو
+  undefined في إعادة التشكيل layout.ts:558-565 — لا عدّ مزدوج للتوفو؛ عيب P12-H04 D1 سُجّل وأُغلق
+  pre-merge باختبار H04-د). **kashida.ts وحدة جديدة (~520 سطراً: Joining_Type كاملة 856 مدخلاً ·
+  canKashidaBetween · loPriority طبقات 0–5 · distributeKashidas water-filling · buildRunPatch ·
+  القبعات) + كتلة الضبط في layout.ts (~200 سطر:412-620).**
+
+  **جدول الوكلاء — 70 تحليلاً في 10 لوحات A–J + 10 تحققات V01–V10 = 80 وكيلاً (سمة المرحلة المميزة — بأمر المالك):**
+
+  | اللوحة | التقارير | النطاق | الحالة |
+  |---|---|---|---|
+  | A — آليات الكاشيدا | A01..A07 (7) | قواعد نقاط الإدراج · القياس الكمي للتقدم · أنبوب الإدراج · التفاعلات الأربع · القبعات وأولويات LibreOffice · سياسة المختلط · استخراج الخوارزمية من المصادر المفتوحة | هبطت (7/7) |
+  | B — مقاييس الأسطر والقصّ | B01..B07 (7) | انسكاب النزول · قرار lineGap · padding هندسياً/البوابات/المستهلكون · دلالات heightPx/overflow · تكديس الفقرات · جرد القصّ والتوازي · حالات lineHeight:'normal' الحدية | هبطت (7/7) |
+  | C — استراتيجية الضبط | C01..C07 (7) | تصميم layoutLine المضبوطة · ثوابت توزيع الفراغات H1–H12 · توزيع عدّادات الكاشيدا · السطر الأخير/الفقرات · التفاعل مع الطوارئ/الفيض · فجوة F4 · تقاعد regionOps | هبطت (7/7) |
+  | D — وحدة kashida.ts النقية | D01..D07 (7) | جدول Joining_Type · الأهلية canKashidaBetween · الأولوية loPriority · الموزّع · النسخة المشكولة وخريطة absCluster · تقدم الكاشيدا المخزّن · بطارية kashida.test (68) | هبطت (7/7) |
+  | E — التكامل الجراحي | E01..E07 (7) | العمليات الجراحية في layoutLine · خيط isParaEnd · إعادة كتابة كتلة المحاذاة · حرّاس A04 الأربعة · مخارج layout() · fits الحبري ورفع المقاييس · قنوات التحذير | هبطت (7/7) |
+  | F — النموذج والأنواع والبوابات | F01..F07 (7) | توسيعات الأنواع · بوابات validation · تغييرات model.ts · cacheKey/styleHash/دورة DB · تقارب الوكيل · إصلاح F4 · تدفق الحقول عبر pipeline/export/preview | هبطت (7/7) |
+  | G — مسودات الاختبارات والعدّ | G01..G07 (7) | kashida-justify.test · line-metrics.test · padding-geometry.test · corpus v5 · كناري هوية الصفر · diffs ترحيل التقاعد · دفتر العدّ الموحد | هبطت (7/7) |
+  | H — التحقق والطفرات والتقييم | H01..H07 (7) | ميثاق V01–V10 · كتالوج الطفرات (10/10 قابلة للقتل) · بوابات الأداء · تدقيق السلسلة/التوفو · السيناريوهات المختلطة · سجل الثوابت · مصالحة WYSIWYG + مسودة ADR-0014 | هبطت (7/7) |
+  | I — الهبوط والجرائد الحية | I01..I07 (7) | تنفيذ diffs المرحلة بترتيب G07 §6 (التقاعد ← البوابات ← padding ← المقاييس ← measure-parity ← كاشيدا ← justify ← corpus v5 ← الكناري) + الجرائد الحية (current-defects · ADR-0013:86 · ADR-0014 · STAGE_04_PROGRESS — **I04 = هذا البند** · حاشية PERCEPTION_PARITY) | **هبطت (هذه الدفعة)** |
+  | J — الإغلاق والقياس الختامي | J01..J07 (7) | أدلة البوابات الختامية (J07 = جدول الأداء النهائي وفق مسبار H03) + تهيئة إطلاق لوحة V عند اخضرار G07 §5/1–6 | **هبطت (هذه الدفعة)** |
+  | **المجموع التحليلي** | **70** | 10 لوحات A–J × 7 | — |
+  | V — لوحة التحقق النهائية | V01..V10 (10) | الناظم (قرارات→كود) · صائد الطفرات · العادّ (إعادة عدّ مستقلة) · العين (SVG) · المرآة (الحتمية) · حارس الحدود · البوّاب (رمز×اختبار) · الموثّق (ADR↔كود) · المِيقاع (الأداء) · المدقق الأحمر (الوعود) — و**V00** يبنيه مجمّع مستقل (ليس أحد العشرة) → قرار دمج المالك | مخططة (H01) — **تُستكمل نتائجها بعد التحقق** |
+  | **إجمالي المرحلة** | **80 وكيلاً** | 70 تحليلاً + 10 تحققات | سمة مميزة — بأمر المالك |
+
+  **جدول البوابات الختامية (مقيس على رأس عمل المرحلة — لا متوقع):**
+
+  | البوابة | القيمة المقيسة | الأمر | العلامة |
+  |---|---|---|---|
+  | الاختبارات | **51 ملفاً / 599 اختباراً** (597 ناجحاً + تخطيان موثقان: كسر الخطية يحتاج خطاً مصطنعاً · MP-5b) — تشغيلة واحدة | `npx vitest run` | ✓ مقيس |
+  | typecheck | **0/0** (node+web) | `tsc -p tsconfig.{node,web}.json --noEmit` | ✓ مقيس |
+  | lint | **0 أخطاء / 164 تحذيراً** (بلا جديد صافٍ) | `npx eslint . --format json` | ✓ مقيس |
+  | build | **✓ exit 0** | `node scripts/build.mjs` | ✓ مقيس |
+  | كناري الهوية | `zero-identity.test.ts` **7/7** + بنود هوية الصفر المرافقة (كل مدخلات 1.3.0 → هندسة مطابقة بالبت) | vitest | ✓ مقيس |
+  | grep نظافة | **صفر** مطابقات `regionOps` في src/tests/scripts | rg | ✓ مقيس |
+  | دبابيس الإصدار | `stage4-1.4.0` ×3 (line-break:379 · text-model-validation:164 · font-metrics:99) · corpus v5 (77 مدخلاً؛ `corpus.json:3` version 5) | قراءة مباشرة | ✓ مقيس |
+  | بوابة المالك | دمج يدوي بعد `P12-V00` (لا auto-merge — قاعدة P11) | — | بعد لوحة V |
+
+  عدّ التشغيلة النهائي (V03 يعيد القياس مستقلاً): من 45/455 → تقاعد regionOps 44/447 → 7 ملفات
+  جديدة بـ152 اختباراً (kashida 68 · kashida-justify 35 · line-metrics 15 · padding-geometry 15 ·
+  measure-parity 7 · zero-identity 7 · kashida-fallback-interaction 5) → **51/599** (صافي +6 ملفات/
+  +144 اختباراً). انزياح العدّ عن دفتر G07 المتوقع (52/632) موثق: G01 هبطت 28 في المسودة الأولى
+  ثم اكتملت إلى 35 (خطة G07 نفسها) · H05 أضافت حالتي S4/S8 · G05 هبطت 7 لا 6 · المسودة الجامعة
+  دمجت justify-para-end (6) وjustify-warnings (5) داخل kashida-justify.test.ts — البنية والبوابات
+  لم تتغير (قاعدة G07 §7-5)؛ V03 يصادق على العدّ النهائي.
+
+  Tests: 7 ملفات جديدة/152 it + تقاعد regionOps −8 → صافي **+6 ملفات / +144 اختباراً** = 51/599
+  (597 ناجحاً + تخطيان موثقان). Verification: **V01–V10** وفق ميثاق H01 (قرارات→كود · مصفوفة قتل
+  الطفرات وفق كتالوج H02 — 10/10 قابلة للقتل و5 توكيدات مكملة مصمَّمة · إعادة عدّ مستقلة V03 ·
+  خصائص SVG البصرية · الحتمية ثلاثية الطبقات (نداءان/عمليتان/كاش) · الحدود الطباعية · مصفوفة
+  رمز×اختبار ثنائية المستوى لكل رفض · ADR↔كود · الأداء ببوابات H03 (أساس 3.1ms، ميزانية ≤1.5×) ·
+  سجل الوعود على كل التقارير) + **V00** (تجميع مستقل) → توصية دمج صريحة للمالك. Gates:
+  **typecheck 0/0 · lint 0 err/164 warn (بلا جديد) · 51 files / 599 tests (601✓ + تخطٍ واحد موثقين) ·
+  build ✓ — كلها مقيسة على رأس العمل**. ADR-0014 written (`docs/architecture/adr/ADR-0014-paragraph-engine.md`
+  — التبرير/الكاشيدا + المقاييس + padding + الانحرافات الثلاثة المعلنة عن المتصفحات، بمراسي أسطر
+  التنفيذ)؛ سطر Executed خُتم على ADR-0013:86. Defect registry updated: **S4-011 CLOSED**
+  (بقاياه كلها: justify/kashida هبطا + تصلّبات regionOps ماتت مع التقاعد؛ BubbleFitRequest.lineHeight
+  صار موطياً) · **S4-013 CLOSED** (صدق النزول بfits الحبري؛ سياسة lineGap موثقة — مقيس 0 في الخطين
+  وextent تتجاهله عمداً؛ توازي قصّ المعاينة overflow:hidden → 17/19 كما وعد ADR-0010 نفسه) ·
+  **S4-007 مقفول نصفه الهندسي** (padding على مسار pipeline + أعلام الفيض + reviewQueue يرى
+  visualOverflow؛ أما هندسة الاحتواء المنقوشة نفسها فمسندة 13 — قرار B06/3) · **F4 CLOSED** ·
+  **regionOps RETIRED** (نظافة S4-015 المتعلقة به أُنجزت) · **P12-H04 D1 سُجّل وأُغلق pre-merge**
+  (إصلاح H04-A1). Acceptance مرفوعة بدليل (الأحكام النهائية في 22 وحدها — قاعدة المصفوفة): **#11**
+  (صدق autofit الحبري — يقصّ أقل ولا يدّعي) · **#12** نصف المحرك (الحقول + fits الحبري + قرار
+  الوكيل + عقد القصّ الموثق؛ خيط pipeline → 13 · الشارات → 17 · قائمة المراجعة → 19) · **#18/#19**
+  جهة التصدير (justify/padding يتدفقان عبر مسارات التصدير الستة تلقائياً — صفر تغيير تصدير) ·
+  معاينة 'normal' تتقارب للخطين المقيدين بلا كود. Next: **PHASE 13 (احتواء الفقاعات inscribed —
+  bubble-aware fitting)**: تضييق ww/wh بهندسة الفقاعة المنقوشة (نمط KŌMA fitProfile widthAt(y)) +
+  حد أدنى للأحجام + خيط warn للفيض في pipeline — نصف S4-007 الباقي وخيط #11/#12 الكامل.
+
+- **2026-11-DD (session 6, CI evidence — PHASE 12)**: `<SHA>` (P12): CI #NN success; Windows
+  Build & Smoke #NN success. Session-6 head count: NN/NN batches dual-platform green.
+  **(يُملأ بعد الدفع: NN)** No auto-merge (standing rule); PR deferred to stage completion
+  per PR policy.

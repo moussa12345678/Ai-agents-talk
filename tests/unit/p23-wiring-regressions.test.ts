@@ -97,7 +97,7 @@ describe('P23/PL3-002: المحركات الستة موصولة — النتائ
     }
   });
 
-  it('regionOps: تحرير منطقة (move) عبر engineDispatch مع أثر تراجع', async () => {
+  it('engineDispatch (بعد تقاعد regionOps): تحرير منطقة (move) مع أثر تراجع', async () => {
     const ctx = makeContext();
     const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'editing' });
     const { db } = ctx.projects.openProject(meta.id);

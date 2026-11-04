@@ -20,6 +20,8 @@ import {
   DEFAULT_TYPESET_STYLE,
   buildCacheKey,
   firstBaselineOffset,
+  resolveLineHeightEm,
+  inkHeightOf,
   normalizeTextSource,
   type LayoutBox,
   type TypesetStyle,
@@ -29,13 +31,37 @@ import {
   type LayoutOutcome,
   type ShapedRun,
   type TofuReport,
+  type Padding,
 } from '@shared/typesetting/model';
-import { validateTextBox, validateStyleFields, classifyText, type ValidationIssue } from '@shared/domain/validation';
-import { segmentGraphemes } from '@shared/domain/unicode';
+import {
+  validateTextBox,
+  validateStyleFields,
+  validatePaddingVsBox,
+  classifyText,
+  type ValidationIssue,
+} from '@shared/domain/validation';
+import { segmentGraphemes, isTatweel, isAlefCp, LAM_MARKS_ALEF } from '@shared/domain/unicode';
+import {
+  scanKashidaCandidates,
+  distributeKashidas,
+  buildRunPatch,
+  groupByRun,
+  finalizeSpaces,
+  KASHIDA_MAX_PER_WORD,
+  KASHIDA_MAX_PER_POINT,
+  KASHIDA_MAX_STRETCH,
+  type KPolicy,
+  type KWord,
+  type RunPatch,
+  type DistResult,
+} from './kashida';
 
 /** كنشوك الطوارئ (قرار A03/A05-D1): علامات لا تبدأ بها الأسطر (،؛؟!»… ومثلها
- *  ASCII — أصناف IS/EX/CL/CP/QU-الإغلاق في UAX#14) ولا تختمها (فتح القوس/التنصيص). */
-const LINE_START_FORBIDDEN = /[،؛؟!»)\]}….,;:!?]/;
+ *  ASCII — أصناف IS/EX/CL/CP/QU-الإغلاق في UAX#14) ولا تختمها (فتح القوس/التنصيص).
+ *  P12-A04/R4: الكاشيدا U+0640 لا تبدأ سطراً أيضاً — وصل عارٍ عند حافة البداية
+ *  (يمين RTL) لا يتصل شيء يمينه؛ كسر الطوارئ يقع بعدها فتختم السطر بضربة استطالة
+ *  (إشارة استمرار نظيرة الواصلة اللاتينية). */
+const LINE_START_FORBIDDEN = /[،؛؟!»)\]}….,;:!?\u0640]/;
 const LINE_END_FORBIDDEN = /[«(\[{]/;
 
 /** زمعة رقمية (غراء LB25 في الطوارئ): أرقام عربية/أوروبية وفواصلها ونسبها —
@@ -61,6 +87,11 @@ interface WrapLine {
   text: string;
   /** بدايته — إزاحة UTF-16 مطلقة في النص المنطقي */
   offset: number;
+  /** P12-E02/B05-D2: آخر أسطر فقرته (يُضبط في tryWrap وحده — مالك بنية الفقرات؛
+   *  ذيول SP المستهلكة لا تُفسده). justify لا يمسّ خواتيم الفقرات (CSS §6.4). */
+  isParaEnd: boolean;
+  /** P12-C05/E01: سطر شطر طارئ (وُسم في wrapRange) — لا يُضبط أبداً (الضحية لا تُجمّل). */
+  emergency?: true;
 }
 
 /** محارف تنسيقية Cf تُدمج بما بعدها عند عدّ حدود التباعد (PHASE 11 · S4-011):
@@ -106,16 +137,13 @@ function isSpacingBoundary(run: ShapedRun, i: number, bounds: Set<number>): bool
   // توسيع P11-A09/F2: لام + حركات + ألف («لَا»/«لْا») — الفارق العنقودي 2 لا 1
   // فتفلت من الفحص أعلاه؛ النمط المقطعي يذكرها (الحركات بين نصفي الحرف المركب)
   if (LAM_MARKS_ALEF.test(run.text.slice(Math.min(prevC, c), Math.max(prevC, c) + 1))) return false;
+  // P12-A04/R1: الكاشيدا (U+0640) ليست وحدة تباعد مستقلة — التطويل امتداد للوصل؛
+  // الحد الملاصق لها (قبلها أو بعدها) ليس حدًّا تباعدياً (MERGE_CF لا يصلح لها:
+  // تقدمها ≠ 0). حبر المحرك للتطويل لا يُفكّك بتباعد قائم — وإلا دُمّر التبرير.
+  const prevCp = prevC >= 0 ? run.text.codePointAt(prevC) : undefined;
+  if ((cp !== undefined && isTatweel(cp)) || (prevCp !== undefined && isTatweel(prevCp))) return false;
   return true;
 }
-
-/** ألف ومشتقاتها (لام-ألف: لا لأ لإ لآ والألف المدوّرة) */
-function isAlefCp(cp: number): boolean {
-  return cp === 0x0627 || cp === 0x0623 || cp === 0x0625 || cp === 0x0622 || cp === 0x0671;
-}
-
-/** لام + حركات اختيارية + ألف — نص الحرف المركب كاملاً (شرط P11-A09/F2) */
-const LAM_MARKS_ALEF = /^\u0644[\u064B-\u0652\u0670]*[\u0627\u0623\u0625\u0622\u0671]$/u;
 
 /** انتقالات العناقيد داخل run — عدد حدود التباعد (بين العناقيد فقط: الحركات
  *  عنقود قاعدتها فلا تتباعد أبداً، ولام-ألف عنقود واحد فلا انفصال داخلها). */
@@ -133,6 +161,10 @@ interface ResolvedShaping {
   features?: ShapeFeatureSpec;
   /** المحاور الفعلية: variations الصريحة > fontWeight > bold→700 (تحقق P10-A04) */
   variations?: ShapeVariationSpec;
+  /** سلسلة الخطوط الاحتياطية الخام (P12-F06 — إغلاق F4): تُحل مرة هنا فيراها
+   *  measure وlayoutLine معاً — القياس واعٍ بالسلسلة فيرى ما سيرسمه المحرك
+   *  حرفياً (حل المسارات يبقى كسولاً داخل shapeRun — تحذيرات المجهول كما هي). */
+  fallbacks?: string[];
   /** تحذير الإحلال إن حلَّت عائلة غير معروفة على الافتراضي (معلَن لا صامت) */
   fontWarning: string | null;
 }
@@ -145,6 +177,16 @@ interface TofuCollector {
   fellBack: boolean;
   /** تحذيرات حل الخط: عائلات احتياط مجهولة (تُتخطى بإعلان) — شرط P10-A09 */
   warnings: string[];
+}
+
+/** عدّادات الضبط (P12-E07): يمتلئ في layoutLine ويُحصد في layout() — إعلان
+ *  مجمّع مرة لكل استدعاء (CODE:<n>) لا لكل سطر؛ دُرز بجوار TofuCollector نفسه
+ *  (فصل دلالي: هذه تشخيص لا توفو). R3/J02: التراجع (حارس/عبثية) يُعلَن عبر
+ *  deficitLines — لا رفض صامت غير قابل للإطلاق. */
+interface JustifyStats {
+  kashidaLines: number;
+  deficitLines: number;
+  unexpandableLines: number;
 }
 
 export class TextLayoutEngine {
@@ -178,8 +220,55 @@ export class TextLayoutEngine {
       path,
       features: st.features,
       variations: variations && Object.keys(variations).length > 0 ? variations : undefined,
+      fallbacks: st.fallbacks,
       fontWarning,
     };
+  }
+
+  /** مسبار تقدم الكاشيدا (P12-D06/A02): وحدة الاستطالة A لكل (خط الـrun النهائي،
+   *  حجم، ميزات، محاور) — غليف cluster===1 من «بـت» (الشكل الوسيط سياقياً؛ المنفرد
+   *  يطابقه في خطوطنا لكن «بـت» تصمد أمام jalt). حارس gid-0: خط بلا تطويل → 0 →
+   *  سعة الـrun صفر. كاش Map غير محدود (عدد (خط×حجم) صغير فعلياً — D06). نسخ
+   *  210u ثابتة عبر wght؛ سانس 270u→300u فوق 500 — القياس لكل مفتاح إلزامي. */
+  private kashidaCache = new Map<string, number>();
+  private async kashidaAdvance(
+    fontPath: string,
+    size: number,
+    resolved: ResolvedShaping,
+  ): Promise<number> {
+    const canonFeatures = (f: ShapeFeatureSpec | undefined): unknown => {
+      if (!f) return [];
+      if (Array.isArray(f)) {
+        return [...f]
+          .sort((a, b) => (a.tag < b.tag ? -1 : a.tag > b.tag ? 1 : 0))
+          .map((x) => [x.tag, x.value ?? 1]);
+      }
+      return Object.fromEntries(Object.keys(f).sort().map((k) => [k, f[k]!]));
+    };
+    const canonVariations = (o: Record<string, number> | undefined): Record<string, number> => {
+      if (!o) return {};
+      return Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]!]));
+    };
+    const key = JSON.stringify([
+      fontPath,
+      size,
+      canonFeatures(resolved.features),
+      canonVariations(resolved.variations),
+    ]);
+    let a = this.kashidaCache.get(key);
+    if (a === undefined) {
+      const shaped = await this.shaper.shape('بـت', {
+        sizePx: size,
+        fontPath,
+        direction: 'rtl',
+        features: resolved.features,
+        variations: resolved.variations,
+      });
+      const g = shaped.glyphs.find((x) => x.cluster === 1);
+      a = g !== undefined && g.gid !== 0 ? g.xAdvance : 0;
+      this.kashidaCache.set(key, a);
+    }
+    return a;
   }
 
   /** P23/PL3-095: القياس لكل run اتجاهي على حدة ثم الجمع — تشكيل النص المختلط في
@@ -199,13 +288,17 @@ export class TextLayoutEngine {
     let transitions = 0;
     let runCount = 0;
     for (const r of splitRuns(text, dir)) {
-      const shaped = await this.shaper.shape(r.text, {
-        sizePx: size,
-        fontPath: resolved?.path ?? this.fontPath,
-        direction: r.dir,
-        features: resolved?.features,
-        variations: resolved?.variations,
-      });
+      // P12-F06 (إغلاق F4): القياس واعٍ بالسلسلة — shapeRun نفسه (صامتاً: بلا جامع
+      // توفو) يرى ما سيرسمه layoutLine حرفياً؛ كانت الفجوة تكسر أسطر 12% من
+      // الصناديق وتقبل autofit يرسم أعرض من الصندوق (probe-C06). الكلفة: 0% على
+      // العربي الخالص (السلسلة تُجرّب فقط عند gid-0) و+~10% نداءات على المختلط.
+      const shaped = resolved
+        ? await this.shapeRun(r, size, resolved)
+        : await this.shaper.shape(r.text, {
+            sizePx: size,
+            fontPath: this.fontPath,
+            direction: r.dir,
+          });
       width += shaped.width;
       if (lsEm !== 0) {
         transitions += clusterTransitions(shaped);
@@ -225,7 +318,6 @@ export class TextLayoutEngine {
     run: { text: string; dir: 'rtl' | 'ltr'; start: number },
     size: number,
     resolved: ResolvedShaping,
-    style: TypesetStyle,
     tofu?: TofuCollector,
   ): Promise<ShapedRun> {
     const tryFont = async (path: string): Promise<ShapedRun> =>
@@ -242,7 +334,7 @@ export class TextLayoutEngine {
     if (zeros().length === 0) return current;
     // السلسلة الاحتياطية: عائلة مجهولة تُتخطى بتحذير معلَن (لا تُستبدل
     // بالافتراضي صامتة — كانت 'Amiri' كاحتياط لسطر سنس تجرب النسخ خطأً — P10-A09)
-    for (const family of style.fallbacks ?? []) {
+    for (const family of resolved.fallbacks ?? []) {
       let fbPath: string | null = null;
       if (this.registry) {
         if (!this.registry.has(family)) {
@@ -289,13 +381,16 @@ export class TextLayoutEngine {
     baselineY: number,
     resolved: ResolvedShaping,
     tofu?: TofuCollector,
+    justify?: JustifyStats,
+    isParaEnd = false,
+    emergency = false,
   ): Promise<LineLayout> {
     const lsPx = (style.letterSpacing ?? 0) * size;
     const vRuns = visualRuns(line, style.direction, lineOffset);
     const shaped: { run: ShapedRun; runStart: number }[] = [];
     for (const r of vRuns) {
       shaped.push({
-        run: await this.shapeRun(r, size, resolved, style, tofu),
+        run: await this.shapeRun(r, size, resolved, tofu),
         runStart: r.start,
       });
     }
@@ -312,19 +407,250 @@ export class TextLayoutEngine {
     // المحاذاة المنطقية: start = يمين للـ RTL / يسار للـ LTR
     // P23/PL3-094: رفع التقييد Math.max(0,…) — السطر الأعرض من الصندوق يجب أن يفيض
     // من طرفه «المنطقي» (يسار لسطر RTL مبدوء من اليمين) لا أن يُدفع كله يميناً
-    let x = 0;
-    if (style.direction === 'rtl') {
-      x = style.align === 'start' ? box.w - lineWidth : style.align === 'center' ? (box.w - lineWidth) / 2 : 0;
-    } else {
-      x = style.align === 'start' ? 0 : style.align === 'center' ? (box.w - lineWidth) / 2 : box.w - lineWidth;
+    // ═══ PHASE 12 — الضبط justify (P12-C01/C02 + A03/A06/A05): توزيع ما بعد اللف ═══
+    // الشريط الكتابي (P12-B03) — هدف التمديد؛ الحشية الغائبة = صفر (هوية 1.3.0).
+    const pad: Padding = style.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    const ww = box.w - (pad.left + pad.right);
+    // مسح تمريرة واحدة L→R على الـshaped الطبيعية: فرص الفراغ (شريحة 1 — كل U+0020
+    // داخلي عبر كل الـruns) ومرشّحو الكاشيدا (شريحة 2 — runs عربية حصراً وعند ls=0:
+    // التباعد القائم يفتح فجوة عند كل U+0640 فيدمّر الاستطالة — P12-A04/R1).
+    const spaces: { ri: number; cluster: number; adv: number }[] = [];
+    const candsByRun = new Map<number, { pos: number; prio: number; word: number }[]>();
+    for (let ri = 0; ri < shaped.length; ri++) {
+      const run = shaped[ri]!.run;
+      for (const g of run.glyphs) {
+        if (g.xAdvance > 0 && run.text.codePointAt(g.cluster) === 0x20) {
+          spaces.push({ ri, cluster: g.cluster, adv: g.xAdvance });
+        }
+      }
+      if (lsPx === 0 && run.direction === 'rtl') {
+        const cands = scanKashidaCandidates(run.text);
+        if (cands.length > 0) candsByRun.set(ri, cands);
+      }
     }
+    const gap = ww - lineWidth;
+    // البوابة (P12-C01 §خطوة1 + C05): آخر سطر فقرة/سطر فائض/سطر طارئ/بلا فرص → start
+    const wantJustify =
+      style.align === 'justify' &&
+      !isParaEnd &&
+      !emergency &&
+      lineWidth <= ww + 0.001 &&
+      gap > 0.001;
+    const perRunA = new Map<number, number>();
+    let maxA = 0;
+    if (wantJustify && candsByRun.size > 0) {
+      for (const ri of candsByRun.keys()) {
+        const a = await this.kashidaAdvance(shaped[ri]!.run.fontPath ?? resolved.path, size, resolved);
+        perRunA.set(ri, a);
+        if (a > maxA) maxA = a;
+      }
+    }
+    const expandable = spaces.length > 0 || maxA > 0;
+    const justifyOn = wantJustify && expandable;
+    if (justify !== undefined && wantJustify && !expandable) justify.unexpandableLines++;
+
+    let arrows: number[] = new Array<number>(spaces.length).fill(0);
+    const patches = new Map<number, RunPatch>();
+    // خريطة الأسهم بالعنقود الأصلي (المسح على الطبيعية؛ الرقع تزيح الفهارس — map يعوّض)
+    const arrowOf = new Map<number, Map<number, number>>();
+    let wFinal = lineWidth;
+
+    if (justifyOn) {
+      const n = spaces.length;
+      const kashidaCap = maxA > 0;
+      // ── الشريحة 1 (P12-C02 الموحدة): أسهم متساوية؛ السقف 0.5× مشروط بسعة كاشيدا ──
+      if (n > 0) {
+        if (kashidaCap) {
+          const caps = spaces.map((s) => Math.floor(s.adv / 2));
+          const budget1 = Math.min(gap, caps.reduce((a, b) => a + b, 0));
+          const share = budget1 / n;
+          arrows = spaces.map((_, k) => Math.min(share, caps[k]!));
+        } else {
+          const share = gap / n;
+          arrows = spaces.map(() => share);
+          arrows[n - 1] = gap - share * (n - 1); // الأخيرة بالطرح — امتصاص كسر الفاصلة (C03-D3)
+        }
+      }
+      const consumed1 = arrows.reduce((a, b) => a + b, 0);
+      // ── KWords بالترتيب المنطقي (C03-D1): i مطلق في نص السطر (runStart+pos) ──
+      const kwords: KWord[] = [];
+      if (kashidaCap) {
+        const ris = [...candsByRun.keys()].sort((a, b) => shaped[a]!.runStart - shaped[b]!.runStart);
+        for (const ri of ris) {
+          if ((perRunA.get(ri) ?? 0) <= 0) continue;
+          const { run, runStart } = shaped[ri]!;
+          const byWord = new Map<number, { pos: number; prio: number }[]>();
+          for (const c of candsByRun.get(ri)!) {
+            const arr = byWord.get(c.word) ?? [];
+            arr.push({ pos: c.pos, prio: c.prio });
+            byWord.set(c.word, arr);
+          }
+          // مقاطع الكلمات بترقيم يطابق scanKashidaCandidates حرفياً (كل فراغ يحسب
+          // مقطعاً — الفارغ null) — إصلاح DEF-1 المرصود من IMPL-4b: كلمة بعد فراغ
+          // بادئ في الـrun كانت تسقط من التوزيع بانزياح الفهرس.
+          const wordRanges: ({ start: number; end: number } | null)[] = [];
+          let ws = 0;
+          for (let i = 0; i <= run.text.length; i++) {
+            if (i === run.text.length || run.text[i] === ' ') {
+              wordRanges.push(i > ws ? { start: ws, end: i } : null);
+              ws = i + 1;
+            }
+          }
+          for (const wid of [...byWord.keys()].sort((a, b) => a - b)) {
+            const range = wordRanges[wid];
+            if (!range) continue;
+            let wpx = 0;
+            for (const g of run.glyphs) {
+              if (g.cluster >= range.start && g.cluster < range.end) wpx += g.xAdvance;
+            }
+            kwords.push({
+              label: run.text.slice(range.start, range.end),
+              points: byWord.get(wid)!.map((p) => ({ i: runStart + p.pos, prio: p.prio })),
+              widthPx: wpx,
+            });
+          }
+        }
+      }
+      // ── الشريحة 2 (P12-C03/D04): water-filling بالقبعات المحافظة (A05) ──
+      let dist: DistResult | null = null;
+      const R = gap - consumed1;
+      if (kashidaCap && kwords.length > 0 && R >= maxA) {
+        const policy: KPolicy = {
+          maxPerWord: style.kashidaMaxPerWord ?? KASHIDA_MAX_PER_WORD,
+          maxPerPoint: KASHIDA_MAX_PER_POINT,
+          maxStretchRatio: KASHIDA_MAX_STRETCH,
+          maxPerLine: style.kashidaMaxPerLine,
+        };
+        dist = distributeKashidas(kwords, R, maxA, policy);
+      }
+      // حراسة العبثية (C01 §5-د): سطر بلا فراغات والسعة لا تملأ الفجوة → تراجع كامل
+      if (n === 0 && dist !== null && dist.used > 0 && dist.T > maxA) {
+        dist = null;
+        if (justify !== undefined) justify.deficitLines++;
+      }
+      const usedCount = dist !== null ? dist.used : 0;
+      const T = dist !== null ? dist.T : R;
+      // ── الفضلة النهائية (C02/C03-D3): أسهم كسرية متساوية على كل الفراغات ──
+      if (n > 0 && T > 0) {
+        const fin = finalizeSpaces(T, n);
+        for (let k = 0; k < Math.min(n, fin.extras.length); k++) arrows[k]! += fin.extras[k]!;
+      }
+      // ── إعادة البناء (C01 §خطوة6): رقع per-run + إعادة تشكيل الـruns المتغيرة فقط ──
+      if (usedCount > 0 && dist !== null) {
+        const usedList: { ri: number; pos: number }[] = [];
+        for (const pp of dist.perPoint) {
+          let ri = -1;
+          for (const [r2i, s] of shaped.entries()) {
+            if (pp.point.i >= s.runStart && pp.point.i <= s.runStart + s.run.text.length) {
+              ri = r2i;
+              break;
+            }
+          }
+          if (ri < 0) continue;
+          const pos = pp.point.i - shaped[ri]!.runStart;
+          for (let k = 0; k < pp.glyphs; k++) usedList.push({ ri, pos });
+        }
+        const natural = shaped.map((s) => s.run);
+        const countsByRun = groupByRun(usedList);
+        for (const [ri, positions] of countsByRun) {
+          patches.set(ri, buildRunPatch(shaped[ri]!.run.text, positions));
+        }
+        // H04-A1: جامع توفو undefined في إعادة التشكيل التخطيطية — لا عدّ مزدوج
+        for (const [ri, patch] of patches) {
+          shaped[ri]!.run = await this.shapeRun(
+            { text: patch.jText, dir: vRuns[ri]!.dir, start: vRuns[ri]!.start },
+            size,
+            resolved,
+            undefined,
+          );
+        }
+        // ── الحارس الجمعي (C01 §خطوة6-3): الخطية + لا توفو بمواضع الإدراج + ≤ ww ──
+        let insertedPx = 0;
+        for (const [ri, positions] of countsByRun) insertedPx += (perRunA.get(ri) ?? maxA) * positions.length;
+        let w = 0;
+        if (lsPx === 0) {
+          for (const s of shaped) w += s.run.width;
+        } else {
+          for (let ri2 = 0; ri2 < shaped.length; ri2++) {
+            w += shaped[ri2]!.run.width + lsPx * clusterTransitions(shaped[ri2]!.run);
+            if (ri2 < shaped.length - 1) w += lsPx;
+          }
+        }
+        const arrowsSum = arrows.reduce((a, b) => a + b, 0);
+        const tofuInTatweel = (() => {
+          for (const [ri, positions] of countsByRun) {
+            const pset = new Set(positions);
+            for (const g of shaped[ri]!.run.glyphs) {
+              if (pset.has(g.cluster) && g.gid === 0) return true;
+            }
+          }
+          return false;
+        })();
+        if (Math.abs(w - lineWidth - insertedPx) > 0.001 || tofuInTatweel || w + arrowsSum > ww + 0.001) {
+          // تراجع كامل — محاولة واحدة بلا حلقات؛ الشريحة 1 تعاد بلا سقف (مسار المتصفحات).
+          // R3/J02: التراجع مُعلَن عبر deficitLines — لا رفض صامت غير قابل للإطلاق.
+          shaped.forEach((s, i2) => (s.run = natural[i2]!));
+          patches.clear();
+          if (n > 0) {
+            const share = gap / n;
+            arrows = spaces.map(() => share);
+            arrows[n - 1] = gap - share * (n - 1);
+          }
+          if (justify !== undefined) justify.deficitLines++;
+        } else {
+          if (justify !== undefined) justify.kashidaLines++;
+        }
+        if (justify !== undefined && dist.capacityExceeded && n > 0) justify.deficitLines++;
+      } else if (justify !== undefined && dist !== null && dist.capacityExceeded && n > 0) {
+        justify.deficitLines++;
+      }
+      // العرض النهائي: Σ عروض الـruns (المعاد تشكيلها أو الطبيعية) + الأسهم — مصدر واحد
+      if (patches.size > 0 || arrows.some((a) => a !== 0)) {
+        let w = 0;
+        if (lsPx === 0) {
+          for (const s of shaped) w += s.run.width;
+        } else {
+          for (let ri2 = 0; ri2 < shaped.length; ri2++) {
+            w += shaped[ri2]!.run.width + lsPx * clusterTransitions(shaped[ri2]!.run);
+            if (ri2 < shaped.length - 1) w += lsPx;
+          }
+        }
+        wFinal = w + arrows.reduce((a, b) => a + b, 0);
+      }
+    }
+    for (let k = 0; k < spaces.length; k++) {
+      const s = spaces[k]!;
+      let m = arrowOf.get(s.ri);
+      if (!m) {
+        m = new Map();
+        arrowOf.set(s.ri, m);
+      }
+      m.set(s.cluster, arrows[k]!);
+    }
+
+    // المحاذاة المنطقية داخل الشريط الكتابي ثم +pad.left (P12-B03 §1ج) — P12-E03:
+    // فرع واعٍ بلا إسقاط صامت (justify يُطوى إلى start عند عدم التفعيل — CSS §6.4.3
+    // وسلوك Blink: السطر الفائض/الأخير/بلا فرص → start).
+    const effAlign = style.align === 'justify' ? 'start' : style.align;
+    let xPrime: number;
+    if (style.direction === 'rtl') {
+      xPrime = effAlign === 'start' ? ww - wFinal : effAlign === 'center' ? (ww - wFinal) / 2 : 0;
+    } else {
+      xPrime = effAlign === 'start' ? 0 : effAlign === 'center' ? (ww - wFinal) / 2 : ww - wFinal;
+    }
+    let x = pad.left + xPrime;
     const glyphs: PositionedGlyph[] = [];
     const segments: LineLayout['segments'] = [];
     for (let ri = 0; ri < shaped.length; ri++) {
       const { run, runStart } = shaped[ri]!;
       // x = البداية البصرية لهذا run (الوصلة أُضيفت أسفل في الدور السابق)
       const bounds = graphemeBoundarySet(run.text);
-      const spacedRunW = lsPx === 0 ? run.width : run.width + lsPx * clusterTransitions(run);
+      const patch = patches.get(ri);
+      const arrowMap = arrowOf.get(ri);
+      let arrowSum = 0;
+      if (arrowMap) for (const v of arrowMap.values()) arrowSum += v;
+      const spacedRunW =
+        (lsPx === 0 ? run.width : run.width + lsPx * clusterTransitions(run)) + arrowSum;
       segments.push({ text: run.text, x, width: spacedRunW, dir: run.direction });
       let gx = x;
       let lastPushed: PositionedGlyph | null = null;
@@ -335,6 +661,10 @@ export class TextLayoutEngine {
           if (lastPushed) lastPushed.advance += lsPx;
           gx += lsPx;
         }
+        // P12-C01/D05: العنقود الأصلي عبر خريطة الرقعة (absCluster صادق — الكاشيدا
+        // تشارك فهرس سابقه) والسهم على غليف الفراغ (نفس آلية lsPx حرفياً).
+        const origCluster = patch !== undefined ? patch.map[g.cluster]! : g.cluster;
+        const arrow = arrowOf.get(ri)?.get(origCluster) ?? 0;
         // S4-002 (إغلاق مبكر — كان من نصيب PHASE 08): yOffset يُحترم —
         // الإزاحة الرأسية للعلامة (فوق خط الأساس في فضاء الخط) تنزل من baselineY.
         // PHASE 10 (S4-003/S4-004): fontPath يُختم دائماً — layoutToSvg يستخرج
@@ -343,13 +673,13 @@ export class TextLayoutEngine {
           x: gx + g.xOffset,
           y: baselineY - g.yOffset,
           gid: g.gid,
-          absCluster: runStart + g.cluster,
-          advance: g.xAdvance,
+          absCluster: runStart + origCluster,
+          advance: g.xAdvance + arrow,
           fontPath: run.fontPath,
         };
         glyphs.push(pg);
         lastPushed = pg;
-        gx += g.xAdvance;
+        gx += g.xAdvance + arrow;
       }
       x += spacedRunW;
       if (lsPx !== 0 && ri < shaped.length - 1) {
@@ -359,7 +689,7 @@ export class TextLayoutEngine {
         x += lsPx;
       }
     }
-    return { glyphs, segments, width: lineWidth, baselineY, fontSize: size, text: line, logicalStart: lineOffset };
+    return { glyphs, segments, width: wFinal, baselineY, fontSize: size, text: line, logicalStart: lineOffset };
   }
 
   /** اللف على فرص UAX#14 (PHASE 11 — معيار القبول #10): الفقرات تفصلها الفواصل
@@ -399,18 +729,27 @@ export class TextLayoutEngine {
       while (ink < para.end && isZeroInkAt(text, ink)) ink++;
       if (ink >= para.end) {
         // فقرة بلا حبر — سطر فارغ معلَن (يحفظ فقرة '\n\n' الوسطية — تثبيت M3)
-        lines.push({ text: '', offset: para.start });
+        lines.push({ text: '', offset: para.start, isParaEnd: true });
         continue;
       }
       let e = para.end;
       while (e > ink && isZeroInkAt(text, e - 1)) e--;
       const opps = breaks.soft.filter((p) => p > ink && p < e);
       const res = await this.wrapRange(text, ink, e, opps, maxWidth, dir, size, resolved, lsEm, emergency);
+      // P12-E02/B05-D2: القطع تُدفع false والترقية الأخيرة بعد الدفع — المالك
+      // (tryWrap) يعلّم؛ ذيول SP المستهلكة لا تُفسد العلم (آخر سطر دُفع فعلاً).
+      const before = lines.length;
       for (const p of res.pieces) {
         if (p.end <= p.start) continue; // حارس (لا يحدث عملياً — ذيل صفري)
-        lines.push({ text: text.slice(p.start, p.end), offset: p.start });
+        lines.push({
+          text: text.slice(p.start, p.end),
+          offset: p.start,
+          isParaEnd: false,
+          ...(p.emergency ? { emergency: true } : {}),
+        });
         maxW = Math.max(maxW, p.w);
       }
+      if (lines.length > before) lines[lines.length - 1]!.isParaEnd = true;
       if (res.emergencyUsed) emergencyBreaks = true;
     }
     return { lines, maxW, emergencyBreaks };
@@ -433,7 +772,7 @@ export class TextLayoutEngine {
     resolved: ResolvedShaping | undefined,
     lsEm: number,
     emergency: boolean,
-  ): Promise<{ pieces: { start: number; end: number; w: number }[]; emergencyUsed: boolean }> {
+  ): Promise<{ pieces: { start: number; end: number; w: number; emergency?: true }[]; emergencyUsed: boolean }> {
     const cuts = [s, ...bps, e];
     const trimBack = (from: number, end: number): number => {
       let te = end;
@@ -457,7 +796,7 @@ export class TextLayoutEngine {
       }
       return m;
     };
-    const pieces: { start: number; end: number; w: number }[] = [];
+    const pieces: { start: number; end: number; w: number; emergency?: true }[] = [];
     let emergencyUsed = false;
     let i = 0;
     while (i < cuts.length - 1) {
@@ -500,7 +839,8 @@ export class TextLayoutEngine {
         if (bps.length > 0) {
           // العلم يُرفع عند شطر فعلي فقط — لا حدود (عنقود واحد/غراء كامل) = فيض صادق بلا علم
           const sub = await this.wrapRange(text, cuts[i]!, a.trimEnd, bps, maxWidth, dir, size, resolved, lsEm, false);
-          pieces.push(...sub.pieces);
+          // P12-C05/E01: أسطر الشطر الطارئ تُوسم — لا تُضبط أبداً (الضحية لا تُجمّل)
+          pieces.push(...sub.pieces.map((p) => ({ ...p, emergency: true as const })));
           emergencyUsed = sub.pieces.length > 1;
         } else {
           pieces.push({ start: cuts[i]!, end: a.trimEnd, w: a.trim });
@@ -551,7 +891,11 @@ export class TextLayoutEngine {
     // 1) دمج الافتراضيات ثم التحقق الموحد (NEW-03-01/03) — الغائب يأخذ الافتراضي،
     //    والحاضر الفاسد (NaN/صفر/سالب) يُرفض بكود مصنَّف لا «نجاحاً» منحرفاً.
     const st: TypesetStyle = { ...DEFAULT_TYPESET_STYLE, ...style };
-    const issues: ValidationIssue[] = [...validateTextBox(box), ...validateStyleFields(st)];
+    const issues: ValidationIssue[] = [
+      ...validateTextBox(box),
+      ...validateStyleFields(st),
+      ...validatePaddingVsBox(box, st),
+    ];
     if (issues.length > 0) return { kind: 'invalid', issues };
 
     // 2) الأصل محفوظ؛ المنطقي = تعقيم حدود + NFC (FR-T4-002 — بداية إغلاق S4-012)
@@ -566,6 +910,16 @@ export class TextLayoutEngine {
     // PHASE 10 (S4-003): حل الخط مرة واحدة من fontFamily — autofit يرى نفس
     // الخط/الميزات/المحاور التي سيرسمها layoutLine (وإلا انحرف البحث الثنائي).
     const resolved = this.resolveShaping(st);
+    // ── PHASE 12 (P12-B03/B07/E06): الشريط الكتابي + حل lineHeight مرة واحدة قبل
+    // fits/lineH — العامل em لا يعتمد على الحجم (B07-D1: مرة واحدة تكفي عبر بحث
+    // autofit كاملاً)؛ نداء fontMetrics المرفوع هنا هو الوحيد في الاستدعاء (كاش
+    // الخطوط يجعله مجانياً). مقاييس 'normal' من الخط الأساسي المحلول حصراً (CSS:
+    // صندوق السطر من أول خط متاح للعنصر — لا خطوط احتياط الـruns). ──
+    const pad: Padding = st.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    const ww = box.w - (pad.left + pad.right);
+    const wh = box.h - (pad.top + pad.bottom);
+    const metrics = await this.shaper.fontMetrics(resolved.path);
+    const lhEm = resolveLineHeightEm(st.lineHeight, metrics);
     // PHASE 11: فرص UAX#14 مستقلة عن الخط والحجم (P11-A04) — تُحسب مرة
     // واحدة لكل استدعاء وتُعاد عبر بحث autofit كاملاً (متغير محلي — لا حالة مشتركة)
     const breaks = computeBreaks(src.logical);
@@ -573,7 +927,7 @@ export class TextLayoutEngine {
     // shrink-first (قرار A03/A05): بحث autofit بلا كسر طارئ — التصغير أولاً،
     // والكسر عند حدود العناقيد عند الحضيض فقط. المسار الثابت يكسر مباشرة.
     const trySize = async (size: number, emergency: boolean) =>
-      this.tryWrap(src.logical, box.w, st.direction, size, resolved, breaks, lsEm, emergency);
+      this.tryWrap(src.logical, ww, st.direction, size, resolved, breaks, lsEm, emergency);
 
     let size = st.fontSize;
     const firstAttempt = await trySize(size, !st.autofit);
@@ -584,8 +938,18 @@ export class TextLayoutEngine {
     // (fs33 في صندوق لا يتسع إلا لـ 8-10). الآن العرض الفعلي الأقصى شرط أيضاً.
     // P11-A06: mw > 0 — عرض متحلل (تباعد سالب مفرط) ليس «ملاءمة» (صدق NEW-03-01).
     const fits = (ls: WrapLine[], mw: number, sz: number) => {
-      const height = ls.length * sz * st.lineHeight;
-      return height <= box.h && ls.length > 0 && mw > 0 && mw <= box.w + 0.001;
+      // P12-B04: ε الموحد 0.001 على المقارنات — الثابتة fits ⇒ ¬overflow ∧ ¬visualOverflow
+      // تصير مبرهنة (لا كذب ملاءمة في شريط 0.0005). P12-B01: الشرط الحبري بالصيغة
+      // المغلقة (حد hhea) — رتابة البحث محفوظة بلا أي افتراض جديد (B04 §3)؛ لا
+      // glyphExtents مقيسة داخل fits أبداً (تكسر الرتابة — مرفوضة هناك).
+      const height = ls.length * sz * lhEm;
+      return (
+        height <= wh + 0.001 &&
+        ls.length > 0 &&
+        mw > 0 &&
+        mw <= ww + 0.001 &&
+        inkHeightOf(ls.length, sz, lhEm, metrics) <= wh + 0.001
+      );
     };
     if (st.autofit && !fits(lines, maxW, size)) {
       // بحث ثنائي [minFontSize .. fontSize] — بلا طوارئ (التصغير أولها)
@@ -615,17 +979,18 @@ export class TextLayoutEngine {
         emergencyBreaks = floor.emergencyBreaks;
       }
     }
-    const lineH = size * st.lineHeight;
+    const lineH = size * lhEm;
     // STAGE 04 · PHASE 08 (إغلاق نصف S4-013): خط الأساس مقياسي — صعود الخط من
     // hhea (hExtents عند التحميل) عبر firstBaselineOffset بنمط CSS half-leading
     // مع تحوّط. كان الثابت السحري 0.8×lineH أعمى عن الخط: يضع النسخ ~0.09em تحت
     // صعوده الحقيقي (1.374em) ويغرق خط الأساس ~0.21em تحت صعود النسخ (1.069em). الأسطر التالية تضيف lineH كما هو.
     // PHASE 08: المقاييس من الخط المحلول (لا خط المُنشئ — Sans له hhea مختلف)
-    const metrics = await this.shaper.fontMetrics(resolved.path);
-    const firstBaseline = firstBaselineOffset(metrics, size, lineH);
+    const firstBaseline = pad.top + firstBaselineOffset(metrics, size, lineH);
     const laid: LineLayout[] = [];
     // PHASE 10 (S4-004): جامع التوفو — يمتلئ عبر الأسطر ويُحصد أدناه
     const tofu: TofuCollector = { count: 0, codepoints: new Set(), fontTried: new Set(), fellBack: false, warnings: [] };
+    // P12-E07: عدّادات الضبط — تُخيط عبر الأسطر وتُحصد في الإعلانات أدناه
+    const justify: JustifyStats = { kashidaLines: 0, deficitLines: 0, unexpandableLines: 0 };
     for (let i = 0; i < lines.length; i++) {
       laid.push(
         await this.layoutLine(
@@ -637,11 +1002,20 @@ export class TextLayoutEngine {
           firstBaseline + i * lineH,
           resolved,
           tofu,
+          justify,
+          lines[i]!.isParaEnd,
+          lines[i]!.emergency === true,
         ),
       );
     }
     const heightPx = lines.length * lineH;
-    const overflow = heightPx > box.h || laid.some((l) => l.width > box.w);
+    // P12-B04: الإطار writable + ε الموحد — بعد fits الحبري لا يكذب العلم أبداً
+    const overflow = heightPx > wh + 0.001 || laid.some((l) => l.width > ww + 0.001);
+    // P12-B01/E05: الحبر الصادق (إغلاق S4-013) — قاع الحبر من قمة الصندوق الكامل
+    // (يشمل pad.top) فيتيح للمستهلك المستويين: الفيض على الشريط الكتابي والقصّ الفعلي.
+    const descPx = (-metrics.descender / metrics.upem) * size;
+    const inkBottomPx = laid.length > 0 ? laid[laid.length - 1]!.baselineY + descPx : undefined;
+    const visualOverflow = inkBottomPx !== undefined && inkBottomPx > pad.top + wh + 0.001;
     // S4-004: لا توفو صامتاً — التقرير يُرفق دائماً عند وجود أي gid-0
     const tofuReport: TofuReport | undefined =
       tofu.count > 0
@@ -656,7 +1030,18 @@ export class TextLayoutEngine {
     // الرئيسية المجهولة على الافتراضي، وعائلات الاحتياط المتخطاة (لا صمت بعد اليوم)
     const fontWarnings: string[] = [];
     if (resolved.fontWarning) fontWarnings.push(resolved.fontWarning);
-    fontWarnings.push(...tofu.warnings);
+    // P12-F06-D5: تحذير العائلة المجهولة مرة لكل layout() لا لكل run توفو —
+    // إزالة الازدواج (IMPL-3 رصد «مرحبا Ŋ مرحبا Ŋ» يكرره مرتين).
+    fontWarnings.push(...new Set(tofu.warnings));
+    // P12-E07: إعلانات الضبط مجمّعة (سطر واحد لكل رمز بعدّاد <n>) — الطوارئ وخواتيم
+    // الفقرات خارج البوابة أصلاً فلا تدخل العدّادات أبداً؛ التراجع مُعلَن (R3/J02).
+    if (st.align === 'justify') {
+      if (justify.kashidaLines > 0) fontWarnings.push(`KASHIDA_JUSTIFIED_LINE:${justify.kashidaLines}`);
+      if (justify.deficitLines > 0) fontWarnings.push(`KASHIDA_JUSTIFY_DEFICIT:${justify.deficitLines}`);
+      if (justify.unexpandableLines > 0) {
+        fontWarnings.push(`JUSTIFY_LINE_UNEXPANDABLE:${justify.unexpandableLines}`);
+      }
+    }
     // PHASE 11 (S4-011): نصيحة التباعد على العربية — إعلان لا منع (CSS Text 3
     // §7.2.1: الخط المتصل لا يقبل فجوات؛ الكاشيدا/التطويل مسار الاستطالة — مرحلة 12)
     if (lsEm !== 0 && ARABIC_RE.test(src.logical)) {
@@ -670,6 +1055,8 @@ export class TextLayoutEngine {
       heightPx,
       cacheKey: buildCacheKey(src.logical, resolved.path, st),
       ...(emergencyBreaks ? { emergencyBreaks: true } : {}),
+      ...(inkBottomPx !== undefined ? { inkBottomPx } : {}),
+      ...(visualOverflow ? { visualOverflow: true } : {}),
       ...(tofuReport ? { tofu: tofuReport } : {}),
       ...(fontWarnings.length > 0 ? { fontWarnings } : {}),
     };

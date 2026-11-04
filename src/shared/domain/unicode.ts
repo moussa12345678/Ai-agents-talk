@@ -54,6 +54,16 @@ export function isFormatChar(ch: string): boolean {
   return /\p{Cf}/u.test(ch);
 }
 
+/** ألف ومشتقاتها (لام-ألف: لا لأ لإ لآ والألف المدوّرة) — P12-E04/R2: مرفوعة من
+ *  layout.ts إلى المجال المشترك لتستعملها وحدة الكاشيدا وisSpacingBoundary معاً
+ *  (مصدر واحد للحقيقة — لا ازدواج). بلا أي تغيير سلوكي. */
+export function isAlefCp(cp: number): boolean {
+  return cp === 0x0627 || cp === 0x0623 || cp === 0x0625 || cp === 0x0622 || cp === 0x0671;
+}
+
+/** لام + حركات اختيارية + ألف — نص الحرف المركب كاملاً (شرط P11-A09/F2؛ رفع P12-E04/R2) */
+export const LAM_MARKS_ALEF = /^\u0644[\u064B-\u0652\u0670]*[\u0627\u0623\u0625\u0622\u0671]$/u;
+
 /** حركة عربية (تشكيل): 064B-065F (تنوين وحركات وشدّة) · 0670 (شدّة عليا) · 06D6-06ED (علامات قرآنية) */
 export function isArabicDiacritic(cp: number): boolean {
   return (cp >= 0x064b && cp <= 0x065f) || cp === 0x0670 || (cp >= 0x06d6 && cp <= 0x06ed);

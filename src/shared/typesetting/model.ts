@@ -7,7 +7,7 @@ import type { TextStyle } from '../domain/types';
 import { DEFAULT_TEXT_STYLE } from '../domain/types';
 import type { TextEffectStack } from '../editor/ballon';
 import type { ValidationIssue } from '../domain/validation';
-import { sanitizeText } from '../domain/validation';
+import { sanitizeText, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX } from '../domain/validation';
 import { normalizeWithMap } from '../domain/unicode';
 
 /** نسخة المحرك — مفتاح جزئي لكل كاش/حتمية (NFR-T4-001)
@@ -17,8 +17,15 @@ import { normalizeWithMap } from '../domain/unicode';
  *  (gid 0) قد تُشكَّل الآن بخط بديل فتتغير أغلفة اللف/الautofit لنفس المفتاح.
  *  stage4-1.3.0 (PHASE 11): كسر الأسطر UAX#14 (@cto.af/linebreak — ADR-0013) — مواضع
  *  اللف لنفس (نص، خط، نمط) تغيّرت جذرياً (ZWSP/NBSP/شرطة/كنشوك/طوارئ) + استهلاك
- *  letterSpacing (كسر em بين العناقيد). */
-export const ENGINE_VERSION = 'stage4-1.3.0';
+ *  letterSpacing (كسر em بين العناقيد).
+ *  stage4-1.4.0 (PHASE 12 — ADR-0014): محرك الفقرات والتنضيد — الضبط justify
+ *  بشريحتين (فراغات متساوية بسقف مشروط ثم كاشيدا U+0640 مُدرجة في نسخة مشكولة
+ *  per-run داخل layoutLine بعد تجميد اللف، بخريطة تعويض عناقيد صادقة absCluster)،
+ *  وlineHeight:'normal' (استهلاك lineGap الوحيد المشروع)، وfits الحبري بالصيغة
+ *  المغلقة + visualOverflow/inkBottomPx معلنين، وpadding مستهلكاً هندسياً (الشريط
+ *  الكتابي ww/wh في اللف/خط الأساس/المحاذاة/الأعلام — padding=0 مطابق بالبت ل1.3.0)،
+ *  وmeasure واعية بالسلسلة الاحتياطية (إغلاق F4). */
+export const ENGINE_VERSION = 'stage4-1.4.0';
 
 export interface Padding {
   top: number;
@@ -38,6 +45,13 @@ export interface TypesetStyle extends TextStyle {
   /** سلسلة الخطوط الاحتياطية (عائلات — PHASE 10، S4-004): عند توفو في run يُعاد
    *  تشكيله بالتالي بالترتيب. تدخل styleHash (جزء من ...core منذ P05). */
   fallbacks?: string[];
+  /** سقف كاشيدات الكلمة الواحدة في الضبط justify (PHASE 12 — ADR-0014): عدد صحيح
+   *  [1..8]، غيابه = 2 (مراجعة P12-A05: واحدة لكل كلمة افتراضياً — alreq §7.2.5 —
+   *  والثانية عبر ملء متدرّج رتبياً water-filling). يدخل styleHash تلقائياً (...core). */
+  kashidaMaxPerWord?: number;
+  /** سقف كاشيدات السطر الواحد في الضبط justify (PHASE 12): عدد صحيح [1..64]،
+   *  غيابه = بلا سقف عملي. يدخل styleHash تلقائياً (...core). */
+  kashidaMaxPerLine?: number;
   /** ميزات OpenType للتشكيل: وسم ← قيمة (0=إيقاف، 1=تشغيل، n=بديل) — PHASE 09
    *  (FR-T4-005، ADR-0011). الغائب = الميزات الافتراضية الكاملة (سلوك اليوم).
    *  يدخل styleHash تلقائياً (يبقى في ...core — JSON.stringify يسقط undefined
@@ -71,6 +85,36 @@ export function firstBaselineOffset(m: FontMetrics, sizePx: number, lineH: numbe
   const ascPx = (m.ascender / m.upem) * sizePx;
   const descPx = (-m.descender / m.upem) * sizePx;
   return ascPx + Math.max(0, (lineH - ascPx - descPx) / 2);
+}
+
+/** قيمة lineHeight المجالية: رقمي = مضاعف em | 'normal' = امتداد hhea الكامل
+ *  (PHASE 12 — قرار P12-B02/B07: الاستهلاك الوحيد المشروع لlineGap هو دلالة CSS
+ *  normal — الرقمي لا يرى gap أبداً). */
+export type LineHeightValue = number | 'normal';
+
+/** المضاعف الفعلي (em): الرقمي كما هو؛ 'normal' = (asc + gap + |desc|)/upem من hhea
+ *  للخط الأساسي المحلول (لا خطوط احتياط الـruns — صندوق السطر من أول خط متاح للعنصر
+ *  في CSS). حزام [LINE_HEIGHT_MIN, MAX] لخط hhea مُتلف فقط — دفاع لا يُبلغ عملياً.
+ *  دالة نقية قابلة للاختبار بلا WASM (نمط firstBaselineOffset). */
+export function resolveLineHeightEm(lh: LineHeightValue, m: FontMetrics): number {
+  if (lh !== 'normal') return lh;
+  const em = (m.ascender + m.lineGap - m.descender) / m.upem;
+  return Math.min(Math.max(em, LINE_HEIGHT_MIN), LINE_HEIGHT_MAX);
+}
+
+/** ارتفاع الحبر الفعلي لكتلة أسطر (PHASE 12 — P12-B01/B04): firstBaselineOffset
+ *  + (n−1)·lineH + descPx — الصيغة المغلقة بحد hhea للخط الأساسي (متسقة مع
+ *  inkBottomPx = pad.top + inkHeightOf). تخدم fits الحبري والإعلان والوكيل.
+ *  قيد موثق: حد hhea متحفّظ (الحبر النموذجي ~77–87% منه) — رتابة البحث الثنائي
+ *  تُحفظ حصراً لأنها صيغة مغلقة (لا glyphExtents مقيسة داخل fits أبداً — P12-B04). */
+export function inkHeightOf(
+  n: number,
+  sizePx: number,
+  lhEm: number,
+  m: FontMetrics,
+): number {
+  const lineH = sizePx * lhEm;
+  return firstBaselineOffset(m, sizePx, lineH) + (n - 1) * lineH + (-m.descender / m.upem) * sizePx;
 }
 
 /** المصدر النصي: الأصل محفوظ لا يُمس، والمنطقي = أصل معقَّم + NFC مع خريطة النطاقات الأصلية (FR-T4-002 — إغلاق S4-012) */
@@ -188,6 +232,15 @@ export interface TextLayoutResult {
    *  (آخر وسيلة بعد التصغير — shrink-first). مستقل عن overflow (الفيض الهندسي):
    *  سطر مكسور طارئاً قد يلائم الصندوق تماماً؛ العلم يعلن أن الكلمة ضُحّيت. */
   emergencyBreaks?: boolean;
+  /** قاع الحبر (PHASE 12 — S4-013): baselineY آخر سطر + descPx — box-local من قمة
+   *  الصندوق الكامل (يتضمن pad.top) فيتيح للمستهلك اشتقاق المستويين: الفيض الحبري
+   *  على الشريط الكتابي (inkBottomPx > pad.top + wh) والقصّ الفعلي (inkBottomPx > box.h).
+   *  حد hhea متحفّظ (لا glyphExtents مقيسة — الصيغة المغلقة حصراً). غائب في empty/invalid. */
+  inkBottomPx?: number;
+  /** حبر يجاوز قاع الشريط الكتابي (PHASE 12): inkBottomPx > pad.top + wh + 0.001 —
+   *  «الملاءمة الحبرية الصادقة»: الإعلان المستقل عن overflow الهندسي (الذي يبقى
+   *  بدلالته على heightPx/الأسطر) — لا بتر صامت بعد اليوم والتصدير يقصّ معلَناً. */
+  visualOverflow?: boolean;
 }
 
 /**

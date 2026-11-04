@@ -1,5 +1,6 @@
 // EngineDispatch — P23/PL3-002: توصيل محركات Layer-2 الستة بالمسارات الحقيقية.
 // كانت المحركات (textOps/maskOps/regionOps/contextEngine/inpaintPolicy/effects)
+// (P12-C07: regionOps تقاعدت — الدوال المشتركة رُحِّلت إلى maskOps والتوجيه هنا inline)
 // يتيمة: تُستورد من الاختبارات فقط (مسح P01-02: صفر مستورد في src). هذه الوحدة
 // نقية (لا electron) — تستدعيها قنوات IPC في ipc.ts وقصدود الوكيل في zenithAgent،
 // وتُختبر مباشرة هنا: التوصيل حقيقي لا شكلي.
@@ -135,7 +136,7 @@ export function applyPageBatchFormat(
   }
 }
 
-// ---------- regionOps: تحرير مناطق قابل للتراجع ----------
+// ---------- تحرير مناطق قابل للتراجع (كان regionOps — تقاعد P12/C07؛ التنفيذ inline هنا) ----------
 // planRegionEdit يعيد {payload, inverse, label} — التنفيذ هنا يطبق payload على الصف
 
 export function applyRegionEdit(

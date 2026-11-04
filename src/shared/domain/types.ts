@@ -102,11 +102,16 @@ export interface TextStyle {
   fontSize: number;
   bold: boolean;
   italic: boolean;
-  align: 'start' | 'center' | 'end';
+  align: 'start' | 'center' | 'end' | 'justify';
   color: string;
   outlineColor: string | null;
   outlineWidth: number;
-  lineHeight: number;
+  /** ارتفاع السطر (PHASE 12 — قرار P12-B02/B07): رقمي = مضاعف em كما هو |
+   *  'normal' = امتداد hhea الكامل (asc + lineGap + |desc|)/upem للخط الأساسي المحلول
+   *  — استهلاك lineGap الوحيد المشروع (CSS normal). يُحل مرة في layout() عبر
+   *  resolveLineHeightEm قبل fits/lineH؛ البوابة الرقمية [0.5، 8] تبقى للرقمي فقط.
+   *  الافتراضي يبقى 1.6 (رقم ⊂ الاتحاد — صفر انزياح للبيانات القائمة). */
+  lineHeight: number | 'normal';
   /** تباعد الحروف (PHASE 11 — S4-011): كسر em من fontSize (0 = عادي، السالب تتباعد).
    *  يُستهلك عند حدود العناقيد المخطوطية فقط — الحركات لا تتباعد عن قواعدها،
    *  ولام-ألف عنقود واحد. بلا حاشية بداية/نهاية سطر (CSS Text 3 §7.2).
