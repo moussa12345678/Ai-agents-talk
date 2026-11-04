@@ -41,6 +41,7 @@
 //   W(كلمة كلمة: سانس 122/LIB 201) · W(سلام﯃عليم كلمة سانس)=199 (X=U+FBC3
 //   gid-0 في الخطين معاً — probe-H04 §4)
 import { beforeAll, describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ShapingService } from '@main/services/typesetting/shaping';
 import { TextLayoutEngine, unwrapOk } from '@main/services/typesetting/layout';
@@ -48,6 +49,12 @@ import { NASKH, FONTS_DIR } from '../helpers/context';
 
 const SANS = join(FONTS_DIR, 'NotoSansArabic-VF.ttf');
 const LIB = '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf'; // خط بلا U+0640 (D06 §4)
+// V-WIN (إصلاح ما بعد لوحة التحقق): LIB خط نظام لينوكس — عدّادو Windows بلا
+// مكافئ مضمون بلا تطويل (Arial يغطي العربية أصلاً). H04-أ/ب سيناريو D06 النادر
+// (A من خط الـrun النهائي / حارس A=0) يبقى مغطى على Linux CI؛ على Windows يُتخطى
+// بصراحة (it.skip مشروط) لا يفشل بمسار نظام — نفس فلسفة التخطي الموثق في MP-5b.
+const LIB_OK = existsSync(LIB);
+const libIt = LIB_OK ? it : it.skip;
 const TAT = '\u0640'; // U+0640 — يُجمَّع صراحة (A06 §1.2)
 const X = '\uFBC3'; // مفقود من نسخ وسانس معاً (probe-H04 §4) — يبقى داخل run عربية
 
@@ -142,7 +149,7 @@ describe('كاشيدا×سلسلة احتياطية×توفو (PHASE 12 · P12-H
   // 2) H04-أ: A يُقاس بخط الـrun النهائي بعد الاحتياط (لا resolved.path)
   //    أساسي LIB (لا عربية له) + احتياط SANS → كل run عربية خطها النهائي سانس
   // ═══════════════════════════════════════════════════════════════════════
-  it('H04-أ: run عربية خطها النهائي سانس → A=9 (gid111) — القراءة من resolved.path تُسكِت الكاشيدا', async () => {
+  libIt('H04-أ: run عربية خطها النهائي سانس → A=9 (gid111) — القراءة من resolved.path تُسكِت الكاشيدا', async () => {
     // فقرة واحدة تلتف (التعديل (1)): line0=«كلمة كلمة» (122 سانس) غير خاتمة ·
     // line1=«كلمة» (57) خاتمة. SP(سانس)=8 → cap=4 · gap=22=4+18(كاشيدتان 9)
     const res = unwrapOk(await lay(libEngine, 'كلمة كلمة كلمة', { ...J, fallbacks: [SANS] }, { w: 144, h: 200 }));
@@ -163,7 +170,7 @@ describe('كاشيدا×سلسلة احتياطية×توفو (PHASE 12 · P12-H
   // 3) H04-ب: الخط النهائي بلا تطويل → gid-0 → حارس A=0 → لا كاشيدا إطلاقاً
   //    أساسي LIB بلا احتياط: الـrun تبقى على LIB (أصفار معلَنة) — D06 §4
   // ═══════════════════════════════════════════════════════════════════════
-  it('H04-ب: خط بلا U+0640 (LIB نهائياً) → A=0 → الفراغات وحدها والتوفو معلَن', async () => {
+  libIt('H04-ب: خط بلا U+0640 (LIB نهائياً) → A=0 → الفراغات وحدها والتوفو معلَن', async () => {
     // فقرة واحدة تلتف (التعديل (1)): line0=«كلمة كلمة» (201 بأصفار LIB الخام 24px
     // ×8) غير خاتمة · line1=«ب» خاتمة · gap=22 → الشريحة1 بلا سقف (kashidaCap=false)
     const res = unwrapOk(await lay(libEngine, 'كلمة كلمة ب', J, { w: 223, h: 200 }));
