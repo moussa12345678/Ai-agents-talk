@@ -34,6 +34,8 @@ const noop = () => {};
   pageGet: async () => ({ page: {}, layers: [], textBlocks: [], regions: [], masks: [] }),
   pageUpdateState: async () => {},
   textImport: async () => ({ applied: 0 }),
+  // P14-E05 (C04 §8-ب3): القناة صارت مستدعاة من PropertiesPanel (أول مستدعٍ إنتاجي)
+  effectsValidate: async () => ({ ok: true, errors: [] }),
   historyList: async () => [],
   historyApply: async () => {},
   providersList: async () => [],

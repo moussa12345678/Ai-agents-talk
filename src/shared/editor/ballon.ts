@@ -59,6 +59,12 @@ export interface TextEffectStack {
   rotationDeg: number;
   /** تكبير/تحجيم نسبي (1 = لا شيء) */
   scale: number;
+  /** شفافية الكتلة كاملة [0..1] — غيابه = 1 (قرار P14-C01-10: هنا لا في TextStyle
+   *  كي لا تتبدل بصمة مشاريع قائمة بخندق core — نفس حجة رفض maxFontSize في
+   *  P13؛ يمس فقط بيانات لم تولد). تُطبق سمة opacity على <g> الجذري في المحرك
+   *  (D04-S4) وopacity CSS في المعاينة (C04) — والتسوية تمررها finite∈[0,1]
+   *  (E06 — إغلاق فجوة D04 §3-أ). */
+  opacity?: number;
 }
 
 export const EMPTY_EFFECT_STACK: TextEffectStack = { effects: [], rotationDeg: 0, scale: 1 };

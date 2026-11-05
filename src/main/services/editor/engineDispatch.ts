@@ -23,7 +23,8 @@ import {
   type TextExportEntry,
 } from './textOps';
 import { createMask, applyStrokes, type MaskBuffer } from './maskOps';
-import { validateEffectStack, renderEffectsSvg } from '../typesetting/effects';
+import { renderEffectsSvg } from '../typesetting/effects';
+import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import type { TextEffectStack as EffectStack } from '@shared/editor/ballon';
 import {
   estimateTokens,
@@ -113,7 +114,11 @@ export function applyPageBatchFormat(
     );
     let applied = 0;
     for (const b of blocks) {
-      projects.upsertTextBlock(db, { ...b, style: plan.after });
+      // P14-CP2 (إصلاح [P0] B03/E07): النمط الموحّد لكل كتلة من خطتها
+      // (targets[i].after — المبني من نمط الكتلة لا من DEFAULT) — كان
+      // plan.after الجملة الواحدة يمحو غير المنصوص (بما فيه كومة effects).
+      const t = plan.targets[applied]!;
+      projects.upsertTextBlock(db, { ...b, style: t.after });
       applied++;
     }
     if (applied > 0) {
@@ -272,8 +277,11 @@ function strokesToPolygonApprox(strokes: MaskStroke[]): number[][] {
 
 // ---------- effects: تحقق وتصيير ----------
 
-export function validateEffects(stack: EffectStack): { ok: boolean; errors: string[] } {
-  return validateEffectStack(stack);
+export function validateEffects(stack: EffectStack): { ok: boolean; errors: string[]; issues: unknown[] } {
+  // P14-CP4 (S24 · E04): إعادة التوجيه الكاملة للعقد — يرجع {ok, errors, issues}
+  // (الشكلان الأولان محفوظان للتوافق؛ issues يعبر IPC لقناة ipc.ts:311 التي
+  // تستدعي V2 مباشرة أصلاً — هذا الغلاف للـre-export engineDispatch.ts:279).
+  return validateEffectStackV2(stack) as { ok: boolean; errors: string[]; issues: unknown[] };
 }
 
 export const renderEffects = renderEffectsSvg; // (shaper, layout, stack, opts, fillColor)

@@ -24,6 +24,14 @@ import { TextLayoutEngine, layoutToSvg, unwrapOk } from '@main/services/typesett
 import { classifyRegionShape, inscribedPadding } from '@shared/typesetting/bubbleShape';
 import { validatePaddingVsBox } from '@shared/domain/validation';
 import { NASKH, FONTS_DIR } from '../helpers/context';
+// ══ كوربوس v7 — التأثيرات (PHASE 14 · P14-D06/G04): المحرك والعقد والوحدات النقية ══
+import { renderEffectsSvg, rasterizeEffects } from '@main/services/typesetting/effects';
+import { effectPadOf, effectAwareQuad } from '@shared/typesetting/effectPad';
+import { validateEffectStackV2, normalizeEffectStack, isVisuallyNeutral } from '@shared/typesetting/effectsContract';
+import { buildCacheKey } from '@shared/typesetting/model';
+import { ExportService } from '@main/services/export/exportService';
+import type { TextEffectStack } from '@shared/editor/ballon';
+import { createHash } from 'node:crypto';
 
 interface T1Entry {
   id: string;
@@ -66,7 +74,14 @@ interface T3Entry {
     /** حشية الجهات الأربع (PHASE 12 · B03 — corpus v5): غيابها = الشريط هو الصندوق نفسه.
      *  في v6 (T3-30..33): الحارسة الحرفية للحشية المشتقة المُقيسة (guard). */
     padding?: { top: number; right: number; bottom: number; left: number };
+    /** لون التعبئة عبر القمع (PHASE 14 · corpus v7 · T3-41 — الجراحة ج). */
+    color?: string;
   };
+  /** كومة التأثيرات (PHASE 14 · corpus v7 · P14-D06): مستوى الإدخال لا style —
+   *  النوع موجود أصلاً في @shared/editor/ballon — صفر تعديل src. */
+  effects?: TextEffectStack;
+  /** أبعاد الصفحة لقمع التصدير (T3-41). */
+  page?: { w: number; h: number };
   /** قيم حارسة مقيسة (corpus v5 — P12-G04): خط الأساس الأول بلا padding مثلاً.
    *  v6 (P13-G04) تضيف حراسات inscribed الكاملة (fs/أسطر/عروض/أعلام). */
   expect?: {
@@ -819,6 +834,138 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
         };
         break;
       }
+      // ══ كوربوس v7 — التأثيرات (PHASE 14 · P14-D06/G04): المحرك الحي والعقد ══
+      case 'effectsShadowOutlinePair': {
+        const out7 = unwrapOk(await engine.layout(e.text, { w: e.box.w, h: e.box.h }, e.style as never));
+        expect(out7.fontSize).toBe(e.expect!.fontSize!);
+        expect(out7.lines.length).toBe(e.expect!.lineCount ?? 1);
+        const opts7 = { width: 400, height: Math.ceil(out7.heightPx) };
+        const svg1 = await renderEffectsSvg(shaper, out7, e.effects!, opts7 as never);
+        const svg2 = await renderEffectsSvg(shaper, out7, e.effects!, opts7 as never);
+        expect(svg2).toBe(svg1); // حتمية بالبايتات
+        expect(Buffer.byteLength(svg1, 'utf8')).toBe(e.expect!.svgBytes!); // 70,922 — إعادة قفل CP0 (إزالة 0.85 = −15B)
+        expect(createHash('sha1').update(svg1).digest('hex')).toBe(e.expect!.svgSha1!);
+        expect((svg1.match(/<path\b/g) ?? []).length).toBe(e.expect!.pathCount!);
+        expect((svg1.match(/<filter\b/g) ?? []).length).toBe(e.expect!.filterCount ?? 1);
+        expect(svg1.includes('<text')).toBe(false);
+        expect(svg1.includes(e.expect!.shadowTranslate as string)).toBe(true);
+        expect(svg1.includes('paint-order="stroke fill"')).toBe(true);
+        expect(svg1.indexOf('translate(3 4)')).toBeLessThan(svg1.indexOf('paint-order')); // الظل قبل الحد
+        // ترتيب-اللامعنى: بالبايتات + بصمة موحدة بعد تسوية S18
+        const rev = { ...e.effects!, effects: [...e.effects!.effects].reverse() };
+        const svgRev = await renderEffectsSvg(shaper, out7, rev, opts7 as never);
+        expect(svgRev).toBe(svg1);
+        const baseStyle = { fontFamily: 'Noto Naskh Arabic', fontSize: 28, bold: false, italic: false, align: 'center', color: '#111111', outlineColor: null, outlineWidth: 0, lineHeight: 1.6, letterSpacing: 0, direction: 'rtl', autofit: true, minFontSize: 10 };
+        const h1 = buildCacheKey(e.text, 'k', { ...baseStyle, effects: e.effects! } as never).styleHash;
+        const h2 = buildCacheKey(e.text, 'k', { ...baseStyle, effects: rev } as never).styleHash;
+        expect(h1).toBe(h2); // b643617b — توحيد الترتيب (E06/F02)
+        break;
+      }
+      case 'effectsGradientHarakat': {
+        const out7 = unwrapOk(await engine.layout(e.text, { w: e.box.w, h: e.box.h }, e.style as never));
+        const svg = await renderEffectsSvg(shaper, out7, e.effects!, { width: e.box.w, height: Math.ceil(out7.heightPx) } as never);
+        expect((svg.match(/<linearGradient\b/g) ?? []).length).toBe(e.expect!.linearGradientCount!);
+        expect((svg.match(/gradientUnits="userSpaceOnUse"/g) ?? []).length).toBe(e.expect!.gradientUnitsUserSpaceOnUseCount!);
+        expect((svg.match(/<path\b/g) ?? []).length).toBe(e.expect!.pathCount!);
+        expect(svg.includes('<text')).toBe(false);
+        // التنقيط: تدرج ثنائي اللون فعلي (A01 §8) — warm/dark بالحد الأدنى
+        const png = await rasterizeEffects(svg, e.box.w, Math.ceil(out7.heightPx));
+        const sharpMod = (await import('sharp')).default;
+        const { data } = await sharpMod(Buffer.from(png)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        let warm = 0, darkred = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!, a = data[i + 3]!;
+          if (a > 100) {
+            if (r > 140 && r > g + 30) warm++; // نمط A01 §8 — فحصان مستقلان (if-if)
+            if (r > 90 && r < 160 && g < 90 && b < 90) darkred++;
+          }
+        }
+        expect(warm).toBeGreaterThanOrEqual(e.expect!.rasterWarmOrangePxMin ?? 4000);
+        expect(darkred).toBeGreaterThanOrEqual(e.expect!.rasterDarkRedPxMin ?? 1000);
+        break;
+      }
+      case 'effectsHollowLamAlef': {
+        const out7 = unwrapOk(await engine.layout(e.text, { w: e.box.w, h: e.box.h }, e.style as never));
+        const svg = await renderEffectsSvg(shaper, out7, e.effects!, { width: e.box.w, height: Math.ceil(out7.heightPx) + 40 } as never);
+        expect(svg.includes('fill="none"')).toBe(e.expect!.fillNone!);
+        expect(svg.includes(`stroke="${e.expect!.strokeColor}"`)).toBe(true);
+        expect(svg.includes(`stroke-width="${e.expect!.strokeWidthPx}"`)).toBe(true);
+        expect((svg.match(/<path\b/g) ?? []).length).toBe(e.expect!.pathCount!);
+        // تصحيح الحقيقة المؤسِّسة (A04): hollow يوسّع الحبر w/2 — الحشية {2,2,2,2}
+        const pad = effectPadOf(e.effects!);
+        expect([pad.left, pad.right, pad.top, pad.bottom]).toEqual([2, 2, 2, 2]);
+        break;
+      }
+      case 'effectsRotationOverflow': {
+        const out7 = unwrapOk(await engine.layout(e.text, { w: e.box.w, h: e.box.h }, e.style as never));
+        expect(out7.visualOverflow).toBe(e.expect!.visualOverflow ?? true);
+        const svg = await renderEffectsSvg(shaper, out7, e.effects!, { width: e.box.w, height: e.box.h } as never);
+        expect(svg.includes(e.expect!.rotateTransform as string)).toBe(true); // السلسلة الحرفية (A05)
+        // التناظر المضاد: الشريط المدور يظل موجباً ومحصوراً (برهان C03 — هروب 0.0000)
+        const quad = effectAwareQuad({ kind: 'rect', w: e.box.w, h: e.box.h }, { x: 0, y: 0, w: e.box.w, h: e.box.h }, { top: 0, right: 0, bottom: 0, left: 0 }, e.effects!);
+        expect(quad.left + quad.right).toBeLessThanOrEqual(e.box.w);
+        expect(quad.top + quad.bottom).toBeLessThanOrEqual(e.box.h);
+        break;
+      }
+      case 'effectsEmptyStackIdentity': {
+        // فارغ ≡ غائب (A07-2): التسوية توحد + المسار الغائب ثابت c79bc61b بالبت
+        expect(normalizeEffectStack(e.effects!)).toBeNull();
+        expect(normalizeEffectStack(undefined)).toBeNull();
+        expect(isVisuallyNeutral(e.effects!)).toBe(true);
+        const baseStyle = { fontFamily: 'Noto Naskh Arabic', fontSize: 28, bold: false, italic: false, align: 'center', color: '#111111', outlineColor: null, outlineWidth: 0, lineHeight: 1.6, letterSpacing: 0, direction: 'rtl', autofit: true, minFontSize: 10 };
+        const hEmpty = buildCacheKey(e.text, 'k', { ...baseStyle, effects: e.effects! } as never).styleHash;
+        const hAbsent = buildCacheKey(e.text, 'k', baseStyle as never).styleHash;
+        expect(hEmpty).toBe(hAbsent); // فارغ ≡ غائب — الثابت الجوهري (E06/F02: انهيار 664f027f إلى بصمة واحدة بعد S18).
+        // البصمة المطلقة تعتمد على حقول النمط القياسي هنا (c79bc61b كانت لنمط مسبار F02
+        // بحقول مختلفة) — الثابت العابر للنمط هو التساوي أعلاه + كونها fnv1a حتمية.
+        const out7 = unwrapOk(await engine.layout(e.text, { w: e.box.w, h: e.box.h }, e.style as never));
+        const svg = await renderEffectsSvg(shaper, out7, e.effects!, { width: 400, height: 45 } as never);
+        expect(Buffer.byteLength(svg, 'utf8')).toBe(e.expect!.svgBytes!); // صيغة 72+digits(W)+digits(H)
+        expect(svg).toBe(e.expect!.svgLiteral);
+        expect((svg.match(/<path\b/g) ?? []).length).toBe(0);
+        break;
+      }
+      case 'effectsExportFunnel': {
+        // دبيس قبول صف المصفوفة #13: القمع ينقّط بحبر حقيقي بعد إصلاح PL3-094
+        const sharpMod = (await import('sharp')).default;
+        // خلفية موحدة للصفحة (rasterizeTextLayer شفافة فوقها لاحقاً عند التركيب) —
+        // القياس هنا على طبقة النص مباشرة (نمط it#1/it#2 في export-effects).
+        const exporter = new ExportService(shaper, FONTS_DIR);
+        const mkSpec = (fx?: TextEffectStack) => ({
+          name: e.id, text: e.text,
+          box: { x: e.region!.x, y: e.region!.y, w: e.box.w, h: e.box.h },
+          style: { ...e.style, ...(fx ? { effects: fx } : {}) },
+        });
+        const control = await exporter.rasterizeTextLayer(mkSpec() as never, e.page!.w, e.page!.h);
+        const { data: cd } = await sharpMod(Buffer.from(control)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        let alphaPx = 0;
+        for (let i = 3; i < cd.length; i += 4) if (cd[i]! > 0) alphaPx++;
+        expect(alphaPx).toBe(e.expect!.alphaPx!); // 0→2,906 — دلتا إصلاح PL3-094
+        const merged = await exporter.rasterizeTextLayer(mkSpec(e.effects!) as never, e.page!.w, e.page!.h);
+        expect(merged.equals(control)).toBe(false); // الكومة تعبر القمع (كانت تُرمى)
+        const { data: md } = await sharpMod(Buffer.from(merged)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        let changed = 0;
+        for (let i = 0; i < Math.min(cd.length, md.length); i += 4) {
+          if (cd[i] !== md[i] || cd[i + 1] !== md[i + 1] || cd[i + 2] !== md[i + 2]) changed++;
+        }
+        expect(changed).toBe(e.expect!.changedPx!); // 5,641 — تحقق حي بالكومة الأصلية
+        break;
+      }
+      case 'effectsValidateGate': {
+        // البوابة المصنّفة (C02): رفض مصنّف بلا قذف + صيغة الفارغة
+        const v = validateEffectStackV2(e.effects!);
+        expect(v.ok).toBe(false);
+        for (const msg of e.expect!.validateErrors ?? []) expect(v.errors.join(' ')).toContain(msg.slice(0, 24));
+        expect(v.issues[0]!.code).toBe('EFFECTS_FIELD_OUT_OF_RANGE');
+        // المتغيرات (G03 ق-٤): حدود الطرفين بكل حقل
+        expect(validateEffectStackV2({ effects: [{ kind: 'hollow', color: '#111111', widthPx: -2 }], rotationDeg: 0, scale: 1 }).ok).toBe(false);
+        expect(validateEffectStackV2({ effects: [{ kind: 'glow', color: '#ffe082', blurPx: 0 }], rotationDeg: 0, scale: 1 }).ok).toBe(false);
+        expect(validateEffectStackV2({ effects: [] as never, rotationDeg: 0, scale: 0 }).ok).toBe(false);
+        const out7 = unwrapOk(await engine.layout(e.text, { w: e.box.w, h: e.box.h }, e.style as never));
+        const svg = await renderEffectsSvg(shaper, out7, e.effects!, { width: 100, height: 40 } as never);
+        expect(Buffer.byteLength(svg, 'utf8')).toBe(e.expect!.svgBytes!); // 77 = 72+digits(100)+digits(40)
+        break;
+      }
       default:
         throw new Error(`unknown tier3 kind: ${e.kind}`);
     }
@@ -830,8 +977,8 @@ describe('P23/PL3-105: corpus الطباعة العربية الذهبي (83 م�
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
     expect(corpus.tier1Bidi.length).toBe(18);
     expect(corpus.tier2Shaping.length).toBe(30); // P08: +13..20 · P09: +21..23 · P10: +24..26 · P11: +27..30 (كسور)
-    expect(corpus.tier3Layout.length).toBe(35); // P11: +16..25 · PHASE 12 (v5 · P12-G04): +26..29 · PHASE 13 (v6 · P13-G04): +30..35
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(83); // +P11 · +v5 · +v6
+    expect(corpus.tier3Layout.length).toBe(42); // P11: +16..25 · P12 (v5): +26..29 · P13 (v6): +30..35 · PHASE 14 (v7 · P14-D06): +36..42 (التأثيرات)
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(90); // +P11 · +v5 · +v6 · +v7
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);

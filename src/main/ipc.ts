@@ -7,6 +7,8 @@ import { IPC } from '@shared/contracts/ipc';
 import type { JobRecord } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import { classifyRegionShape, inscribedPadding } from '@shared/typesetting/bubbleShape';
+// PHASE 14 (S24 · E04): بوابة قناة التأثيرات تستدعي المدقق النهائي من العقد المشترك.
+import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import { openAppDb, newId } from './db/database';
 import { ProjectService } from './services/projects/projectService';
 import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
@@ -302,8 +304,14 @@ export class ZenithBackend {
     ipcMain.handle(IPC.regionEdit, (_e, req: { projectId: string; pageId: string; op: RegionEditOp }) =>
       engines.applyRegionEdit(this.projects, req.projectId, req.pageId, req.op, 'user'),
     );
-    ipcMain.handle(IPC.effectsValidate, (_e, stack: { effects: unknown[] }) =>
-      engines.validateEffects(stack as never),
+    // P14-CP4 (S24 · E04 · C02 §6-ب): بوابة قناة التأثيرات المصعّدة — تستدعي
+    // المدقق النهائي مباشرة (validateEffectStackV2 من العقد المشترك) لا الغلاف:
+    // كليّة/مصنّفة/لا تقذف — effects=null ⇒ جواب مصنّف ok=false/STACK_NOT_ARRAY
+    // (كان TypeError خاماً — A02 ق1 · مقيس 29/29). الشكل {ok, errors} محفوظ بالبت
+    // للقناة القائمة + حقل issues الزائد يعبر IPC (توافق PropertiesPanel — أول
+    // مستدعٍ إنتاجي لها بعد CP3). `as never` مات — المدخل unknown أصلاً.
+    ipcMain.handle(IPC.effectsValidate, (_e, stack: unknown) =>
+      validateEffectStackV2(stack),
     );
     ipcMain.handle(IPC.contextEstimateTokens, (_e, text: string) => engines.estimateContextTokens(text));
 

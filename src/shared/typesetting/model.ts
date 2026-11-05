@@ -6,6 +6,7 @@
 import type { TextStyle } from '../domain/types';
 import { DEFAULT_TEXT_STYLE } from '../domain/types';
 import type { TextEffectStack } from '../editor/ballon';
+import { normalizeEffectStack } from './effectsContract';
 import type { ValidationIssue } from '../domain/validation';
 import { sanitizeText, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX } from '../domain/validation';
 import { normalizeWithMap } from '../domain/unicode';
@@ -273,10 +274,14 @@ function fnv1a(s: string): string {
 
 export function buildCacheKey(text: string, fontKey: string, style: TypesetStyle): CacheKey {
   const { padding, effects, fallbacks, ...core } = style;
+  // PHASE 14 (S18 — A07 شرطا 1/2 · C02 §5): effects يُجزّء بالشكل القياسي بعد
+  // التسوية — فـ [outline,shadow] ≡ [shadow,outline] تجزئةً (بصمة واحدة للبايتات
+  // المتطابقة) والفارغ ≡ الغائب (المسار الغائب يبقى c79bc61b بالبت — E06 مُقيس 29/29)
+  // — زوال «تجزئة كاش بلا أساس» المقيس في A07 §3.
   return {
     textHash: fnv1a(text),
     fontKey,
-    styleHash: fnv1a(JSON.stringify([core, padding ?? null, effects ?? null, fallbacks ?? null])),
+    styleHash: fnv1a(JSON.stringify([core, padding ?? null, normalizeEffectStack(effects), fallbacks ?? null])),
     engineVersion: ENGINE_VERSION,
   };
 }

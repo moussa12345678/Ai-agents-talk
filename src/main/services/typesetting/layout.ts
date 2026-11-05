@@ -1076,11 +1076,15 @@ export async function layoutToSvg(
   const paths: string[] = [];
   // P23/PL3-094: الفائض كان يُرسم خارج حدود الصندوق في التصدير بلا قص —
   // عند وجود clip تُغلّف المسارات بـ clipPath (منطقة الصندوق: x0,y0,w,h)
+  // PHASE 14 (PL3-094-fix — ADR-0016): كان clip-path يُعلَّق على كل <path> متحوَّل
+  // فيُفسَّر المستطيل في فضاء الغليف الخام (وحدات خط، y سالب) فيقصّ 100% من الحبر —
+  // التصدير منذ P23 كان بلا نص أصلاً (اكتشاف P14-A06). الإصلاح: قصّ على <g> حاضنة
+  // بلا تحويل — مُقيس 0→2,906 بكسل على box 300×120 (D05 30/30)؛ بلا clip ⇒ هوية بالبت.
   let clipId: string | null = null;
   if (opts.clip) {
     clipId = `zc${layoutToSvgClipCounter++}`;
     paths.push(
-      `<clipPath id="${clipId}"><rect x="${x0}" y="${y0}" width="${opts.clip.w}" height="${opts.clip.h}"/></clipPath>`,
+      `<defs><clipPath id="${clipId}"><rect x="${x0}" y="${y0}" width="${opts.clip.w}" height="${opts.clip.h}"/></clipPath></defs><g clip-path="url(#${clipId})">`,
     );
   }
   for (const line of result.lines) {
@@ -1092,10 +1096,11 @@ export async function layoutToSvg(
       const x = x0 + g.x;
       const y = y0 + g.y;
       paths.push(
-        `<path d="${escapeXml(d)}" fill="${escapeXml(color)}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(1 -1)"${clipId ? ` clip-path="url(#${clipId})"` : ''}/>`,
+        `<path d="${escapeXml(d)}" fill="${escapeXml(color)}" transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(1 -1)"/>`,
       );
     }
   }
+  if (clipId) paths.push('</g>');
   return `<svg xmlns="http://www.w3.org/2000/svg">${paths.join('')}</svg>`;
 }
 

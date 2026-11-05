@@ -11,7 +11,12 @@ import type { AiGateway } from '../ai/gateway';
 import type { ProjectService } from '../projects/projectService';
 import type { ShapingService } from '../typesetting/shaping';
 import { TextLayoutEngine } from '../typesetting/layout';
-import { classifyRegionShape, inscribedPadding, MIN_READABLE_FONT_PX, validatePolygon } from '@shared/typesetting/bubbleShape';
+import { classifyRegionShape, MIN_READABLE_FONT_PX, validatePolygon } from '@shared/typesetting/bubbleShape';
+// PHASE 14 (S13 · C03 §4 · E01): إدراك كومة التأثيرات في اشتقاق الرباعية —
+// effectAwareQuad (حشية التأثير + التناظر المضاد T⁻¹ قبل inscribed) + بوابة العقد.
+import { effectAwareQuad, effectPadOf } from '@shared/typesetting/effectPad';
+import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
+import type { TextEffectStack } from '@shared/editor/ballon';
 import { FontRegistry } from '../typesetting/fontRegistry';
 import { deriveDetectionPolygon } from '../editor/maskOps';
 import { ExportService } from '../export/exportService';
@@ -527,9 +532,17 @@ export class PipelineRuntime {
             const shape = region ? classifyRegionShape(region) : null;
             const userPad: import('@shared/typesetting/model').Padding | undefined =
               (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding;
+            // P14-CP4 (S13 · C03 §4 · E01 G0): الكومة تُقرأ خلف بوابة العقد — فاسدة
+            // ⇒ undefined + إعلان EFFECTS_INVALID (لا توقف) ⇒ الرباعية كـP13 بالبت.
+            const rawStack = (b.style as { effects?: unknown }).effects;
+            const stackVerdict = rawStack == null ? null : validateEffectStackV2(rawStack);
+            const stack = rawStack != null && stackVerdict?.ok ? (rawStack as TextEffectStack) : undefined;
+            // effectAwareQuad: بلا كومة ∨ محايدة ⇒ التعبير القائم حرفياً (هوية P13
+            // بالبت — كناري agent:202 صامد؛ النداء نفسه بمفتاح الكاش نفسه)؛ وإلا حشية
+            // التأثير تُدمج قبل inscribed + الشكل بالتناظر المضاد عند الدوران/التحجيم.
             const effPad: import('@shared/typesetting/model').Padding =
               shape && region
-                ? inscribedPadding(shape, region.bbox, { userPad: userPad ?? { top: 0, right: 0, bottom: 0, left: 0 } })
+                ? effectAwareQuad(shape, region.bbox, userPad ?? { top: 0, right: 0, bottom: 0, left: 0 }, stack)
                 : userPad ?? { top: 0, right: 0, bottom: 0, left: 0 };
             const style2 = shape
               ? ({ ...styleWithFallbacks, padding: effPad } as unknown as typeof styleWithFallbacks)
@@ -545,6 +558,18 @@ export class PipelineRuntime {
             if (badShape) {
               invalidWarnings.push(
                 `SHAPE_INVALID:كتلة ${b.id}: مضلع الفقاعة غير صالح (${polyCheck!.ok === false ? polyCheck.reason : '؟'}) — استُخدم الصندوق المحيط بديلاً (${Math.round(box.w)}×${Math.round(box.h)}px)؛ راجع شكل الفقاعة لملاءمة أدق`,
+              );
+            }
+            // P14-CP4 (S14 · B04 قالب أ حرفياً · F01-G1): كومة فاسدة ⇒ سقوط كلي
+            // معلن بصيغة B04 المقفولة: (STACK_DROPPED — CODE:field=value) — لا رسم
+            // صامت خاطئ ولا توقف (رفض ⇒ رسم بلا تأثيرات).
+            if (rawStack != null && stackVerdict != null && !stackVerdict.ok) {
+              const first = stackVerdict.issues[0];
+              const reason = first
+                ? `${first.code}:${first.field}=${String(first.value)}`
+                : 'كومة غير صالحة';
+              invalidWarnings.push(
+                `EFFECTS_INVALID:كتلة ${b.id}: سقطت كومة التأثيرات كلياً (STACK_DROPPED — ${reason}) — رُسم النص بلا أي تأثير؛ راجع كومة التأثيرات في لوحة الخصائص`,
               );
             }
             // P23/PL3-077: بعد الانتظار نعيد قراءة الصف الحي وندمج ما تملكه الخطوة فقط
@@ -593,6 +618,24 @@ export class PipelineRuntime {
             if (res.fontSize <= MIN_READABLE_FONT_PX && (res.overflow || res.visualOverflow === true)) {
               invalidWarnings.push(
                 `MINFONT_FLOOR:كتلة ${b.id}: وصل النص إلى أرضية أصغر حجم مقروء (${res.fontSize}px) وما زال يفيض — ارتفاع ${Math.ceil(res.heightPx)}px في شريط ${Math.round(wh)}px${res.emergencyBreaks === true ? ' مع كسر طارئ للكلمات الطويلة' : ''} — يتطلب مراجعة بشرية`,
+              );
+            }
+            // P14-CP4 (S14 · C03 §الأرضية · A04 شرط 6): حشية التأثير تصطدم بأرضية
+            // القراءة — إعلان لا بتر صامت (علمان صادقان يجاوران FLOOR_REACHED).
+            if (stack != null && (res.overflow || res.visualOverflow === true)
+              && res.fontSize <= MIN_READABLE_FONT_PX) {
+              const fx = effectPadOf(stack);
+              if (fx.left > 0 || fx.right > 0 || fx.top > 0 || fx.bottom > 0) {
+                invalidWarnings.push(
+                  `EFFECTS_INVALID:كتلة ${b.id}: حشية التأثيرات (${Math.round(fx.top)}/${Math.round(fx.right)}/${Math.round(fx.bottom)}/${Math.round(fx.left)}px) اصطدمت بأرضية القراءة 10px — النص عند ${res.fontSize}px مع فيض؛ راجع سماكة التأثيرات أو حجم الفقاعة`,
+                );
+              }
+            }
+            // P14-CP4 (S14 · B04 قالب د · A05): الدوران يهرب من الفقاعة — الملاءمة
+            // تمت قبل الدوران (هروب مقيس: 15° ⇒ 6.8% من الحبر) — إعلان مراجعة.
+            if (stack != null && stack.rotationDeg % 360 !== 0 && (res.overflow || res.visualOverflow === true)) {
+              invalidWarnings.push(
+                `EFFECTS_INVALID:كتلة ${b.id}: الدوران ${stack.rotationDeg}° يُخرج الحبر من الفقاعة (ROT_ESCAPE — الملاءمة تمت قبل الدوران؛ قُصّ مقيس عند التصدير) — يتطلب مراجعة بشرية`,
               );
             }
             projects.upsertTextBlock(db, {
@@ -688,11 +731,19 @@ export class PipelineRuntime {
                   name: b.id,
                   text: b.text,
                   box: region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 },
-                  // P13-E06 (خيار-2): اشتقاق طازج للحشية المشتقة من polygon وقت
-                  // التصدير — نفس القيم التي قاستها الملاءمة (نفس المضلع ⇒ نفس الرباعية
-                  // ⇒ لا انزياح)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية).
+                  // P13-E06 (خيار-2) + P14-CP4 (S16 — مرآة E01 G3): اشتقاق طازج
+                  // للرباعية وقت التصدير — نفس القيم التي قاستها الملاءمة (نفس
+                  // المضلع + نفس الكومة ⇒ نفس الرباعية ⇒ لا انزياح fit/export —
+                  // درس S4-018)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية).
                   style: region && classifyRegionShape(region)
-                    ? ({ ...b.style, padding: inscribedPadding(classifyRegionShape(region)!, region.bbox, { userPad: (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 } }) } as typeof b.style)
+                    ? ({ ...b.style, padding: effectAwareQuad(
+                        classifyRegionShape(region)!, region.bbox,
+                        (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 },
+                        (b.style as { effects?: unknown }).effects != null
+                          && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
+                          ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                          : undefined,
+                      ) } as typeof b.style)
                     : b.style,
                 };
               }),

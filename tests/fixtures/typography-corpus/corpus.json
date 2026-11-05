@@ -1,6 +1,6 @@
 {
   "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 83 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 (S4-009). PHASE 11: T2-27..30 + T3-16..25 تثبّت كسر UAX#14 (@cto.af/linebreak — ZWSP مستهلكة عند الكسر، NBSP غراء، كنشوك، طوارئ العناقيد، زمر LB25، فواصل BK، شرطة HY)؛ T3-09/T3-10 أُعيد تأسيس صندوقيهما (40→12) لأن طوارئ العناقيد أصبحت تجعل كل غرافيم يلائم. PHASE 12 (v5 · P12-G04): T3-26..28 تثبّت هندسة padding (B03 — الشريط الكتابي ww/wh في اللف، وخط الأساس الأول pad.top+القيمة الحارسة، والعلم الصادق عند فيض heightPx على wh) وT3-29 حتمية الضبط justify مع خواتيم الفقرات بلا تمديد (C01/C05 · B05-D2) — القيم مقيسة أرضياً بمسباري probe-G04/probe-IMPL4b على المحرك/الخط المودَع. PHASE 13 (v6 · P13-G04): T3-30..35 تثبّت هندسة inscribed (C01-ق1 — مضلع المنطقة يُحوَّل حشيةً رباعية محسوبة داخل bbox والمحرك صفر تعديل): المعيّن 110×110 والسحابة 11 رأساً والقطع المضلّع 24 رأساً، وأرضية القراءة 10 بعلم صادق (FLOOR_REACHED — overflow+visualOverflow بلا كسر طارئ)، وهوية بلا مضلع (نداء P12 بالبت مع قيد التمايز)، والانهيار الشديد الضيق عبر البوابة القائمة PADDING_EXCEEDS_BOX (kind=invalid) — القيم مقيسة أرضياً بمسبار P13-G04 على المحرك/الخط المودَع (grid=4 مثبتة).",
-  "version": 6,
+  "version": 7,
   "tier1Bidi": [
     {
       "id": "T1-01",
@@ -1064,9 +1064,34 @@
         "w": 220,
         "h": 220
       },
-      "polygon": [[110, 0], [220, 110], [110, 220], [0, 110]],
-      "region": { "x": 0, "y": 0 },
-      "shapePad": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
+      "polygon": [
+        [
+          110,
+          0
+        ],
+        [
+          220,
+          110
+        ],
+        [
+          110,
+          220
+        ],
+        [
+          0,
+          110
+        ]
+      ],
+      "region": {
+        "x": 0,
+        "y": 0
+      },
+      "shapePad": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
       "style": {
         "fontSize": 20,
         "minFontSize": 8,
@@ -1074,13 +1099,24 @@
         "align": "start",
         "direction": "rtl",
         "autofit": false,
-        "padding": { "top": 55, "right": 55, "bottom": 55, "left": 55 }
+        "padding": {
+          "top": 55,
+          "right": 55,
+          "bottom": 55,
+          "left": 55
+        }
       },
       "expect": {
         "firstBaselineOffset": 21.38,
         "fontSize": 20,
-        "lines": ["سلام عليكم", "ورحمة الله"],
-        "widths": [81, 74],
+        "lines": [
+          "سلام عليكم",
+          "ورحمة الله"
+        ],
+        "widths": [
+          81,
+          74
+        ],
         "heightPx": 60,
         "overflow": false,
         "baselineY0": 76.38
@@ -1095,9 +1131,62 @@
         "w": 196,
         "h": 132
       },
-      "polygon": [[28, 12], [92, 4], [152, 12], [196, 40], [206, 84], [188, 120], [140, 136], [76, 130], [24, 104], [10, 58], [34, 72]],
-      "region": { "x": 10, "y": 4 },
-      "shapePad": { "top": 4, "right": 4, "bottom": 4, "left": 4 },
+      "polygon": [
+        [
+          28,
+          12
+        ],
+        [
+          92,
+          4
+        ],
+        [
+          152,
+          12
+        ],
+        [
+          196,
+          40
+        ],
+        [
+          206,
+          84
+        ],
+        [
+          188,
+          120
+        ],
+        [
+          140,
+          136
+        ],
+        [
+          76,
+          130
+        ],
+        [
+          24,
+          104
+        ],
+        [
+          10,
+          58
+        ],
+        [
+          34,
+          72
+        ]
+      ],
+      "region": {
+        "x": 10,
+        "y": 4
+      },
+      "shapePad": {
+        "top": 4,
+        "right": 4,
+        "bottom": 4,
+        "left": 4
+      },
       "style": {
         "fontSize": 20,
         "minFontSize": 8,
@@ -1105,12 +1194,23 @@
         "align": "start",
         "direction": "rtl",
         "autofit": false,
-        "padding": { "top": 18, "right": 45.736, "bottom": 29.472, "left": 28 }
+        "padding": {
+          "top": 18,
+          "right": 45.736,
+          "bottom": 29.472,
+          "left": 28
+        }
       },
       "expect": {
         "fontSize": 20,
-        "lines": ["قال الراوي إن", "الحكاية تبدأ هنا"],
-        "widths": [93, 108],
+        "lines": [
+          "قال الراوي إن",
+          "الحكاية تبدأ هنا"
+        ],
+        "widths": [
+          93,
+          108
+        ],
         "heightPx": 60,
         "overflow": false,
         "baselineY0": 39.38
@@ -1125,9 +1225,114 @@
         "w": 200,
         "h": 120
       },
-      "polygon": [[200, 60], [196.59, 75.53], [186.6, 90], [170.71, 102.43], [150, 111.96], [125.88, 117.96], [100, 120], [74.12, 117.96], [50, 111.96], [29.29, 102.43], [13.4, 90], [3.41, 75.53], [0, 60], [3.41, 44.47], [13.4, 30], [29.29, 17.57], [50, 8.04], [74.12, 2.04], [100, 0], [125.88, 2.04], [150, 8.04], [170.71, 17.57], [186.6, 30], [196.59, 44.47]],
-      "region": { "x": 0, "y": 0 },
-      "shapePad": { "top": 4, "right": 4, "bottom": 4, "left": 4 },
+      "polygon": [
+        [
+          200,
+          60
+        ],
+        [
+          196.59,
+          75.53
+        ],
+        [
+          186.6,
+          90
+        ],
+        [
+          170.71,
+          102.43
+        ],
+        [
+          150,
+          111.96
+        ],
+        [
+          125.88,
+          117.96
+        ],
+        [
+          100,
+          120
+        ],
+        [
+          74.12,
+          117.96
+        ],
+        [
+          50,
+          111.96
+        ],
+        [
+          29.29,
+          102.43
+        ],
+        [
+          13.4,
+          90
+        ],
+        [
+          3.41,
+          75.53
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          3.41,
+          44.47
+        ],
+        [
+          13.4,
+          30
+        ],
+        [
+          29.29,
+          17.57
+        ],
+        [
+          50,
+          8.04
+        ],
+        [
+          74.12,
+          2.04
+        ],
+        [
+          100,
+          0
+        ],
+        [
+          125.88,
+          2.04
+        ],
+        [
+          150,
+          8.04
+        ],
+        [
+          170.71,
+          17.57
+        ],
+        [
+          186.6,
+          30
+        ],
+        [
+          196.59,
+          44.47
+        ]
+      ],
+      "region": {
+        "x": 0,
+        "y": 0
+      },
+      "shapePad": {
+        "top": 4,
+        "right": 4,
+        "bottom": 4,
+        "left": 4
+      },
       "style": {
         "fontSize": 20,
         "minFontSize": 8,
@@ -1135,12 +1340,23 @@
         "align": "start",
         "direction": "rtl",
         "autofit": false,
-        "padding": { "top": 18, "right": 37.924, "bottom": 18, "left": 37.924 }
+        "padding": {
+          "top": 18,
+          "right": 37.924,
+          "bottom": 18,
+          "left": 37.924
+        }
       },
       "expect": {
         "fontSize": 20,
-        "lines": ["قالت الأميرة", "كلمتها الأخيرة"],
-        "widths": [84, 96],
+        "lines": [
+          "قالت الأميرة",
+          "كلمتها الأخيرة"
+        ],
+        "widths": [
+          84,
+          96
+        ],
         "heightPx": 60,
         "overflow": false,
         "baselineY0": 39.38
@@ -1155,9 +1371,42 @@
         "w": 100,
         "h": 120
       },
-      "polygon": [[0, 0], [100, 0], [100, 40], [50, 40], [50, 120], [0, 120]],
-      "region": { "x": 0, "y": 0 },
-      "shapePad": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          100,
+          0
+        ],
+        [
+          100,
+          40
+        ],
+        [
+          50,
+          40
+        ],
+        [
+          50,
+          120
+        ],
+        [
+          0,
+          120
+        ]
+      ],
+      "region": {
+        "x": 0,
+        "y": 0
+      },
+      "shapePad": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
       "style": {
         "fontSize": 20,
         "minFontSize": 10,
@@ -1165,7 +1414,12 @@
         "align": "start",
         "direction": "rtl",
         "autofit": true,
-        "padding": { "top": 0, "right": 50, "bottom": 0, "left": 0 }
+        "padding": {
+          "top": 0,
+          "right": 50,
+          "bottom": 0,
+          "left": 0
+        }
       },
       "expect": {
         "fontSize": 10,
@@ -1197,8 +1451,12 @@
       "expect": {
         "firstBaselineOffset": 21.38,
         "fontSize": 20,
-        "lines": ["سلام عليكم ورحمة الله"],
-        "widths": [159],
+        "lines": [
+          "سلام عليكم ورحمة الله"
+        ],
+        "widths": [
+          159
+        ],
         "heightPx": 30,
         "overflow": false,
         "baselineY0": 21.38
@@ -1213,9 +1471,114 @@
         "w": 8,
         "h": 240
       },
-      "polygon": [[8, 120], [7.86, 151.06], [7.46, 180], [6.83, 204.85], [6, 223.92], [5.04, 235.91], [4, 240], [2.96, 235.91], [2, 223.92], [1.17, 204.85], [0.54, 180], [0.14, 151.06], [0, 120], [0.14, 88.94], [0.54, 60], [1.17, 35.15], [2, 16.08], [2.96, 4.09], [4, 0], [5.04, 4.09], [6, 16.08], [6.83, 35.15], [7.46, 60], [7.86, 88.94]],
-      "region": { "x": 0, "y": 0 },
-      "shapePad": { "top": 4, "right": 4, "bottom": 4, "left": 4 },
+      "polygon": [
+        [
+          8,
+          120
+        ],
+        [
+          7.86,
+          151.06
+        ],
+        [
+          7.46,
+          180
+        ],
+        [
+          6.83,
+          204.85
+        ],
+        [
+          6,
+          223.92
+        ],
+        [
+          5.04,
+          235.91
+        ],
+        [
+          4,
+          240
+        ],
+        [
+          2.96,
+          235.91
+        ],
+        [
+          2,
+          223.92
+        ],
+        [
+          1.17,
+          204.85
+        ],
+        [
+          0.54,
+          180
+        ],
+        [
+          0.14,
+          151.06
+        ],
+        [
+          0,
+          120
+        ],
+        [
+          0.14,
+          88.94
+        ],
+        [
+          0.54,
+          60
+        ],
+        [
+          1.17,
+          35.15
+        ],
+        [
+          2,
+          16.08
+        ],
+        [
+          2.96,
+          4.09
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          5.04,
+          4.09
+        ],
+        [
+          6,
+          16.08
+        ],
+        [
+          6.83,
+          35.15
+        ],
+        [
+          7.46,
+          60
+        ],
+        [
+          7.86,
+          88.94
+        ]
+      ],
+      "region": {
+        "x": 0,
+        "y": 0
+      },
+      "shapePad": {
+        "top": 4,
+        "right": 4,
+        "bottom": 4,
+        "left": 4
+      },
       "style": {
         "fontSize": 20,
         "minFontSize": 8,
@@ -1225,11 +1588,376 @@
         "autofit": false
       },
       "expect": {
-        "collapsedPadding": { "top": 120, "right": 4, "bottom": 120, "left": 4 },
+        "collapsedPadding": {
+          "top": 120,
+          "right": 4,
+          "bottom": 120,
+          "left": 4
+        },
         "kind": "invalid",
-        "issueCodes": ["PADDING_EXCEEDS_BOX", "PADDING_EXCEEDS_BOX"]
+        "issueCodes": [
+          "PADDING_EXCEEDS_BOX",
+          "PADDING_EXCEEDS_BOX"
+        ]
       },
       "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-36",
+      "kind": "effectsShadowOutlinePair",
+      "text": "سَلَامٌ يَا صَدِيقِي",
+      "box": {
+        "w": 400,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 28,
+        "minFontSize": 10,
+        "lineHeight": 1.6,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "outline",
+            "color": "#ffffff",
+            "widthPx": 3
+          },
+          {
+            "kind": "shadow",
+            "color": "#00000066",
+            "offsetX": 3,
+            "offsetY": 4,
+            "blurPx": 6
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "fontSize": 28,
+        "lineCount": 1,
+        "heightPx": 44.8,
+        "renderHeight": 45,
+        "svgBytes": 70922,
+        "svgSha1": "ebeec54c4da5fcf58b88e7b0da1593475c516351",
+        "deterministic": true,
+        "pathCount": 44,
+        "filterCount": 1,
+        "textCount": 0,
+        "shadowTranslate": "translate(3 4)",
+        "paintOrder": "stroke fill",
+        "shadowBeforeOutline": true,
+        "orderInvariance": {
+          "bytesIdentical": true,
+          "styleHashOutlineFirst": "b643617b",
+          "styleHashShadowFirst": "b643617b"
+        }
+      },
+      "defect": "S4-010"
+    },
+    {
+      "id": "T3-37",
+      "kind": "effectsGradientHarakat",
+      "text": "يَا صَدِيقِي الْعَزِيزُ، لَا تَخْجَلْ مِنْ دُمُوعِكَ، فَالْقُلُوبُ الصَّغِيرَةُ تَخَافُ وَالْقُلُوبُ الْكَبِيرَةُ تُحِبُّ وَتَنْهَضُ مِنْ جَدِيدٍ",
+      "box": {
+        "w": 252,
+        "h": 220
+      },
+      "style": {
+        "fontSize": 28,
+        "minFontSize": 14,
+        "lineHeight": 1.6,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "gradient",
+            "from": "#8b0000",
+            "to": "#ff8c00",
+            "angleDeg": 90
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "fontSize": 27,
+        "lineCount": 5,
+        "heightPx": 216,
+        "widths": [
+          247,
+          191,
+          221,
+          229,
+          52
+        ],
+        "overflow": false,
+        "svgBytes": 277795,
+        "pathCount": 164,
+        "linearGradientCount": 164,
+        "gradientUnitsUserSpaceOnUseCount": 164,
+        "textCount": 0,
+        "rasterWarmOrangePx": 4531,
+        "rasterDarkRedPx": 1144,
+        "rasterWarmOrangePxMin": 4000,
+        "rasterDarkRedPxMin": 1000
+      },
+      "defect": "PL3-107"
+    },
+    {
+      "id": "T3-38",
+      "kind": "effectsHollowLamAlef",
+      "text": "لَا تَخْجُلْ مِنْ دُمُوعِكَ",
+      "box": {
+        "w": 96,
+        "h": 50
+      },
+      "style": {
+        "fontSize": 40,
+        "minFontSize": 20,
+        "lineHeight": 1,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "hollow",
+            "color": "#111111",
+            "widthPx": 4
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "fontSize": 40,
+        "lineCount": 5,
+        "heightPx": 200,
+        "overflow": true,
+        "visualOverflow": true,
+        "fillNone": true,
+        "strokeColor": "#111111",
+        "strokeWidthPx": 4,
+        "solidFillLayerCount": 0,
+        "pathCount": 29,
+        "inkPx": 5410,
+        "inkExpansionPx": {
+          "left": 2,
+          "right": 2,
+          "top": 2,
+          "bottom": 2
+        },
+        "inkExpansionModel": "widthPx/2 لكل جهة — مقيس 2/2/2/2 على قماش هامشه 60 يستوعب heightPx (تصحيح الحقيقة المؤسِّسة hollow≈0: التفريغ stroke يوسّع الحبر w/2 خارج الجليف — A04)"
+      },
+      "defect": "S4-010"
+    },
+    {
+      "id": "T3-39",
+      "kind": "effectsRotationOverflow",
+      "text": "بِسْمٌ",
+      "box": {
+        "w": 96,
+        "h": 50
+      },
+      "style": {
+        "fontSize": 40,
+        "minFontSize": 20,
+        "lineHeight": 1,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "shadow",
+            "color": "#000000",
+            "offsetX": 8,
+            "offsetY": 8,
+            "blurPx": 12
+          }
+        ],
+        "rotationDeg": 15,
+        "scale": 1
+      },
+      "expect": {
+        "fontSize": 40,
+        "lineCount": 1,
+        "heightPx": 40,
+        "overflow": false,
+        "visualOverflow": true,
+        "rotateTransform": "rotate(-15.000 48.00 25.00) translate(48 25) scale(1) translate(-48 -25)",
+        "rotatePivot": "box-center",
+        "aabb": {
+          "inkW": 67,
+          "inkH": 51,
+          "wAabb": 77.9,
+          "hAabb": 66.6
+        },
+        "rasterAabb": {
+          "w": 72,
+          "h": 49
+        },
+        "clippedPx": 424,
+        "clippedPct": 21.9,
+        "noRotationClippedPx": 658
+      },
+      "defect": "S4-010"
+    },
+    {
+      "id": "T3-40",
+      "kind": "effectsEmptyStackIdentity",
+      "text": "سَلَامٌ يَا صَدِيقِي",
+      "box": {
+        "w": 400,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 28,
+        "minFontSize": 10,
+        "lineHeight": 1.6,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      },
+      "effects": {
+        "effects": [],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "svgBytes": 77,
+        "svgLiteral": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"45\"><g></g></svg>",
+        "pathCount": 0,
+        "geometryIdentity": true,
+        "styleHashEmptyWired": "664f027f",
+        "styleHashAbsent": "c79bc61b",
+        "styleHashPostNormalizeUnified": "c79bc61b",
+        "exportLayerByteIdentity": true,
+        "exportLayerBytes": 1032
+      },
+      "defect": "S4-010"
+    },
+    {
+      "id": "T3-41",
+      "kind": "effectsExportFunnel",
+      "text": "قَالَ الرَّجُلُ: هَيَّا نَذْهَبْ إِلَى الْبَحْرِ الْعَظِيمِ!",
+      "box": {
+        "w": 300,
+        "h": 120
+      },
+      "region": {
+        "x": 40,
+        "y": 40
+      },
+      "page": {
+        "w": 400,
+        "h": 600
+      },
+      "style": {
+        "fontSize": 28,
+        "minFontSize": 12,
+        "lineHeight": 1.6,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true,
+        "color": "#01411C"
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "shadow",
+            "color": "#00000099",
+            "offsetX": 3,
+            "offsetY": 4,
+            "blurPx": 6
+          },
+          {
+            "kind": "outline",
+            "color": "#ffffff",
+            "widthPx": 3
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "pinNote": "أحمر عمداً حتى هبوط P0 (إصلاح PL3-094: نقل clip-path إلى <g> حاضنة — A06: 0→2,906 بكسل) + الجراحتين (ب: استدعاء محرك التأثيرات في rasterizeTextLayer) و(ج: تمرير style.color إلى fillColor) — دبيس قبول صف المصفوفة #13",
+        "alphaPx": 2906,
+        "inkBbox": [
+          [
+            68,
+            46
+          ],
+          [
+            311,
+            125
+          ]
+        ],
+        "changedPx": 5641,
+        "changedPct": 0.0235,
+        "outlinePx": 2564,
+        "shadowPx": 1117,
+        "greenPx": 1495,
+        "styleHashWithFx": "3a902434",
+        "styleHashWithoutFx": "7b5025fc",
+        "todayLayerByteIdentity": true,
+        "todayLayerBytes": 1032,
+        "todayAlphaPx": 0
+      },
+      "defect": "PL3-094"
+    },
+    {
+      "id": "T3-42",
+      "kind": "effectsValidateGate",
+      "text": "سلام",
+      "box": {
+        "w": 100,
+        "h": 40
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "outline",
+            "color": "#000000",
+            "widthPx": 0
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "validateOk": false,
+        "validateErrors": [
+          "widthPx=0 خارج المدى [0.5, 64] في outline"
+        ],
+        "variantErrors": {
+          "hollowNegative": "widthPx=-2 خارج المدى [0.5, 64] في hollow",
+          "glowBlurZero": "blurPx=0 خارج المدى [1, 128] في glow",
+          "scaleZero": "scale=0 خارج المدى [0.1, 4] في الكومة"
+        },
+        "svgBytes": 77,
+        "svgLiteral": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"40\"><g></g></svg>",
+        "pathCount": 0,
+        "emptySvgFormula": "72 + digits(W) + digits(H)"
+      },
+      "defect": "PL3-108"
     }
   ]
 }

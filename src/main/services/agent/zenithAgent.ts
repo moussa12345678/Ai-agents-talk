@@ -14,7 +14,11 @@ import { AiError } from '../ai/errors';
 import { ShapingService } from '../typesetting/shaping';
 import { FontRegistry } from '../typesetting/fontRegistry';
 import { TextLayoutEngine } from '../typesetting/layout';
-import { classifyRegionShape, inscribedPadding, MIN_READABLE_FONT_PX } from '@shared/typesetting/bubbleShape';
+import { classifyRegionShape, MIN_READABLE_FONT_PX } from '@shared/typesetting/bubbleShape';
+// PHASE 14 (S17 · E02): إدراك الكومة في الملاءمة — بوابة العقد + effectAwareQuad.
+import { effectAwareQuad } from '@shared/typesetting/effectPad';
+import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
+import type { TextEffectStack } from '@shared/editor/ballon';
 import type { ProjectService } from '../projects/projectService';
 import * as engines from '../editor/engineDispatch';
 import { deriveDetectionPolygon } from '../editor/maskOps';
@@ -372,8 +376,15 @@ export class ZenithAgent {
             { top: 4, right: 4, bottom: 4, left: 4 };
           const shape = classifyRegionShape(region);
           const badShape = region.polygon !== null && shape === null;
+          // P14-CP4 (S17 · C03 §4 · E02): إدراك الكومة في اشتقاق الرباعية — بوابة
+          // العقد ثم effectAwareQuad (بلا كومة ∨ محايدة ⇒ تعبير P13 حرفياً — كناري
+          // agent:272 لا يتحرك: نفس النداء بمفتاح الكاش نفسه)؛ الفاسدة ⇒ undefined
+          // + علم EFFECTS_INVALID أدناه (رسم بلا تأثيرات — إعلان لا توقف).
+          const rawStack = (block.style as { effects?: unknown }).effects;
+          const stackVerdict = rawStack == null ? null : validateEffectStackV2(rawStack);
+          const stack = rawStack != null && stackVerdict?.ok ? (rawStack as TextEffectStack) : undefined;
           const pad: import('@shared/typesetting/model').Padding =
-            shape ? inscribedPadding(shape, region.bbox, { userPad }) : userPad;
+            shape ? effectAwareQuad(shape, region.bbox, userPad, stack) : userPad;
           // PHASE 13 (C03): أرضية القراءة 10 عالمياً — بدل 8 الصمّاء (تغلق فجوة
           // fit@8/export@10 — S4-018) مع احترام أرضية أشد من نمط الكتلة (G02 it-3).
           const floor = Math.max(block.style.minFontSize ?? 0, MIN_READABLE_FONT_PX);
@@ -417,6 +428,11 @@ export class ZenithAgent {
           // SHAPE_INVALID (مضلع فاسد — قبل كل شيء). إعلان لا توقف في كل الأحوال.
           const flags: string[] = [];
           if (badShape) flags.push(`SHAPE_INVALID:منطقة ${regionId}: مضلع فاسد — سقطت الملاءمة إلى bbox`);
+          // P14-CP4 (E02 §2-ب): العضو الخامس — كومة فاسدة سقطت كلياً (غير مشروط
+          // بـ!fit.fits — بنمط SHAPE_INVALID: إعلان دائماً لا يوقف).
+          if (rawStack != null && stackVerdict != null && !stackVerdict.ok) {
+            flags.push(`EFFECTS_INVALID:منطقة ${regionId}: سقطت كومة التأثيرات كلياً (${stackVerdict.issues[0]?.code ?? 'EFFECTS_ELEMENT_INVALID'} — ${stackVerdict.errors[0] ?? 'كومة غير صالحة'}) — رُسم النص بلا أي تأثير`);
+          }
           if (!fit.fits) {
             if (res.overflow) flags.push(`OVERFLOW_GEO:منطقة ${regionId}: النص يجاوز الشريط الكتابي المشتق (تكبير ×${fit.requiredScale.toFixed(3)})`);
             if (res.visualOverflow === true) flags.push(`OVERFLOW_INK:منطقة ${regionId}: الحبر يجاوز الشريط (inkBottomPx=${res.inkBottomPx?.toFixed(1) ?? '؟'}px) — القصص شبكة أمان عند bbox (ADR-0014)`);

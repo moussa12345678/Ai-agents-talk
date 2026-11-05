@@ -334,7 +334,7 @@ export interface AgentState {
  *  قناتي الوكيل (reviewQueue التفاعلي) والأنابيب (jobEvent warn الدفعي —
  *  قارئه في 19/20). البادئات النصية OVERFLOW_GEO:/OVERFLOW_INK:/
  *  MINFONT_FLOOR:/SHAPE_INVALID: مستقرة بعقد للمرحلة 20 (B06). */
-export type BubbleFlagCode = 'OVERFLOW_GEO' | 'OVERFLOW_INK' | 'FLOOR_REACHED' | 'SHAPE_INVALID';
+export type BubbleFlagCode = 'OVERFLOW_GEO' | 'OVERFLOW_INK' | 'FLOOR_REACHED' | 'SHAPE_INVALID' | 'EFFECTS_INVALID';
 
 export interface AgentDecision {
   id: string;

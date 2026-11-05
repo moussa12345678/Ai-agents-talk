@@ -4,6 +4,37 @@ import { useStore } from '../state/store';
 import { t } from '@shared/i18n/index';
 import { LayersPanel } from '../editor/LayersPanel';
 import { PropertiesPanel } from '../editor/PropertiesPanel';
+// P14-E05 (S21 · FR-T4-010 · C04 §6-ج): وحدة ترجمة كومة التأثيرات → CSS المعاينة
+// (هبوط D03 كما هو: src/shared/typesetting/effectsCss.ts · fxcss:v1 — نقية: أنواع فقط).
+import { effectsCss } from '@shared/typesetting/effectsCss';
+import type { TextStyle } from '@shared/domain/types';
+import type { TextEffectStack } from '@shared/editor/ballon';
+
+/** P14-E05 (B06-أ): تقاطع موضعي لقراءة الكومة — بلا `any` وبلا مسّ domain/types.ts
+ *  (توسعة TextStyle نفسه عقد المرحلة 16). التخصيص بلا cast مشروع بنيوياً: `effects`
+ *  اختياري في التقاطع فالنمط الحالي يحققه كما هو. */
+type TextStyleWithEffects = TextStyle & { effects?: TextEffectStack };
+
+/** P14-E05 (NEW-03-04 — إصلاح :159 القائمة): محاذاة منطقية → فيزيائية محتَّمة لكل
+ *  محركات CSS — بلا اعتماد على حلّ المحرك لقيم start/end المنطقية (قيم فيزيائية
+ *  قابلة للتثبيت في jsdom). العلة القائمة كانت تسقط: start+LTR→'center' (الصواب
+ *  'left') · end+LTR→'left' (الصواب 'right') · justify→'center' (الصواب 'justify').
+ *  كل حالات RTL كما اليوم بالبت: start→'right' · end→'left' · center→'center'. */
+const textAlignOf = (
+  align: TextStyle['align'],
+  direction: TextStyle['direction'],
+): 'left' | 'right' | 'center' | 'justify' =>
+  align === 'center'
+    ? 'center'
+    : align === 'justify'
+      ? 'justify'
+      : align === 'start'
+        ? direction === 'rtl'
+          ? 'right'
+          : 'left'
+        : direction === 'rtl'
+          ? 'left'
+          : 'right'; // 'end'
 
 export function EditorWorkspace() {
   const s = useStore();
@@ -143,6 +174,9 @@ export function EditorWorkspace() {
                 const layer = layers.find((l) => l.id === b.layerId);
                 if (!layer?.bbox) return null;
                 const selected = s.selectedLayerId === b.layerId;
+                // P14-E05 (S21): التقاطع الموضعي — بلا effects ⇒ undefined ⇒
+                // effectsCss ⇒ {} ⇒ صفر مفاتيح فوق الأساس (هوية البت).
+                const styleFx: TextStyleWithEffects = b.style;
                 return (
                   <div
                     key={b.id}
@@ -156,9 +190,20 @@ export function EditorWorkspace() {
                       fontFamily: b.style.fontFamily,
                       fontSize: b.style.fontSize * zoom,
                       lineHeight: b.style.lineHeight,
-                      textAlign: b.style.align === 'start' && b.style.direction === 'rtl' ? 'right' : b.style.align === 'end' ? 'left' : 'center',
+                      // P14-E05 (NEW-03-04): start+LTR→'left' (كانت تسقط 'center') ·
+                      // justify→'justify' (كانت تسقط 'center') · RTL كما اليوم بالبت.
+                      textAlign: textAlignOf(b.style.align, b.style.direction),
                       color: b.style.color,
                       fontWeight: b.style.bold ? 700 : 400,
+                      // P14-E05 (S21 · A05-D10 ونصف D09 عرضياً): المفتاحان الميتان
+                      // يُعرضان — undefined يحذفهما React من DOM (styleValue != null)
+                      // فتُحفظ هوية البت للكتل القديمة (false/0 = الغياب الرسمني).
+                      fontStyle: b.style.italic ? 'italic' : undefined,
+                      letterSpacing:
+                        b.style.letterSpacing !== 0 ? `${b.style.letterSpacing}em` : undefined,
+                      // P14-E05 (S21 · C01-4/C04-2): طبقة التأثيرات — انتشار واحد
+                      // أخيراً فوق الأساس؛ {} للكتل بلا كومة (هوية D03: 56/56).
+                      ...effectsCss(styleFx.effects),
                     }}
                     onMouseDown={(e) => {
                       e.stopPropagation();
