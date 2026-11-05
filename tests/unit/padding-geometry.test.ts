@@ -275,3 +275,33 @@ describe('هندسة padding — الشريط الكتابي · PHASE 12 (B03 §
     expect(r.cacheKey?.engineVersion).toBe(ENGINE_VERSION);
   });
 });
+
+  // ══ (ط) P13 — المساواة الحدية ww=0/wh=0 عبر مسار المحرك (H01 و-٣ · F01) ═════
+  // القاتل المعتمد لطفرة validation.ts:278 «l+r>=w → l+r>w»: الحدّية نفسها
+  // (المجاميع = الأبعاد بالضبط — لا أكبر) يجب أن تشتعل PADDING_EXCEEDS_BOX
+  // وتعود kind:'invalid' — إسقاط المساواة = بوابة مفتوحة لحشية inscribed
+  // المنهارة (C07 §1.3: المجاميع=الأبعاد بلا أي هامش — بالبت في IEEE-754).
+
+  it('ط-١: المساواة الأفقية الحدية — left+right === w بالضبط ⇒ invalid/PADDING_EXCEEDS_BOX (و-٣)', async () => {
+    const { engine } = await mk();
+    const r = await engine.layout('سلام', { w: 100, h: 60 }, {
+      fontSize: 20, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: false,
+      padding: { top: 0, right: 50, bottom: 0, left: 50 }, // 50+50 === 100 — لا أكبر
+    });
+    expect(r.kind).toBe('invalid');
+    if (r.kind === 'invalid') {
+      expect(r.issues.map((i) => i.code)).toContain('PADDING_EXCEEDS_BOX');
+    }
+  });
+
+  it('ط-٢: المساواة الرأسية الحدية — top+bottom === h بالضبط ⇒ invalid/PADDING_EXCEEDS_BOX (و-٣)', async () => {
+    const { engine } = await mk();
+    const r = await engine.layout('سلام', { w: 100, h: 60 }, {
+      fontSize: 20, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: false,
+      padding: { top: 30, right: 0, bottom: 30, left: 0 }, // 30+30 === 60 — لا أكبر
+    });
+    expect(r.kind).toBe('invalid');
+    if (r.kind === 'invalid') {
+      expect(r.issues.map((i) => i.code)).toContain('PADDING_EXCEEDS_BOX');
+    }
+  });

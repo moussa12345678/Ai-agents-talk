@@ -6,6 +6,7 @@ import Database from 'better-sqlite3';
 import { IPC } from '@shared/contracts/ipc';
 import type { JobRecord } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
+import { classifyRegionShape, inscribedPadding } from '@shared/typesetting/bubbleShape';
 import { openAppDb, newId } from './db/database';
 import { ProjectService } from './services/projects/projectService';
 import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
@@ -493,7 +494,12 @@ export class ZenithBackend {
                   name: b.id,
                   text: b.text,
                   box: region?.bbox ?? (b.layerId ? this.projects.getLayers(db, page.id).find((l) => l.id === b.layerId)?.bbox : null) ?? { x: 40, y: 40, w: 300, h: 120 },
-                  style: b.style,
+                  // P13-E06 (خيار-2): اشتقاق طازج للحشية المشتقة عند التصدير اليدوي —
+                  // نفس عقد runtime.export (لا حفظ quad في style — منع الطيّ التراكمي
+                  // H03/M10)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية — V10).
+                  style: region && classifyRegionShape(region)
+                    ? ({ ...b.style, padding: inscribedPadding(classifyRegionShape(region)!, region.bbox, { userPad: (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 } }) } as typeof b.style)
+                    : b.style,
                 };
               }),
           });

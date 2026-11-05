@@ -511,3 +511,29 @@ export function extractBubbleRegion(
     [minX, maxY],
   ];
 }
+
+/** STAGE 04 · PHASE 13 — ثوابت المضلع الاصطناعي عند الكشف (H06: رقمان سحريان رُفعا):
+ *  الكشف النصي (mock/openaiCompat) لا يعيد شكلاً (B02: عقد DetectedRegion بلا
+ *  polygon) فتُشتق فقاعة تقديرية قطعية حول bbox في بكسل الصفحة مباشرة (بلا
+ *  تحويل نسب — D05: المسار الحقيقي عبر extractBubbleRegion يكسر عزل خطوة
+ *  الكشف النصية ويولّد مستطيلاً لا كنتوراً — قرار 13: تقدير أول موثق، الترقية
+ *  عند كشف شكلي حقيقي في 14+). عامل 0.98 يترك هامش حبر آمن داخل المنحنى
+ *  (J04: 0.995 يشتري +1.53% فقط ويكسر دبوس F05 — يبقى 0.98). */
+export const DETECTION_POLYGON_VERTICES = 24;
+export const DETECTION_POLYGON_SHRINK = 0.98;
+
+/** مضلع فقاعة اصطناعي حول bbox (كشف 13): قطع ناقص بـ24 رأساً ببكسل الصفحة —
+ *  يمر بوابة validatePolygon الكاملة عند الاستهلاك (bubbleShape) ويسقط
+ *  bbox كنسياً إن غاب. حتمي بتّياً (زوايا ثابتة). */
+export function deriveDetectionPolygon(bbox: BBox): number[][] {
+  const cx = bbox.x + bbox.w / 2;
+  const cy = bbox.y + bbox.h / 2;
+  const rx = (bbox.w / 2) * DETECTION_POLYGON_SHRINK;
+  const ry = (bbox.h / 2) * DETECTION_POLYGON_SHRINK;
+  const pts: number[][] = [];
+  for (let i = 0; i < DETECTION_POLYGON_VERTICES; i++) {
+    const t = (2 * Math.PI * i) / DETECTION_POLYGON_VERTICES;
+    pts.push([+(cx + rx * Math.cos(t)).toFixed(3), +(cy + ry * Math.sin(t)).toFixed(3)]);
+  }
+  return pts;
+}

@@ -11,7 +11,9 @@ import type { AiGateway } from '../ai/gateway';
 import type { ProjectService } from '../projects/projectService';
 import type { ShapingService } from '../typesetting/shaping';
 import { TextLayoutEngine } from '../typesetting/layout';
+import { classifyRegionShape, inscribedPadding, MIN_READABLE_FONT_PX, validatePolygon } from '@shared/typesetting/bubbleShape';
 import { FontRegistry } from '../typesetting/fontRegistry';
+import { deriveDetectionPolygon } from '../editor/maskOps';
 import { ExportService } from '../export/exportService';
 import { createJobRecord, Orchestrator } from './orchestrator';
 import { pipelineFor } from './definitions';
@@ -236,7 +238,11 @@ export class PipelineRuntime {
                 pageId,
                 type: r.type,
                 bbox,
-                polygon: null,
+                // PHASE 13 (D05/E04): مضلع اصطناعي 24 رأساً حول bbox ببكسل
+                // الصفحة — مصدر هندسة inscribed لاحقاً (كان null-write يهدر
+                // العمود منذ البداية — S4-007). إعادة الكشف تعلو بCASE-2
+                // والقفل صامد بCASE-1.
+                polygon: deriveDetectionPolygon(bbox),
                 // بيانات النص المصدر يابانية عادة — الاتجاه للسكربت الأصلي لا للترجمة
                 direction: r.language === 'ar' ? 'rtl' : 'ltr',
                 script: r.language === 'ar' ? 'arabic' : r.language === 'en' ? 'latin' : 'cjk',
@@ -500,8 +506,9 @@ export class PipelineRuntime {
           // AutoFit على كل الكتل
           const allBlocks = projects.getTextBlocks(db, pageId);
           const invalidWarnings: string[] = [];
+          const allRegions = projects.getRegions(db, pageId);
           for (const b of allBlocks) {
-            const region = b.regionId ? projects.getRegions(db, pageId).find((r) => r.id === b.regionId) : null;
+            const region = b.regionId ? allRegions.find((r) => r.id === b.regionId) : null;
             const box = region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 };
             // STAGE 04 · PHASE 05: النمط الكامل يمر للنموذج الموحد (لا انتقاء حقول)،
             // والناتج LayoutOutcome مصنَّف: فارغ/غير صالح لا يعود «نجاحاً» صامتاً
@@ -510,7 +517,36 @@ export class PipelineRuntime {
             const styleWithFallbacks = fp?.fallbackChain?.length
               ? { ...b.style, fallbacks: fp.fallbackChain }
               : b.style;
-            const res = await engine.layout(b.text, { w: box.w, h: box.h }, styleWithFallbacks);
+            // PHASE 13 (E03/C01-1): هندسة inscribed — مضلع المنطقة (المشتق عند
+            // الكشف — D05) يُحوّل حشيةً رباعية محسوبة تُدمج في النمط قبل layout
+            // (المحرك صفر تعديل — E01 57/57). بلا مضلع: النمط كما هو بالمرجع
+            // (هوية P12 بالبت). المضلع الفاسد يُعلن SHAPE_INVALID قبل layout ويُسقط
+            // bbox كنسياً (إعلان لا توقف — حتى كتلة فارغة النص تب announce — G03‌·5).
+            const polyCheck = region?.polygon ? validatePolygon(region.polygon) : null;
+            const badShape = region?.polygon != null && polyCheck != null && !polyCheck.ok;
+            const shape = region ? classifyRegionShape(region) : null;
+            const userPad: import('@shared/typesetting/model').Padding | undefined =
+              (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding;
+            const effPad: import('@shared/typesetting/model').Padding =
+              shape && region
+                ? inscribedPadding(shape, region.bbox, { userPad: userPad ?? { top: 0, right: 0, bottom: 0, left: 0 } })
+                : userPad ?? { top: 0, right: 0, bottom: 0, left: 0 };
+            const style2 = shape
+              ? ({ ...styleWithFallbacks, padding: effPad } as unknown as typeof styleWithFallbacks)
+              : styleWithFallbacks;
+            // P13-C03: أرضية القراءة 10 — النمط الافتراضي يحملها أصلاً (types.ts:367)
+            // فالحقن يرفع فقط الأنماط التي خفضها المستخدم دونها (يغلق فجوة
+            // fit@8/export@10 — S4-018 — من طرف الأنابيب).
+            const floor = Math.max(b.style.minFontSize ?? 0, MIN_READABLE_FONT_PX);
+            const res = await engine.layout(b.text, { w: box.w, h: box.h },
+              floor > (b.style.minFontSize ?? 0)
+                ? { ...style2, minFontSize: floor } as typeof style2
+                : style2);
+            if (badShape) {
+              invalidWarnings.push(
+                `SHAPE_INVALID:كتلة ${b.id}: مضلع الفقاعة غير صالح (${polyCheck!.ok === false ? polyCheck.reason : '؟'}) — استُخدم الصندوق المحيط بديلاً (${Math.round(box.w)}×${Math.round(box.h)}px)؛ راجع شكل الفقاعة لملاءمة أدق`,
+              );
+            }
             // P23/PL3-077: بعد الانتظار نعيد قراءة الصف الحي وندمج ما تملكه الخطوة فقط
             // (fontSize/renderedAt) — كتابة اللاقطة الكاملة كانت تدهس نص المستخدم الذي
             // حرره أثناء انتظار التخطيط (مُثبت حياً P07-05)
@@ -538,6 +574,26 @@ export class PipelineRuntime {
             }
             if (res.fontWarnings?.length) {
               invalidWarnings.push(`كتلة ${b.id}: ${res.fontWarnings.join('؛ ')}`);
+            }
+            // PHASE 13 (E03/B05): خيط الفيض — لا فيض صامت على أي مسار (قبول #12):
+            // OVERFLOW_GEO (هندسي — يقيس على الشريط المشتق/الافتراضي) ·
+            // OVERFLOW_INK (حبري — visualOverflow/inkBottomPx) · MINFONT_FLOOR
+            // (استنفاد الملاءمة عند الأرضية) — بادئات مستقرة بعقد للمرحلة 20.
+            const wh = box.h - effPad.top - effPad.bottom;
+            if (res.overflow) {
+              invalidWarnings.push(
+                `OVERFLOW_GEO:كتلة ${b.id}: النص يفيض هندسياً عن الفقاعة عند حجم ${res.fontSize}px — ارتفاع النص ${Math.ceil(res.heightPx)}px في شريط كتابي ${Math.round(wh)}px`,
+              );
+            }
+            if (res.visualOverflow === true && res.inkBottomPx !== undefined) {
+              invalidWarnings.push(
+                `OVERFLOW_INK:كتلة ${b.id}: حبر النص ينزل حتى ${res.inkBottomPx.toFixed(1)}px وقاع الشريط الكتابي ${Math.round(effPad.top + wh)}px — سيُقصّ عند التصدير`,
+              );
+            }
+            if (res.fontSize <= MIN_READABLE_FONT_PX && (res.overflow || res.visualOverflow === true)) {
+              invalidWarnings.push(
+                `MINFONT_FLOOR:كتلة ${b.id}: وصل النص إلى أرضية أصغر حجم مقروء (${res.fontSize}px) وما زال يفيض — ارتفاع ${Math.ceil(res.heightPx)}px في شريط ${Math.round(wh)}px${res.emergencyBreaks === true ? ' مع كسر طارئ للكلمات الطويلة' : ''} — يتطلب مراجعة بشرية`,
+              );
             }
             projects.upsertTextBlock(db, {
               ...live,
@@ -632,7 +688,12 @@ export class PipelineRuntime {
                   name: b.id,
                   text: b.text,
                   box: region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 },
-                  style: b.style,
+                  // P13-E06 (خيار-2): اشتقاق طازج للحشية المشتقة من polygon وقت
+                  // التصدير — نفس القيم التي قاستها الملاءمة (نفس المضلع ⇒ نفس الرباعية
+                  // ⇒ لا انزياح)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية).
+                  style: region && classifyRegionShape(region)
+                    ? ({ ...b.style, padding: inscribedPadding(classifyRegionShape(region)!, region.bbox, { userPad: (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 } }) } as typeof b.style)
+                    : b.style,
                 };
               }),
             };

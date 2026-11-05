@@ -14,8 +14,10 @@ import { AiError } from '../ai/errors';
 import { ShapingService } from '../typesetting/shaping';
 import { FontRegistry } from '../typesetting/fontRegistry';
 import { TextLayoutEngine } from '../typesetting/layout';
+import { classifyRegionShape, inscribedPadding, MIN_READABLE_FONT_PX } from '@shared/typesetting/bubbleShape';
 import type { ProjectService } from '../projects/projectService';
 import * as engines from '../editor/engineDispatch';
+import { deriveDetectionPolygon } from '../editor/maskOps';
 import { newId } from '../../db/database';
 
 export const MAX_OP_RETRIES = 2;
@@ -179,7 +181,9 @@ export class ZenithAgent {
                     pageId,
                     type: r.type,
                     bbox,
-                    polygon: null,
+                    // PHASE 13 (D05/E04): مضلع اصطناعي 24 رأساً حول bbox — نفس
+                    // عقد runtime.detect (مولد موحد في maskOps — J01).
+                    polygon: deriveDetectionPolygon(bbox),
                     direction: r.language === 'ar' ? 'rtl' : 'ltr',
                     script: r.language === 'ar' ? 'arabic' : r.language === 'en' ? 'latin' : 'cjk',
                     orientation: r.orientation,
@@ -358,13 +362,25 @@ export class ZenithAgent {
           // ww/wh من المحرك نفسه، وpadding يُثبَّت في صف الكتلة فيتطابق الحفظ/التصدير.
           const registry = this.fontRegistry ??= FontRegistry.create(this.fontsDir);
           const engine = new TextLayoutEngine(this.shaper, registry.defaultFontPath(), registry);
-          const pad: import('@shared/typesetting/model').Padding =
+          // PHASE 13 (C01-1/E02): المنطقة القابلة للكتابة من هندسة inscribed —
+          // المضلع (المشتق عند الكشف — D05) يُحوّل حشيةً رباعية محسوبة داخل
+          // bbox فيُمرر للمحرك كpadding (صفر تعديل محرك — برهان E01 57/57).
+          // بلا مضلع: هوية P12 بالبت (userPad الافتراضي كما هو — كناري agent:272).
+          // الفاسد يُعلن SHAPE_INVALID ويسقط bbox كنسياً (إعلان لا توقف — F06).
+          const userPad: import('@shared/typesetting/model').Padding =
             (block.style as { padding?: import('@shared/typesetting/model').Padding }).padding ??
             { top: 4, right: 4, bottom: 4, left: 4 };
+          const shape = classifyRegionShape(region);
+          const badShape = region.polygon !== null && shape === null;
+          const pad: import('@shared/typesetting/model').Padding =
+            shape ? inscribedPadding(shape, region.bbox, { userPad }) : userPad;
+          // PHASE 13 (C03): أرضية القراءة 10 عالمياً — بدل 8 الصمّاء (تغلق فجوة
+          // fit@8/export@10 — S4-018) مع احترام أرضية أشد من نمط الكتلة (G02 it-3).
+          const floor = Math.max(block.style.minFontSize ?? 0, MIN_READABLE_FONT_PX);
           const res = await engine.layout(block.text, { w: region.bbox.w, h: region.bbox.h }, {
             ...block.style,
             padding: pad,
-            minFontSize: 8,
+            minFontSize: floor,
             fontSize: block.style.fontSize,
           });
           if (res.kind === 'empty') return { note: 'فقاعة فارغة — لا ملاءمة ولا حفظ (NEW-03-02).' };
@@ -380,6 +396,8 @@ export class ZenithAgent {
           // P12-F05: النسب على الشريط الكتابي (ww/wh — لا inner اليدوي) والحبر
           // الصادق: visualOverflow يفجّر المراجعة (القصّ غير مشروط عند bbox — B06)،
           // وrequiredScale يغطي الحبر كاملاً (inkHeight من inkBottomPx − pad.top).
+          // P13: pad هنا هو الفعّال (المشتق عند الشكل) فالفيض يقاس على الشريط
+          // الحقيقي للمنطقة — إغلاق هروب 115.9px خارج المنحنى (A06).
           const ww = region.bbox.w - pad.left - pad.right;
           const wh = region.bbox.h - pad.top - pad.bottom;
           const wRatio = Math.max(0, ...res.lines.map((l) => l.width)) / Math.max(1, ww);
@@ -393,19 +411,28 @@ export class ZenithAgent {
             emergencyBreaks: res.emergencyBreaks === true,
           };
           const beforeSize = block.style.fontSize;
-          // P12-F05/V08: الفشل الحبري (visualOverflow) يفجّر قائمة المراجعة —
-          // القصّ غير مشروط عند bbox (B06) فالإعلان البشري هو شبكة الأمان الأخيرة.
+          // P13-C05/E02: أعلام المراجعة الأربعة بأنواع موحدة (قوالب عربية مغلقة):
+          // OVERFLOW_GEO (فيض هندسي على الشريط المشتق) · OVERFLOW_INK (حبري —
+          // visualOverflow) · FLOOR_REACHED (استنفاد الملاءمة عند الأرضية) ·
+          // SHAPE_INVALID (مضلع فاسد — قبل كل شيء). إعلان لا توقف في كل الأحوال.
+          const flags: string[] = [];
+          if (badShape) flags.push(`SHAPE_INVALID:منطقة ${regionId}: مضلع فاسد — سقطت الملاءمة إلى bbox`);
           if (!fit.fits) {
+            if (res.overflow) flags.push(`OVERFLOW_GEO:منطقة ${regionId}: النص يجاوز الشريط الكتابي المشتق (تكبير ×${fit.requiredScale.toFixed(3)})`);
+            if (res.visualOverflow === true) flags.push(`OVERFLOW_INK:منطقة ${regionId}: الحبر يجاوز الشريط (inkBottomPx=${res.inkBottomPx?.toFixed(1) ?? '؟'}px) — القصص شبكة أمان عند bbox (ADR-0014)`);
+            if (fit.fontSize <= floor) flags.push(`FLOOR_REACHED:منطقة ${regionId}: وصلت أرضية القراءة (${floor}px) والنص لا يلائم — يتطلب مراجعة بشرية`);
+          }
+          if (flags.length > 0) {
             this.patch({
-              reviewQueue: [...this.state.reviewQueue, {
-                pageId: ctx.pageId,
-                reason: `ملاءمة الفقاعة: الحبر يجاوز الشريط الكتابي (تكبير ×${fit.requiredScale.toFixed(3)})`,
-              }],
+              reviewQueue: [...this.state.reviewQueue, ...flags.map((reason) => ({ pageId: ctx.pageId!, reason }))],
             });
           }
           this.projects.upsertTextBlock(db, {
             ...block,
-            style: { ...block.style, fontSize: fit.fontSize, padding: pad } as typeof block.style,
+            // P13-E06 (خيار-2): يُحفظ userPad فقط لا الحشية المشتقة — منعاً للطيّ
+            // التراكمي (ملاءمة تلو ملاءمة كانت ستقرأ quad السابق كuserPad —
+            // كاشف H03/M10)؛ التصدير يشتق طازجاً من polygon نفسه (نفس القيم).
+            style: { ...block.style, fontSize: fit.fontSize, padding: userPad } as typeof block.style,
           });
           // P23/V4: أثر تراجع لملاءمة الفقاعة (كان يكتب بلا سجل)
           this.projects.addHistory(db, {
@@ -416,7 +443,7 @@ export class ZenithAgent {
             ts: Date.now(), revision: (db.prepare(`SELECT COALESCE(MAX(revision), 0) r FROM history`).get() as any).r + 1,
           });
           return {
-            note: `ملاءمة الفقاعة: الحجم ${fit.fontSize} (${fit.fits ? 'يلائم' : `يحتاج تكبير ×${fit.requiredScale.toFixed(3)}`})${fit.emergencyBreaks ? ' — بكسر طارئ للكلمات الطويلة' : ''}.`,
+            note: `ملاءمة الفقاعة: الحجم ${fit.fontSize} (${fit.fits ? 'يلائم' : `يحتاج تكبير ×${fit.requiredScale.toFixed(3)}`})${fit.emergencyBreaks ? ' — بكسر طارئ للكلمات الطويلة' : ''}${shape ? ' — هندسة inscribed' : ''}.${flags.length > 0 ? ` (${flags.length} تنبيه${flags.length > 1 ? 'ات' : ''} مراجعة)` : ''}`,
           };
         } finally {
           db.close();

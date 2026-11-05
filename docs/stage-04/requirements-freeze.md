@@ -110,9 +110,33 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
     `PADDING_INVALID`/`PADDING_EXCEEDS_BOX` (F02); `padding-geometry.test.ts` (15) + corpus v5
     T3-26..28 (G03/G04). ✓ ink-honest `fits()` + `visualOverflow`/`inkBottomPx` declared on the
     result (B01/B04/E06) — descent-spill no longer silently "fits" (S4-013 remainder closed).
-    Remaining → Phase 13: inscribed geometry (ellipse/polygon/irregular writable area), pipeline
-    warn-threading of `overflow`/`visualOverflow` + review flag (13/19), readability floor +
-    non-monotonic autofit probes (Koharu).
+    ✓ **inscribed geometry — implemented in Phase 13**: writable area = **computed quad padding on
+    box=bbox** (no second `writableBox` coordinate source) — `inscribedPadding()` in the pure unit
+    `src/shared/typesetting/bubbleShape.ts` (337 lines — C01 §1/C07); type priors ellipse 0.707 · cloud 0.63 ·
+    star8 0.37 · rect identity (A04) close the measured 115.9px bbox escape (A06); the derived pad
+    is **never persisted** — re-derived transiently at every layout call-site so fit=save=export
+    share one coordinate source (C01 §1-د/C07 §2); polygon raster-inscribed path (A02/A03/A05) +
+    `insc:v1` shape cache (1024 soft FIFO — F04/H06); **synthetic ellipse-24 detection polygon**
+    stored at detection (`deriveDetectionPolygon` — D05/E07) with vertex gate **≤512 after DP**
+    (`SHAPE_INVALID:TOO_MANY_VERTICES` — H04) and bbox-shift staleness zeroed by the CASE-3 NULL
+    branch (engineDispatch untouched — vertex translation deferred 14+).
+    ✓ **polygon storage — implemented in Phase 13**: 4-branch `CASE` in `upsertRegion` ON CONFLICT
+    (locked→preserved · different incoming polygon→wins · bbox moved w/o new polygon→NULL zeroing ·
+    else→preserved — E04, probe matrix 8/8; zero DB migration). ✓ **overflow threading —
+    implemented in Phase 13**: `OVERFLOW_GEO:`/`OVERFLOW_INK:` pushed into `invalidWarnings` →
+    `job_events('warn')` with stable prefixes contracted to Phase 20 (C01 §3/E03); agent review
+    flags typed `BubbleFlagCode` (`FLOOR_REACHED`/`OVERFLOW_GEO`/`OVERFLOW_INK`/`SHAPE_INVALID`)
+    on reviewQueue (C05/E07-S19) — the pipeline no longer swallows `overflow`.
+    ✓ **readability floor 10 — implemented in Phase 13**: `MIN_READABLE_FONT_PX = 10` in `bubbleShape.ts:44`
+    (C03 §7 — the value already declared in both contracts; supersedes the early 12 draft),
+    injected as `Math.max(style.minFontSize ?? 0, 10)` replacing the hard-coded 8 (E02/E05);
+    measured at failure: fs=10 exactly with fits=false + overflow=true (G02). ✓ **bounded autofit
+    — the binary search stays**: monotonicity is structurally preserved under the inscribed
+    rectangle (0 Koharu spots/165, optimum matched 3/3, ≤7 probes — B04/C02); no `maxFontSize`
+    field — fontSize is the caller ceiling (C04). Remaining: per-line `widthAtY` writable width →
+    **Phase 20** (monotonicity breaks structurally; registered contract: descending linear scan
+    −1px + `AUTOFIT_MAX_PROBES=64` + a loud monotonicity canary — C02) · unified editor review
+    list → **Phase 19** · geometric width consumed by the preview renderer → **Phase 17**.
 - **FR-T4-010 Rich text & effects** — bold/italic/family/size/color/outline/shadow/opacity/alignment/
   spacing/rotation/gradient; effects bound to shaped-glyph geometry; rendered **both** in preview and
   export; no clipping of letter edges/harakat by effect bounds.
@@ -147,6 +171,11 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
     · T3-28 `paddingOverflowFlag` · T3-29 `justifyDeterminism` (landed atomically with the justify
     implementation — G04 verdict 2); counters tier3 25→29, total 73→**77**; `corpus.json` version 4→5 —
     every value probe-measured, none estimated (G04; `corpus-v5-additions.json`).
+    ✓ (increment, Phase 13) corpus **v6**: +T3-30..35 — inscribed six-pack (diamond/cloud/ellipse/
+    floorReached/noPolygonIdentity/collapseInvalid) measured live on the real engine (G04);
+    counters tier3 29→**35**, total 77→**83**, `corpus.json` version 6 — every value probe-measured
+    (G04/G05/IMPL-13b: 71 newly pinned expectations; collapse case pins the real
+    `PADDING_EXCEEDS_BOX` gate ⇒ kind='invalid').
 - **FR-T4-018 Stage-3 intake contract** — a typed intake interface for translated segments (text, style,
   text type, direction, region association, alternatives) that is **implemented and tested against
   fixtures**, independent of Layer-3 runtime (which does not exist yet); compatible with Layer-3 P01
@@ -184,7 +213,7 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
 | S4-004 | HIGH | No font fallback/coverage detection; one font per engine; missing glyphs → silent `.notdef` (tofu); `NotoSansArabic-VF` bundled but dormant; `font_profiles` table + `fallbackChain` vestigial | A03/A06 |
 | S4-005 | HIGH | No in-canvas editing: side-panel `<textarea>` only; no caret/selection/hit-test infrastructure; cluster indices run-relative, `BidiRun.start` discarded (layout.ts:70) → no absolute text↔glyph map | A03/A05/A08 |
 | S4-006 | HIGH | Undo granularity per keystroke + DB write per character (store.ts:363–381) — explodes on canvas typing | A08 |
-| S4-007 | HIGH | Bubble fitting uses bbox only (no inscribed area; polygon discarded `void polygon` zenithAgent.ts:332–339); ~~no padding in pipeline path (runtime.ts:495)~~ — **padding half CLOSED in Phase 12** (`TypesetStyle.padding` consumed by `layout()` on wrap/baseline/alignment/overflow — B03; gates PADDING_INVALID/PADDING_EXCEEDS_BOX — F02; corpus v5 T3-26..28 — G04); pipeline typesetting step ignores `res.overflow` (→ Phase 13 warn-thread; `visualOverflow`/`inkBottomPx` now declared — B01) | A07 |
+| S4-007 | HIGH | Bubble fitting uses bbox only (no inscribed area; polygon discarded `void polygon` zenithAgent.ts:332–339); ~~no padding in pipeline path (runtime.ts:495)~~ — **padding half CLOSED in Phase 12** (`TypesetStyle.padding` consumed by `layout()` on wrap/baseline/alignment/overflow — B03; gates PADDING_INVALID/PADDING_EXCEEDS_BOX — F02; corpus v5 T3-26..28 — G04); ~~pipeline typesetting step ignores `res.overflow`~~ — **remainder CLOSED in Phase 13** (inscribed quad padding via `bubbleShape.ts` + type priors 0.707/0.63/0.37 closing the measured 115.9px bbox escape — C01/A06; synthetic ellipse-24 detection polygon stored through the 4-branch CASE upsert, zero migration — D05/E04; `OVERFLOW_GEO:`/`OVERFLOW_INK:` threaded to `job_events('warn')` + typed review flags `BubbleFlagCode` — E03/C05/E07; readability floor 10 — C03/E05/G02) — live tracker: current-defects.md:18 + Phase-13 update → CLOSED-13 (E07-CP6) | A07 |
 | S4-008 | HIGH | Arabic linguistic test net thin: no committed tests for lam-alef (لا/لأ/لإ/لآ), hamza carriers, tanween, shadda+haraka stacking; harakat test asserts length>0 only | A02 |
 | S4-009 | MEDIUM | Bidi gaps: no X-rules/isolates/N0/L1; EN/AN collapsed to `L` (I-rules impossible); **mixed AN+EN ordering diverges from UAX#9** (live probe: "السعر ١٢٣٫٤٥ / 123.45"); U+060C ، classed R (PL3-097 OPEN); Latin combining marks can split from base at run boundaries | A03/A04/A10 |
 | S4-010 | MEDIUM | Effects (outline/shadow/glow/gradient, effects.ts) rendered in **neither** preview nor export | A09 |

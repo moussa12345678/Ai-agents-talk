@@ -1,6 +1,6 @@
 {
-  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 59 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 (S4-009). PHASE 11: T2-27..30 + T3-16..25 تثبّت كسر UAX#14 (@cto.af/linebreak — ZWSP مستهلكة عند الكسر، NBSP غراء، كنشوك، طوارئ العناقيد، زمر LB25، فواصل BK، شرطة HY)؛ T3-09/T3-10 أُعيد تأسيس صندوقيهما (40→12) لأن طوارئ العناقيد أصبحت تجعل كل غرافيم يلائم. PHASE 12 (v5 · P12-G04): T3-26..28 تثبّت هندسة padding (B03 — الشريط الكتابي ww/wh في اللف، وخط الأساس الأول pad.top+القيمة الحارسة، والعلم الصادق عند فيض heightPx على wh) وT3-29 حتمية الضبط justify مع خواتيم الفقرات بلا تمديد (C01/C05 · B05-D2) — القيم مقيسة أرضياً بمسباري probe-G04/probe-IMPL4b على المحرك/الخط المودَع.",
-  "version": 5,
+  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 83 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 (S4-009). PHASE 11: T2-27..30 + T3-16..25 تثبّت كسر UAX#14 (@cto.af/linebreak — ZWSP مستهلكة عند الكسر، NBSP غراء، كنشوك، طوارئ العناقيد، زمر LB25، فواصل BK، شرطة HY)؛ T3-09/T3-10 أُعيد تأسيس صندوقيهما (40→12) لأن طوارئ العناقيد أصبحت تجعل كل غرافيم يلائم. PHASE 12 (v5 · P12-G04): T3-26..28 تثبّت هندسة padding (B03 — الشريط الكتابي ww/wh في اللف، وخط الأساس الأول pad.top+القيمة الحارسة، والعلم الصادق عند فيض heightPx على wh) وT3-29 حتمية الضبط justify مع خواتيم الفقرات بلا تمديد (C01/C05 · B05-D2) — القيم مقيسة أرضياً بمسباري probe-G04/probe-IMPL4b على المحرك/الخط المودَع. PHASE 13 (v6 · P13-G04): T3-30..35 تثبّت هندسة inscribed (C01-ق1 — مضلع المنطقة يُحوَّل حشيةً رباعية محسوبة داخل bbox والمحرك صفر تعديل): المعيّن 110×110 والسحابة 11 رأساً والقطع المضلّع 24 رأساً، وأرضية القراءة 10 بعلم صادق (FLOOR_REACHED — overflow+visualOverflow بلا كسر طارئ)، وهوية بلا مضلع (نداء P12 بالبت مع قيد التمايز)، والانهيار الشديد الضيق عبر البوابة القائمة PADDING_EXCEEDS_BOX (kind=invalid) — القيم مقيسة أرضياً بمسبار P13-G04 على المحرك/الخط المودَع (grid=4 مثبتة).",
+  "version": 6,
   "tier1Bidi": [
     {
       "id": "T1-01",
@@ -1055,6 +1055,181 @@
         "autofit": false
       },
       "defect": "S4-011"
+    },
+    {
+      "id": "T3-30",
+      "kind": "inscribedDiamond",
+      "text": "سلام عليكم ورحمة الله",
+      "box": {
+        "w": 220,
+        "h": 220
+      },
+      "polygon": [[110, 0], [220, 110], [110, 220], [0, 110]],
+      "region": { "x": 0, "y": 0 },
+      "shapePad": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": { "top": 55, "right": 55, "bottom": 55, "left": 55 }
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": ["سلام عليكم", "ورحمة الله"],
+        "widths": [81, 74],
+        "heightPx": 60,
+        "overflow": false,
+        "baselineY0": 76.38
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-31",
+      "kind": "inscribedCloud",
+      "text": "قال الراوي إن الحكاية تبدأ هنا",
+      "box": {
+        "w": 196,
+        "h": 132
+      },
+      "polygon": [[28, 12], [92, 4], [152, 12], [196, 40], [206, 84], [188, 120], [140, 136], [76, 130], [24, 104], [10, 58], [34, 72]],
+      "region": { "x": 10, "y": 4 },
+      "shapePad": { "top": 4, "right": 4, "bottom": 4, "left": 4 },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": { "top": 18, "right": 45.736, "bottom": 29.472, "left": 28 }
+      },
+      "expect": {
+        "fontSize": 20,
+        "lines": ["قال الراوي إن", "الحكاية تبدأ هنا"],
+        "widths": [93, 108],
+        "heightPx": 60,
+        "overflow": false,
+        "baselineY0": 39.38
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-32",
+      "kind": "inscribedEllipse",
+      "text": "قالت الأميرة كلمتها الأخيرة",
+      "box": {
+        "w": 200,
+        "h": 120
+      },
+      "polygon": [[200, 60], [196.59, 75.53], [186.6, 90], [170.71, 102.43], [150, 111.96], [125.88, 117.96], [100, 120], [74.12, 117.96], [50, 111.96], [29.29, 102.43], [13.4, 90], [3.41, 75.53], [0, 60], [3.41, 44.47], [13.4, 30], [29.29, 17.57], [50, 8.04], [74.12, 2.04], [100, 0], [125.88, 2.04], [150, 8.04], [170.71, 17.57], [186.6, 30], [196.59, 44.47]],
+      "region": { "x": 0, "y": 0 },
+      "shapePad": { "top": 4, "right": 4, "bottom": 4, "left": 4 },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": { "top": 18, "right": 37.924, "bottom": 18, "left": 37.924 }
+      },
+      "expect": {
+        "fontSize": 20,
+        "lines": ["قالت الأميرة", "كلمتها الأخيرة"],
+        "widths": [84, 96],
+        "heightPx": 60,
+        "overflow": false,
+        "baselineY0": 39.38
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-33",
+      "kind": "inscribedFloorReached",
+      "text": "قال الفارس المسن إن الطريق إلى قمة الجبل طويل وشاق ومليء بالصخور والأشواك لكن العزيمة الصادقة والصبر الجميل أقوى من كل الصعاب التي تعترض المسيرة دائماً",
+      "box": {
+        "w": 100,
+        "h": 120
+      },
+      "polygon": [[0, 0], [100, 0], [100, 40], [50, 40], [50, 120], [0, 120]],
+      "region": { "x": 0, "y": 0 },
+      "shapePad": { "top": 0, "right": 0, "bottom": 0, "left": 0 },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 10,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true,
+        "padding": { "top": 0, "right": 50, "bottom": 0, "left": 0 }
+      },
+      "expect": {
+        "fontSize": 10,
+        "lineCount": 16,
+        "heightPx": 240,
+        "overflow": true,
+        "visualOverflow": true,
+        "emergencyBreaks": false
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-34",
+      "kind": "inscribedNoPolygonIdentity",
+      "text": "سلام عليكم ورحمة الله",
+      "box": {
+        "w": 220,
+        "h": 220
+      },
+      "polygon": null,
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": ["سلام عليكم ورحمة الله"],
+        "widths": [159],
+        "heightPx": 30,
+        "overflow": false,
+        "baselineY0": 21.38
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-35",
+      "kind": "inscribedCollapseInvalid",
+      "text": "سلام",
+      "box": {
+        "w": 8,
+        "h": 240
+      },
+      "polygon": [[8, 120], [7.86, 151.06], [7.46, 180], [6.83, 204.85], [6, 223.92], [5.04, 235.91], [4, 240], [2.96, 235.91], [2, 223.92], [1.17, 204.85], [0.54, 180], [0.14, 151.06], [0, 120], [0.14, 88.94], [0.54, 60], [1.17, 35.15], [2, 16.08], [2.96, 4.09], [4, 0], [5.04, 4.09], [6, 16.08], [6.83, 35.15], [7.46, 60], [7.86, 88.94]],
+      "region": { "x": 0, "y": 0 },
+      "shapePad": { "top": 4, "right": 4, "bottom": 4, "left": 4 },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "expect": {
+        "collapsedPadding": { "top": 120, "right": 4, "bottom": 120, "left": 4 },
+        "kind": "invalid",
+        "issueCodes": ["PADDING_EXCEEDS_BOX", "PADDING_EXCEEDS_BOX"]
+      },
+      "defect": "FR-T4-009"
     }
   ]
 }

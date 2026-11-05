@@ -7,6 +7,8 @@ import { ProviderRegistry } from '@main/services/ai/providerRegistry';
 import { MemoryVault } from '@main/services/ai/secureStore';
 import { createOpenRouterProvider, OPENROUTER_BASE_URL, OPENROUTER_DEFAULT_MODEL, OPENROUTER_HEADERS } from '@main/services/ai/providers/openrouter';
 import * as engines from '@main/services/editor/engineDispatch';
+import { validatePolygon, INSCRIBED_MAX_POLYGON_VERTICES } from '@shared/typesetting/bubbleShape';
+import type { TextRegion } from '@shared/domain/types';
 import { makeContext, makeProjectWithPages } from '../helpers/context';
 
 describe('P23/PL3-002: المحركات الستة موصولة — النتائج تصل قاعدة البيانات', () => {
@@ -237,5 +239,141 @@ describe('P23/PL3-183/M2: المعالج الحقيقي applyPageState (لا ن�
     } finally {
       db.close();
     }
+  });
+});
+
+// ── P13-E04/G06: التخزين النهائي لسلوك polygon — upsertRegion ON CONFLICT ──
+// CASE رباعي الفروع: (1) locked يصمد (PL3-119) · (2) مضلع جديد يعلو · (3) تغير
+// bbox بلا مضلع جديد → إصفار المتقادم NULL · (4) وإلا يصمد (لا دهس). أرقام toEqual/
+// toBeNull مقفولة بالمسبار الحي P13-G06 (18/18: SQL حرفياً + المسار الحقيقي كاملاً).
+describe('P13-E04/G06: تخزين polygon — upsertRegion ON CONFLICT (CASE رباعي الفروع)', () => {
+  const P1: number[][] = [[10, 10], [200, 10], [200, 130], [10, 130]];
+  const P2: number[][] = [[15, 15], [210, 15], [210, 140], [15, 140]];
+  const P3: number[][] = [[0, 0], [50, 0], [50, 50], [0, 50]];
+  const BBOX_A = { x: 100, y: 100, w: 200, h: 120 };
+  const BBOX_B = { x: 110, y: 90, w: 220, h: 130 };
+  const mk = (pageId: string, over: Partial<TextRegion> = {}): TextRegion => ({
+    id: 'r1', pageId, type: 'dialogue', bbox: { ...BBOX_A }, polygon: null,
+    direction: 'ltr', script: 'latin', orientation: 'horizontal', language: 'en',
+    bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending',
+    ...over,
+  });
+  const setup = async () => {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'editing' });
+    const db = ctx.projects.openProject(meta.id).db;
+    const pageId = ctx.projects.listPages(db, chapterId)[0]!.id;
+    return { ctx, meta, db, pageId };
+  };
+
+  it('إدراج جديد بمضلع يُقرأ كما هو — getRegions يرطّبه مصفوفة رؤوس لا نصاً خاماً', async () => {
+    const { ctx, db, pageId } = await setup();
+    try {
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: P1 }));
+      const r = ctx.projects.getRegions(db, pageId).find((x) => x.id === 'r1')!;
+      expect(r.polygon).toEqual(P1); // INSERT يعمل كما اليوم (B02-S3(4))
+      expect(Array.isArray(r.polygon)).toBe(true); // مفكوك بjsonParse — خلل getRegion الخام (zenithAgent.ts:503) لا يصيب getRegions
+    } finally { db.close(); }
+  });
+
+  it('كشف ثانٍ بمضلع جديد على صف له مضلع → المضلع الجديد يعلو (فرع CASE 2) — كان يسقط صمتاً (B02-S3(3))', async () => {
+    const { ctx, db, pageId } = await setup();
+    try {
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: P1 }));
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: P2, bbox: BBOX_B }));
+      const r = ctx.projects.getRegions(db, pageId).find((x) => x.id === 'r1')!;
+      expect(r.polygon).toEqual(P2);
+      expect(r.bbox).toEqual(BBOX_B);
+    } finally { db.close(); }
+  });
+
+  it('upsert بpolygon=NULL على صف له مضلع (bbox كما هي) → القديم يبقى — لا دهس (فرع 4)', async () => {
+    const { ctx, db, pageId } = await setup();
+    try {
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: P1 }));
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: null }));
+      expect(ctx.projects.getRegions(db, pageId).find((x) => x.id === 'r1')!.polygon).toEqual(P1);
+    } finally { db.close(); }
+  });
+
+  it('upsert بbbox مختلف بلا مضلع جديد → polygon يُصفَّر NULL (فرع 3) — الأهم: لا مضلع بمكان قديم مع صندوق منتقل', async () => {
+    const { ctx, db, pageId } = await setup();
+    try {
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: P1 }));
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: null, bbox: BBOX_B }));
+      const r = ctx.projects.getRegions(db, pageId).find((x) => x.id === 'r1')!;
+      expect(r.polygon).toBeNull(); // المتقادم صُفّر — السقوط bboxToPolygon يعمل على bbox الجديد
+      expect(r.bbox).toEqual(BBOX_B);
+    } finally { db.close(); }
+  });
+
+  it('move عبر engineDispatch (يعيد إرسال ...target: المضلع القديم نفسه + bbox منتقل) → bbox منتقل وpolygon=NULL (فرع 3 بمسار IPC الفعلي)', async () => {
+    const { ctx, meta, db, pageId } = await setup();
+    ctx.projects.upsertRegion(db, mk(pageId, { polygon: P1 }));
+    db.close();
+    const res = engines.applyRegionEdit(ctx.projects, meta.id, pageId,
+      { kind: 'move', regionId: 'r1', dx: 15, dy: -5 }, 'user');
+    expect(res.applied).toBe(true);
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const r = ctx.projects.getRegions(db2, pageId).find((x) => x.id === 'r1')!;
+      expect(r.bbox).toEqual({ x: 115, y: 95, w: 200, h: 120 });
+      expect(r.polygon).toBeNull(); // engineDispatch.ts:156-159 يرسل ...target — التقادم يُصفَّر
+    } finally { db2.close(); }
+  });
+
+  it('locked=1 → polygon محمي حتى مع مضلع كشف جديد (فرع 1 — PL3-119)؛ bbox يُحدَّث خارج الحماية كما اليوم', async () => {
+    const { ctx, db, pageId } = await setup();
+    try {
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: P1 }));
+      db.prepare(`UPDATE regions SET locked = 1 WHERE id = 'r1'`).run(); // نفس قصد lock-region (zenithAgent.ts:137-143)
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: P3, bbox: BBOX_B }));
+      const r = ctx.projects.getRegions(db, pageId).find((x) => x.id === 'r1')!;
+      expect(r.polygon).toEqual(P1); // المضلع الأصلي صامد
+      expect(r.bbox).toEqual(BBOX_B); // bbox خارج نطاق الحماية (كما اليوم)
+      expect(r.locked).toBe(true); // القفل نفسه لم يُدَس (خارج DO UPDATE)
+    } finally { db.close(); }
+  });
+
+  it('round-trip: نفس bbox + إعادة إرسال نفس المضلع → polygon يبقى (فرع 4) — لا إصفار ما لم يتغير bbox (تمييزاً عن فرع 3)', async () => {
+    const { ctx, db, pageId } = await setup();
+    try {
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: P1 }));
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: P1 })); // المحرر/store يعيدان الإرسال كما استلما
+      const r = ctx.projects.getRegions(db, pageId).find((x) => x.id === 'r1')!;
+      expect(r.polygon).toEqual(P1); // لا toBeNull هنا — bbox لم تتغير
+    } finally { db.close(); }
+  });
+
+  it('القراءة: getRegions (SELECT *) يشمل polygon — صف بمضلع → رؤوس مفكوكة، صف بلا مضلع → null', async () => {
+    const { ctx, db, pageId } = await setup();
+    try {
+      ctx.projects.upsertRegion(db, mk(pageId, { id: 'r1', polygon: P1 }));
+      ctx.projects.upsertRegion(db, mk(pageId, { id: 'r2', polygon: null }));
+      const rs = ctx.projects.getRegions(db, pageId);
+      expect(rs.find((x) => x.id === 'r1')!.polygon).toEqual(P1);
+      expect(typeof rs.find((x) => x.id === 'r1')!.polygon![0]![0]).toBe('number'); // مفكوك لا نص
+      expect(rs.find((x) => x.id === 'r2')!.polygon).toBeNull();
+      expect(rs.map((x) => x.id)).toEqual(['r1', 'r2']); // ترتيب rowid الحتمي (PL3-112)
+    } finally { db.close(); }
+  });
+
+  it('إدراج مضلع >512 رأساً: التخزين يحفظه حرفياً (لا فحصاً في upsert) وبوابة validatePolygon وحدها ترفضه (H04)', async () => {
+    const { ctx, db, pageId } = await setup();
+    try {
+      // نجمة 513 رأساً حول مركز — سقف H04 هو 512: التخزين صادق بالبايتات والبوابة تحرس الاستهلاك
+      const big: number[][] = Array.from({ length: INSCRIBED_MAX_POLYGON_VERTICES + 1 }, (_, i) => {
+        const a = (2 * Math.PI * i) / (INSCRIBED_MAX_POLYGON_VERTICES + 1);
+        const r = 80 + (i % 2 === 0 ? 0 : 15);
+        return [Math.round((150 + r * Math.cos(a)) * 1000) / 1000, Math.round((100 + r * Math.sin(a)) * 1000) / 1000];
+      });
+      ctx.projects.upsertRegion(db, mk(pageId, { polygon: big }));
+      const r = ctx.projects.getRegions(db, pageId).find((x) => x.id === 'r1')!;
+      expect(r.polygon).toEqual(big); // upsertRegion لا يصفّي ولا يرفض — كما أُرسل كما خُزّن
+      const v = validatePolygon(r.polygon!);
+      expect(v.ok).toBe(false); // البوابة عند الاستهلاك (runtime/classifyRegionShape) ترفض
+      expect((v as { ok: false; reason: string }).reason)
+        .toBe(`TOO_MANY_VERTICES — ${big.length} > ${INSCRIBED_MAX_POLYGON_VERTICES} (H04: سقف الأداء)`);
+    } finally { db.close(); }
   });
 });

@@ -234,6 +234,7 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
     }) as AiGateway;
     const shaper = await ShapingService.create(NASKH);
     const runtime = makeRuntime(ctx, spyingGateway, shaper);
+    const { deriveDetectionPolygon } = await import('@main/services/editor/maskOps');
 
     // تشغيل أول (ينشئ المناطق)
     await runtime.run(runReq(meta, chapterId));
@@ -245,6 +246,9 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
     try {
       const pages = ctx.projects.listPages(db, chapterId);
       pageId = pages[0]!.id;
+      // P13-E04 (CASE-2): زرع مضلع أجنبي غير مقفل — إعادة الكشف تستحدثه
+      // بمضلع مشتق (deriveDetectionPolygon حول bbox — D05) فيعلو عليه بشرعية
+      // العقد الجديد (القفل وحده يحمي مضلع المستخدم — CASE-1 — G06 تغطيه).
       db.prepare(`UPDATE regions SET polygon = ? WHERE page_id = ?`).run(JSON.stringify(seededPolygon), pageId);
     } finally {
       db.close();
@@ -258,15 +262,20 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
     const { db: db2 } = ctx.projects.openProject(meta.id);
     try {
       const regions = ctx.projects.getRegions(db2, pageId!);
-      // P23/PL3-119 (النصف الأول): إعادة الكشف كانت تمسح polygon إلى NULL
+      // P23/PL3-119 (النصف الأول) × P13-E04 (CASE-2): إعادة الكشف تستحدث
+      // polygon بمضلع مشتق حتمي حول bbox (لا يبقى NULL أبداً بعد كشف 13)
+      // — المضلع الأجنبي المزروع يُستبدل بشرعية (المشتق يعلو ما لم يُقفل).
+      const expectedPolys = regions.map((r) => JSON.stringify(deriveDetectionPolygon(r.bbox)));
       for (const r of regions) {
         expect(r.polygon).not.toBeNull();
-        expect(r.polygon).toEqual(seededPolygon);
+        expect(JSON.stringify(r.polygon)).toBe(JSON.stringify(deriveDetectionPolygon(r.bbox)));
       }
-      // P23/PL3-119 (النصف الثاني): قناع التنظيف = المضلع لا مستطيل bbox
+      // P23/PL3-119 (النصف الثاني): قناع التنظيف = المضلع (المشتق — 24 رأساً)
+      // لا مستطيل bbox ذا الرؤوس الأربعة
       expect(inpaintCalls.length).toBe(regions.length);
       for (const call of inpaintCalls) {
-        expect(call.maskPolygon).toEqual(seededPolygon);
+        expect(call.maskPolygon.length).toBe(24);
+        expect(expectedPolys).toContain(JSON.stringify(call.maskPolygon));
       }
     } finally {
       db2.close();
@@ -334,4 +343,216 @@ describe('P23/PL3-085: سقف تكلفة التنظيف لكل صفحة — deci
       db2.close();
     }
   }, 60000);
+});
+
+// ═══ P13 (FR-T4-009 #12 · S4-007): خيط الفيض — invalidWarnings تدفع أعلام المراجعة إلى addJobEvent('warn') ═══
+// أحمر بالعقد حتى هبوط جراحة E03 (+43 سطراً) — كل الأرقام مقيسة بالمسبار probes/P13-G03.ts (25/25 ✓).
+// سحابة A02-P1/D03-T5 — 11 رأساً بكسل صفحة مطلق؛ bbox المضلع نفسه {x:10,y:4,w:196,h:132}
+const CLOUD: number[][] = [[28, 12], [92, 4], [152, 12], [196, 40], [206, 84], [188, 120],
+  [140, 136], [76, 130], [24, 104], [10, 58], [34, 72]];
+
+// بذر حالة فيض: منطقة مقفولة + طبقة مستخدم + كتلة (نمط p23-wiring:106). locked:true تخطّيها
+// translation (فلتر !r.locked — runtime.ts:320) فلا كتل draft لها؛ وpolygon على INSERT جديد
+// يصمد أمام إعادة الكشف (E04 §6 صف 8 — لا اصطدام معرفات mock).
+function seedOverflowCase(ctx: ReturnType<typeof makeContext>, db: Database, pageId: string, id: string,
+  bbox: { x: number; y: number; w: number; h: number }, polygon: number[][] | null,
+  text: string, style: Record<string, unknown> = {}): void {
+  ctx.projects.upsertRegion(db, { id: `r-${id}`, pageId, type: 'dialogue', bbox, polygon,
+    direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar',
+    bubbleId: null, confidence: 0.9, locked: true, editStatus: 'new', procStatus: 'pending' });
+  ctx.projects.upsertLayer(db, { id: `l-${id}`, pageId, kind: 'text', name: `طبقة ${id}`, order: 3,
+    visible: true, opacity: 1, origin: 'user', bbox: null });
+  ctx.projects.upsertTextBlock(db, {
+    id: `tb-${id}`, layerId: `l-${id}`, regionId: `r-${id}`, text,
+    style: { fontFamily: 'Noto Naskh Arabic', fontSize: 18, bold: false, italic: false, align: 'center',
+      color: '#111111', outlineColor: null, outlineWidth: 0, lineHeight: 1.6, letterSpacing: 0,
+      direction: 'rtl', autofit: true, minFontSize: 10, ...style } as never,
+    renderedAt: null,
+  });
+}
+
+// B06 §6: قراءة job_events مباشرة — warn يكتب DB خارج onEvent (الفخ الموثق B06 §3)
+function warnEvents(db: Database): { pageId: string; warnings: string[] }[] {
+  const rows = db.prepare(`SELECT data FROM job_events WHERE kind = 'warn'`).all() as { data: string }[];
+  return rows.map((r) => JSON.parse(r.data) as { pageId: string; warnings: string[] });
+}
+const warnBlob = (db: Database): string => warnEvents(db).map((e) => e.warnings.join('\n')).join('\n');
+
+describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة تدق قناة jobEvent warn', () => {
+  async function setup() {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
+    const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
+    enableMock(registry);
+    const gateway = new AiGateway(registry, new InMemoryUsageStore(), { timeoutMs: 5000, maxAttempts: 1, budgetUsd: null, maxRequestsPerRun: null });
+    const runtime = makeRuntime(ctx, gateway, await ShapingService.create(NASKH));
+    const { db } = ctx.projects.openProject(meta.id);
+    const pageId = ctx.projects.listPages(db, chapterId)[0]!.id;
+    return { ctx, meta, chapterId, pageId, runtime, db };
+  }
+
+  it('تشغيلة mock نقية → صفر أحداث warn إطلاقاً (لا OVERFLOW_/MINFONT_FLOOR/SHAPE_INVALID — لا ضجيج)', async () => {
+    const { ctx, meta, chapterId, runtime, db } = await setup();
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const rows = db2.prepare(`SELECT COUNT(*) c FROM job_events WHERE kind = 'warn'`).get() as any;
+      expect(rows.c).toBe(0); // كتل mock الثلاث تلائم (fs=18) — وqc الصفحي صامت (مسبور B2)
+      expect(warnBlob(db2)).not.toMatch(/OVERFLOW_GEO:|OVERFLOW_INK:|MINFONT_FLOOR:|SHAPE_INVALID:/);
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('polygon=null تسقط إلى bbox → لا SHAPE_INVALID كاذباً ولا أي تحذير لكتلة تلائم (C05 حالة د)', async () => {
+    const { ctx, meta, chapterId, pageId, runtime, db } = await setup();
+    seedOverflowCase(ctx, db, pageId, 'fallback', { x: 20, y: 20, w: 300, h: 90 }, null, 'سلام');
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      expect(blob).not.toContain('SHAPE_INVALID'); // الغياب حالة نظامية — لا يُشتعل أبداً
+      expect(blob).not.toContain('tb-fallback');   // كتلة تلائم على bbox: صفر أعلام من أي نوع
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('فيض هندسي ثابت الحجم (autofit:false) → OVERFLOW_GEO:كتلة — القالب الحرفي كاملاً + pageId صحيح', async () => {
+    const { ctx, meta, chapterId, pageId, runtime, db } = await setup();
+    seedOverflowCase(ctx, db, pageId, 'geo', { x: 20, y: 20, w: 300, h: 76 }, null, 'سلام',
+      { fontSize: 40, lineHeight: 2.0, autofit: false });
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      // lh=2.0 > امتداد نسخ (1.703) ⇒ heightPx=80 > 76.001 والحبر داخل كتلة الأسطر: نقي هندسياً
+      expect(blob).toContain('OVERFLOW_GEO:كتلة tb-geo: النص يفيض هندسياً عن الفقاعة عند حجم 40px — ارتفاع النص 80px في شريط كتابي 76px');
+      expect(blob).not.toContain('OVERFLOW_INK:كتلة tb-geo');
+      expect(warnEvents(db2).some((e) => e.pageId === pageId && e.warnings.some((w) => w.startsWith('OVERFLOW_GEO:كتلة tb-geo:')))).toBe(true);
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('فيض حبري فقط (بقعة S4-013 الحدية — line-metrics §3) → OVERFLOW_INK:كتلة وinkBottomPx في الرسالة حرفياً', async () => {
+    const { ctx, meta, chapterId, pageId, runtime, db } = await setup();
+    // سنس: امتداد hhea الكبير (2.112em) يتجاوز lh=1.6 — box.h = heightPx بالحدّ (51.2)
+    seedOverflowCase(ctx, db, pageId, 'ink', { x: 20, y: 120, w: 300, h: 51.2 }, null, 'سلام',
+      { fontFamily: 'Noto Sans Arabic', fontSize: 32, lineHeight: 1.6, autofit: false });
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      expect(blob).toContain('OVERFLOW_INK:كتلة tb-ink: حبر النص ينزل حتى 67.6px وقاع الشريط الكتابي 51px — سيُقصّ عند التصدير');
+      expect(blob).not.toContain('OVERFLOW_GEO:كتلة tb-ink'); // ملاءمة هندسية بالمساواة — الفيض حبري صرف
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('استنفاد autofit عند الأرضية → MINFONT_FLOOR:كتلة (+GEO/INK معها — الشروط مستقلة بلا else)', async () => {
+    const { ctx, meta, chapterId, pageId, runtime, db } = await setup();
+    seedOverflowCase(ctx, db, pageId, 'floor', { x: 20, y: 220, w: 300, h: 15 }, null, 'سلام',
+      { fontSize: 18, minFontSize: 10, lineHeight: 1.6, autofit: true });
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      // البحث [10..18] يستنفد كلياً ⇒ fs=10 (الحضيض) وheightPx=16 > 15.001
+      expect(blob).toContain('MINFONT_FLOOR:كتلة tb-floor: وصل النص إلى أرضية أصغر حجم مقروء (10px) وما زال يفيض — ارتفاع 16px في شريط 15px — يتطلب مراجعة بشرية');
+      expect(blob).toContain('OVERFLOW_GEO:كتلة tb-floor: النص يفيض هندسياً عن الفقاعة عند حجم 10px — ارتفاع النص 16px في شريط كتابي 15px');
+      expect(blob).toContain('OVERFLOW_INK:كتلة tb-floor: حبر النص ينزل حتى 17.0px وقاع الشريط الكتابي 15px — سيُقصّ عند التصدير');
+      expect(blob).toContain('وصل النص لأصغر حجم دون ملاءمة كاملة'); // بروكسي qc الصفحي يبقى (C05 §4-2)
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('مضلع فاسد (رأسان) → SHAPE_INVALID:كتلة قبل layout — القالب كاملاً، والملاءمة تكمل على bbox والمهمة completed', async () => {
+    const { ctx, meta, chapterId, runtime, db, pageId } = await setup();
+    seedOverflowCase(ctx, db, pageId, 'shape', { x: 20, y: 300, w: 300, h: 90 }, [[10, 10], [200, 10]], 'سلام');
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed'); // إعلان لا كسر (S4-004)
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      expect(blob).toContain('SHAPE_INVALID:كتلة tb-shape: مضلع الفقاعة غير صالح (TOO_FEW_VERTICES — 2 < 3 رؤوس مفيدة) — استُخدم الصندوق المحيط بديلاً (300×90px)؛ راجع شكل الفقاعة لملاءمة أدق');
+      expect(blob).not.toContain('OVERFLOW_GEO:كتلة tb-shape'); // الهوية على bbox: كتلة تلائم فلا فيض
+      expect(blob).not.toContain('OVERFLOW_INK:كتلة tb-shape');
+      const block = ctx.projects.getTextBlocks(db2, pageId).find((b) => b.id === 'tb-shape')!;
+      expect(block.renderedAt).not.toBeNull(); // نُضّدت فعلاً — المسار لم ينكسر
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('SHAPE_INVALID قبل layout عمداً (E03 §4-د): كتلة فارغة النص بمضلع فاسد تُحذَّر رغم تخطّي empty المبكر', async () => {
+    const { ctx, meta, chapterId, runtime, db, pageId } = await setup();
+    seedOverflowCase(ctx, db, pageId, 'shape-empty', { x: 20, y: 420, w: 300, h: 90 }, [[10, 10], [200, 10]], '');
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      expect(warnBlob(db2)).toContain('SHAPE_INVALID:كتلة tb-shape-empty:');
+      // الكتلة نفسها لم تُنضّد (تخطّي empty بلا upsert): الدفع كان قبل نداء layout لا بعده
+      const block = ctx.projects.getTextBlocks(db2, pageId).find((b) => b.id === 'tb-shape-empty')!;
+      expect(block.renderedAt).toBeNull();
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('مضلع سليم يضيّق الشريط (سحابة D03) → كتلة كانت تلائم بbbox تفيض بالمضلع — والتوأم بلا مضلع صامت', async () => {
+    const { ctx, meta, chapterId, runtime, db, pageId } = await setup();
+    const CLOUD_BOX = { x: 10, y: 4, w: 196, h: 132 };
+    const onEdge = { fontSize: 64, lineHeight: 2.0, autofit: false }; // heightPx=128 على حدّ 132
+    seedOverflowCase(ctx, db, pageId, 'cloud-null', CLOUD_BOX, null, 'سلام', onEdge);
+    seedOverflowCase(ctx, db, pageId, 'cloud-poly', CLOUD_BOX, CLOUD, 'سلام', onEdge);
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      // inscribed ≈ 122×84 (نسبة ≈0.63 من bbox) يقلب الملاءمة؛ الحشية شبكية (insc:v1/D07 —
+      // D03 T5 @grid=4) فتُقفل البادئة+المعرّف لا القالب الكامل (wh يعتمد دقة الشبكة)
+      expect(blob).toContain('OVERFLOW_GEO:كتلة tb-cloud-poly:');
+      expect(blob).not.toContain('كتلة tb-cloud-null');     // التوأم بلا مضلع: هوية P12 نظيفة
+      expect(blob).not.toContain('SHAPE_INVALID:كتلة tb-cloud'); // المضلع سليم — لا كذب
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('الاستقلالية: تحذير لكل كتلة بمعرّفها — كتلتان تفيضان بقيم مقيسة مختلفة وثالثة صامتة', async () => {
+    const { ctx, meta, chapterId, runtime, db, pageId } = await setup();
+    seedOverflowCase(ctx, db, pageId, 'ind-a', { x: 250, y: 460, w: 300, h: 76 }, null, 'سلام', { fontSize: 40, lineHeight: 2.0, autofit: false });
+    seedOverflowCase(ctx, db, pageId, 'ind-b', { x: 250, y: 560, w: 260, h: 60 }, null, 'سلام', { fontSize: 32, lineHeight: 2.0, autofit: false });
+    seedOverflowCase(ctx, db, pageId, 'ind-clean', { x: 250, y: 650, w: 300, h: 90 }, null, 'سلام');
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      expect(blob).toContain('OVERFLOW_GEO:كتلة tb-ind-a: النص يفيض هندسياً عن الفقاعة عند حجم 40px — ارتفاع النص 80px في شريط كتابي 76px');
+      expect(blob).toContain('OVERFLOW_GEO:كتلة tb-ind-b: النص يفيض هندسياً عن الفقاعة عند حجم 32px — ارتفاع النص 64px في شريط كتابي 60px');
+      expect(blob).not.toContain('tb-ind-clean'); // النظيفة: لا سطر واحد يحمل معرّفها
+    } finally { db2.close(); }
+  }, 30000);
+
+  // P13-V07/it-ب (H03 §2 — توأم M8 الأنبوبي): detect الأنبوبي يكتب المضلع
+  // الاصطناعي عند الإدراج الأول (runtime.ts:245 — polygon: deriveDetectionPolygon).
+  // بطارية G03 تبذر مضلعاتها مباشرة (upsertRegion) فلا تمر بموضع الكشف، وPL3-119
+  // المحدّث يقتل null-write عبر CASE-2 (إعادة الكشف) لا عبر الإدراج الأول — هنا
+  // العقد مباشر: مناطق mock بعد التشغيل الأول تحمل polygon=[24 رأساً] لا null.
+  it('detect الأنبوبي يكتب المضلع الاصطناعي: مناطق mock بعد التشغيل تحمل polygon=[24 رأساً] داخل bbox — لا null-write', async () => {
+    const { ctx, meta, chapterId, runtime, db, pageId } = await setup();
+    db.close();
+    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const mockRegions = ctx.projects.getRegions(db2, pageId).filter((r) => r.id.startsWith(`${pageId}:mock-`));
+      expect(mockRegions.length).toBe(3); // ثلاث مناطق mock (مزود وهمي)
+      for (const r of mockRegions) {
+        expect(r.polygon, r.id).not.toBeNull();          // null-write القديم ⇒ أحمر هنا
+        expect(Array.isArray(r.polygon), r.id).toBe(true);
+        expect(r.polygon!.length, r.id).toBe(24);        // ellipse-24 (D05) — لا 3 ولا 4
+        for (const v of r.polygon!) {                     // تقوية: كل رأس داخل bbox (عامل 0.98 — هامش الحبر)
+          expect(v[0]).toBeGreaterThanOrEqual(r.bbox.x);
+          expect(v[0]).toBeLessThanOrEqual(r.bbox.x + r.bbox.w);
+          expect(v[1]).toBeGreaterThanOrEqual(r.bbox.y);
+          expect(v[1]).toBeLessThanOrEqual(r.bbox.y + r.bbox.h);
+        }
+      }
+    } finally { db2.close(); }
+  }, 30000);
 });

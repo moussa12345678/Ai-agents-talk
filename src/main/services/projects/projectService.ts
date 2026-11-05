@@ -446,8 +446,22 @@ export class ProjectService {
        VALUES (@id, @pageId, @type, @bbox, @polygon, @direction, @script, @orientation,
          @language, @bubbleId, @confidence, @locked, @editStatus, @procStatus)
        ON CONFLICT(id) DO UPDATE SET type=@type, bbox=@bbox,
-         confidence=@confidence
-       -- عمداً: إعادة الاكتشاف لا تمسح locked/edit_status/proc_status/polygon (قرارات المستخدم ومضلعاته محفوظة — P23/PL3-119: كان polygon يُمسح NULL عند إعادة الكشف)`,
+         confidence=@confidence,
+         polygon=CASE
+           -- P13-E04 (CASE رباعي الفروع — إغلاق B01/PL3-119 بلا تجميد أبدي):
+           -- 1) قفل المستخدم صامد: لا دهس لمضلع منطقة مقفلة.
+           WHEN regions.locked=1 THEN regions.polygon
+           -- 2) مضلع جديد يعلو: الكشف (والتحرير النشط) يرسل polygon فيكتبه
+           --    ما لم يطابق القائم حرفياً (استثناء بلا أثر لتحديثات المقاطع الأخرى).
+           WHEN excluded.polygon IS NOT NULL AND (regions.polygon IS NULL OR excluded.polygon<>regions.polygon)
+             THEN excluded.polygon
+           -- 3) تقادم هندسي: تحر bbox (نقل/تحجيم المحرر — engineDispatch) بلا
+           --    مضلع جديد ⇒ الإصفار NULL (polygon بكسل مطلق يقادم خارج المكان —
+           --    S7): السقوط الكنسي إلى bbox فوراً، وكشف جديد يعيد الاشتقاق.
+           WHEN regions.bbox<>excluded.bbox THEN NULL
+           -- 4) لا دهس لما سواه: بقية التحديثات تحفظ المضلع القائم.
+           ELSE regions.polygon END
+       -- locked/edit_status/proc_status تبقى بيد المستخدم (P23/PL3-119)`,
     ).run({
       ...r,
       bbox: JSON.stringify(r.bbox),

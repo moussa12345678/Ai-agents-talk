@@ -1,5 +1,5 @@
 // P23/PL3-105 — بطارية corpus الطباعة العربية الذهبي (إعادة بناء)
-// 45 مدخلاً × 3 مستويات (bidi/تشكيل/تنضيد) — يقرأ tests/fixtures/typography-corpus/corpus.json
+// 83 مدخلاً × 3 مستويات (bidi/تشكيل/تنضيد) — يقرأ tests/fixtures/typography-corpus/corpus.json
 // ويشغّل البطارية كاملة مرتين: الحتمية شرط (ملخص النتائج متطابق حرفياً).
 // المدخلات المرتبطة بعيوب: PL3-092/093/094/095/176 موسومة في الـfixture نفسه.
 // PHASE 07: T1-13..18 — مدخلات قواعد UAX#9 التي أغلقها تبنّي bidi-js (S4-009)
@@ -8,12 +8,21 @@
 // paddingBaseline/paddingOverflowFlag — الشريط ww/wh وخط الأساس والعلم الصادق)
 // وحتمية الضبط justify مع خواتيم الفقرات بلا تمديد (justifyDeterminism —
 // C01/C05/B05-D2). القيم مقيسة أرضياً (probe-G04/probe-IMPL4b).
+// PHASE 13 (corpus v6 · P13-G04): T3-30..35 — هندسة inscribed (C01-ق1):
+// المضلع حشية رباعية محسوبة داخل bbox (grid=4) تُمرر كpadding (inscribedDiamond/
+// inscribedCloud/inscribedEllipse)، وأرضية القراءة 10 بعلم صادق
+// (inscribedFloorReached — C03)، وهوية بلا مضلع (inscribedNoPolygonIdentity —
+// C07 §2 مع قيد التمايز)، والانهيار الشديد الضيق عبر البوابة القائمة
+// (inscribedCollapseInvalid — C07 §1.1: PADDING_EXCEEDS_BOX ⇒ invalid).
+// القيم مقيسة أرضياً بمسبار P13-G04 على المحرك/الخط المودَع.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { splitRuns, visualRuns } from '@main/services/typesetting/bidi';
 import { ShapingService } from '@main/services/typesetting/shaping';
 import { TextLayoutEngine, layoutToSvg, unwrapOk } from '@main/services/typesetting/layout';
+import { classifyRegionShape, inscribedPadding } from '@shared/typesetting/bubbleShape';
+import { validatePaddingVsBox } from '@shared/domain/validation';
 import { NASKH, FONTS_DIR } from '../helpers/context';
 
 interface T1Entry {
@@ -40,6 +49,13 @@ interface T3Entry {
   kind: string;
   text: string;
   box: { w: number; h: number };
+  /** مضلع المنطقة القابلة للكتابة (PHASE 13 · C01 — corpus v6 · P13-G04):
+   *  غيابه/null = مسار P12 كما هو (التوافق الرجعي عقد C07 §5). */
+  polygon?: number[][] | null;
+  /** موضع المنطقة في الصفحة (v6): مع box يكوّن bbox الاشتقاق للتصنيف. */
+  region?: { x: number; y: number };
+  /** حشية المستخدم المدمجة بالأقصى عند الاشتقاق (v6 — نمط bubble-fit). */
+  shapePad?: { top: number; right: number; bottom: number; left: number };
   style: {
     fontSize: number;
     minFontSize: number;
@@ -47,11 +63,27 @@ interface T3Entry {
     align: 'start' | 'center' | 'end' | 'justify';
     direction: 'rtl' | 'ltr';
     autofit: boolean;
-    /** حشية الجهات الأربع (PHASE 12 · B03 — corpus v5): غيابها = الشريط هو الصندوق نفسه */
+    /** حشية الجهات الأربع (PHASE 12 · B03 — corpus v5): غيابها = الشريط هو الصندوق نفسه.
+     *  في v6 (T3-30..33): الحارسة الحرفية للحشية المشتقة المُقيسة (guard). */
     padding?: { top: number; right: number; bottom: number; left: number };
   };
-  /** قيم حارسة مقيسة (corpus v5 — P12-G04): خط الأساس الأول بلا padding مثلاً */
-  expect?: { firstBaselineOffset?: number };
+  /** قيم حارسة مقيسة (corpus v5 — P12-G04): خط الأساس الأول بلا padding مثلاً.
+   *  v6 (P13-G04) تضيف حراسات inscribed الكاملة (fs/أسطر/عروض/أعلام). */
+  expect?: {
+    firstBaselineOffset?: number;
+    fontSize?: number;
+    lines?: string[];
+    widths?: number[];
+    heightPx?: number;
+    overflow?: boolean;
+    baselineY0?: number;
+    lineCount?: number;
+    visualOverflow?: boolean;
+    emergencyBreaks?: boolean;
+    collapsedPadding?: { top: number; right: number; bottom: number; left: number };
+    kind?: 'invalid';
+    issueCodes?: string[];
+  };
   defect?: string;
 }
 const corpus = JSON.parse(
@@ -672,6 +704,121 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
         digest[e.id] = { w: d1.lines[0]!.width, x: d1.lines[0]!.segments[0]!.x };
         break;
       }
+      // ══ كوربوس v6 — inscribed (PHASE 13 · P13-G04/C01-ق1): المضلع حشية ═════
+      case 'inscribedDiamond':
+      case 'inscribedCloud':
+      case 'inscribedEllipse': {
+        // المضلع → حشية رباعية محسوبة داخل bbox (grid=4 مثبتة — حتمية مطابقة
+        // لكناري D03/D06) تُمرر للمحرك كpadding: المحرك صفر تعديل (E01 57/57).
+        const bb = { x: e.region!.x, y: e.region!.y, w: e.box.w, h: e.box.h };
+        const shape = classifyRegionShape({ bbox: bb, polygon: e.polygon! });
+        expect(shape).not.toBeNull();
+        expect(shape!.kind).toBe('polygon'); // المعيّن/السحابة/القطع المضلّع تمر بالراستر العام (D04)
+        const quad = inscribedPadding(shape!, bb, { userPad: e.shapePad, grid: 4 });
+        const guard = e.style.padding!;
+        expect(quad.left).toBeCloseTo(guard.left, 2); // 55 / 28 / 37.924 (كناري D03 حرفياً)
+        expect(quad.right).toBeCloseTo(guard.right, 2); // 55 / 45.736 / 37.924
+        expect(quad.top).toBeCloseTo(guard.top, 2); // 55 / 18 / 18
+        expect(quad.bottom).toBeCloseTo(guard.bottom, 2); // 55 / 29.472 / 18
+        const r = unwrapOk(await engine.layout(e.text, e.box, { ...e.style, padding: quad }));
+        const ex = e.expect!;
+        const ww = e.box.w - quad.left - quad.right;
+        expect(r.fontSize).toBe(ex.fontSize!); // 20 — لا تصغير (autofit:false)
+        expect(r.lines.map((l) => l.text)).toEqual(ex.lines!); // مقيس بالضبط
+        expect(r.lines.map((l) => l.width)).toEqual(ex.widths!); // [81,74]/[93,108]/[84,96]
+        expect(r.heightPx).toBe(ex.heightPx!); // 60 = 2×30 — heightPx بلا padding (B03 §1)
+        expect(r.overflow).toBe(ex.overflow!); // 60 ≤ wh — الفيض يقاس على الشريط المشتق
+        expect(r.lines[0]!.baselineY).toBeCloseTo(ex.baselineY0!, 2); // pad.top + 21.38 (الحارسة)
+        for (const l of r.lines) expect(l.width).toBeLessThanOrEqual(ww + 0.001); // كل سطر داخل الشريط
+        tick(14);
+        digest[e.id] = {
+          quad: [quad.left, quad.right, quad.top, quad.bottom].map((v) => +v.toFixed(2)),
+          fs: r.fontSize, n: r.lines.length, w: r.lines.map((l) => +l.width.toFixed(2)),
+          b0: +r.lines[0]!.baselineY.toFixed(2),
+        };
+        break;
+      }
+      case 'inscribedFloorReached': {
+        // المقعّر L (D03-T3): quad {0,50,0,0} → ww=50 — بحث autofit [10..20]
+        // يستنفد كاملاً فيثبت عند الأرضية minFontSize=10 بعلمين صادقين (C03 §7).
+        const bb = { x: e.region!.x, y: e.region!.y, w: e.box.w, h: e.box.h };
+        const shape = classifyRegionShape({ bbox: bb, polygon: e.polygon! });
+        expect(shape).not.toBeNull();
+        const quad = inscribedPadding(shape!, bb, { userPad: e.shapePad, grid: 4 });
+        expect(quad.left).toBeCloseTo(e.style.padding!.left, 2); // 0
+        expect(quad.right).toBeCloseTo(e.style.padding!.right, 2); // 50 → ww=50
+        expect(quad.top).toBeCloseTo(e.style.padding!.top, 2); // 0
+        expect(quad.bottom).toBeCloseTo(e.style.padding!.bottom, 2); // 0
+        const r = unwrapOk(await engine.layout(e.text, e.box, { ...e.style, padding: quad }));
+        const ex = e.expect!;
+        expect(r.fontSize).toBe(ex.fontSize!); // 10 بالضبط = الأرضية
+        expect(r.fontSize).toBe(e.style.minFontSize); // FLOOR_REACHED الموثق (بحث مستنفد)
+        expect(r.lines.length).toBe(ex.lineCount!); // 16 — أطول سطر 47 ≤ ww+ε
+        expect(r.heightPx).toBe(ex.heightPx!); // 240 = 16×15 — ضعف wh فيض معلَن
+        expect(r.overflow).toBe(ex.overflow!); // true — الأرضية لا تكذب ملاءمة
+        expect(r.visualOverflow).toBe(ex.visualOverflow!); // true — الحبر كذلك
+        expect(r.emergencyBreaks ?? false).toBe(ex.emergencyBreaks!); // false — كل كلمة تلائم 50px
+        for (const l of r.lines) expect(l.width).toBeLessThanOrEqual(e.box.w - quad.left - quad.right + 0.001);
+        tick(12);
+        digest[e.id] = { fs: r.fontSize, n: r.lines.length, h: r.heightPx, ov: r.overflow, vov: r.visualOverflow === true, em: r.emergencyBreaks === true };
+        break;
+      }
+      case 'inscribedNoPolygonIdentity': {
+        // هوية C07 §2: بلا مضلع ⇒ لا اشتقاق — النمط كما ورد حرفياً (نداء P12
+        // بالبت) مع قيد التمايز المزدوج ضد T3-30 (نفس النص/الصندوق): أسطر أقل
+        // وstyleHash متباين (الحشية داخل البصمة — ز).
+        expect(e.polygon).toBeNull();
+        expect(e.style.padding).toBeUndefined(); // عارٍ — لا تصفير/لا اصطناع
+        const r = unwrapOk(await engine.layout(e.text, e.box, e.style));
+        const ex = e.expect!;
+        expect(r.fontSize).toBe(ex.fontSize!); // 20
+        expect(r.lines.map((l) => l.text)).toEqual(ex.lines!); // سطر واحد (159 ≤ 220)
+        expect(r.lines.map((l) => l.width)).toEqual(ex.widths!); // [159] مقيس
+        expect(r.heightPx).toBe(ex.heightPx!); // 30
+        expect(r.overflow).toBe(ex.overflow!); // false
+        expect(r.lines[0]!.baselineY).toBeCloseTo(ex.baselineY0!, 2); // 21.38 = fbo (هوية)
+        // التمايز المزدوج ضد المشتق T3-30 (نفس النص/الصندوق — إعادة اشتقاق حتمية):
+        const d30 = corpus.tier3Layout.find((x) => x.id === 'T3-30')!;
+        const d30bb = { x: d30.region!.x, y: d30.region!.y, w: d30.box.w, h: d30.box.h };
+        const d30shape = classifyRegionShape({ bbox: d30bb, polygon: d30.polygon! });
+        const d30quad = inscribedPadding(d30shape!, d30bb, { userPad: d30.shapePad, grid: 4 });
+        const d30r = unwrapOk(await engine.layout(d30.text, d30.box, { ...d30.style, padding: d30quad }));
+        expect(r.lines.length).toBeLessThan(d30r.lines.length); // 1 < 2 — رتابة B03 (الحزام يضيّق فقط)
+        expect(r.cacheKey!.styleHash).not.toBe(d30r.cacheKey!.styleHash); // ز: الغائب ≠ المشتق
+        tick(9);
+        digest[e.id] = { fs: r.fontSize, n: r.lines.length, w: r.lines.map((l) => +l.width.toFixed(2)), b0: +r.lines[0]!.baselineY.toFixed(2), mono: r.lines.length < d30r.lines.length };
+        break;
+      }
+      case 'inscribedCollapseInvalid': {
+        // ellipse-24 على bbox 8×240 (شديد الضيق — انحراف عنصر): التآكل p=4 يفني
+        // القناع ⇒ انهيار C07-هـ: مجاميع رباعية = الأبعاد بالضبط ⇒ البوابة
+        // القائمة PADDING_EXCEEDS_BOX تشتعل ذاتياً (kind=invalid — إعلان لا توقف).
+        const bb = { x: e.region!.x, y: e.region!.y, w: e.box.w, h: e.box.h };
+        const shape = classifyRegionShape({ bbox: bb, polygon: e.polygon! });
+        expect(shape).not.toBeNull();
+        const quad = inscribedPadding(shape!, bb, { userPad: e.shapePad, grid: 4 });
+        const cp = e.expect!.collapsedPadding!;
+        expect(quad.left).toBeCloseTo(cp.left, 2); // 4 = w/2 (المركزية)
+        expect(quad.right).toBeCloseTo(cp.right, 2); // 4
+        expect(quad.top).toBeCloseTo(cp.top, 2); // 120 = h/2
+        expect(quad.bottom).toBeCloseTo(cp.bottom, 2); // 120
+        expect(quad.left + quad.right).toBeGreaterThanOrEqual(e.box.w); // 8 ≥ 8 — المساواة تكفي (حدّية)
+        expect(quad.top + quad.bottom).toBeGreaterThanOrEqual(e.box.h); // 240 ≥ 240
+        const issues = validatePaddingVsBox(e.box, { padding: quad });
+        expect(issues.map((i) => i.code)).toEqual(e.expect!.issueCodes!); // ×2 PADDING_EXCEEDS_BOX
+        // نداء layout() الكامل بلا unwrapOk: invalid بنفس القضيتين (الحارس الأخير)
+        const out = await engine.layout(e.text, e.box, { ...e.style, padding: quad });
+        expect(out.kind).toBe('invalid');
+        if (out.kind === 'invalid') {
+          expect(out.issues.map((i) => i.code)).toEqual(e.expect!.issueCodes!);
+        }
+        tick(9);
+        digest[e.id] = {
+          quad: [quad.left, quad.right, quad.top, quad.bottom].map((v) => +v.toFixed(2)),
+          kind: out.kind, codes: out.kind === 'invalid' ? out.issues.map((i) => i.code) : [],
+        };
+        break;
+      }
       default:
         throw new Error(`unknown tier3 kind: ${e.kind}`);
     }
@@ -679,12 +826,12 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   return digest;
 }
 
-describe('P23/PL3-105: corpus الطباعة العربية الذهبي (77 مدخلاً × 3 مستويات)', () => {
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (83 مدخلاً × 3 مستويات)', () => {
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
     expect(corpus.tier1Bidi.length).toBe(18);
     expect(corpus.tier2Shaping.length).toBe(30); // P08: +13..20 · P09: +21..23 · P10: +24..26 · P11: +27..30 (كسور)
-    expect(corpus.tier3Layout.length).toBe(29); // P11: +16..25 · PHASE 12 (v5 · P12-G04): +26..29
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(77); // +P11 · +v5
+    expect(corpus.tier3Layout.length).toBe(35); // P11: +16..25 · PHASE 12 (v5 · P12-G04): +26..29 · PHASE 13 (v6 · P13-G04): +30..35
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(83); // +P11 · +v5 · +v6
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);

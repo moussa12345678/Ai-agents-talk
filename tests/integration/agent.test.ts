@@ -265,10 +265,166 @@ describe('ZenithAgent — PHASE 11: تقارب ملاءمة الفقاعة عل�
     const { TextLayoutEngine, unwrapOk } = await import('@main/services/typesetting/layout');
     const reg = FontRegistry.create(fontsDir);
     const engine = new TextLayoutEngine(shaper, reg.defaultFontPath(), reg);
-    const inner = { w: Math.max(8, region.bbox.w - 8), h: Math.max(8, region.bbox.h - 8) };
-    const direct = unwrapOk(await engine.layout(mixedText, inner, { ...blockStyle, minFontSize: 8, fontSize: 40 }));
+    // PHASE 13 (E02/F05 — إعادة دبوس): الملاءمة الآن على هندسة inscribed —
+    // الكشف يزرع مضلعاً اصطناعياً (D05) فالشريط الكتابي = bbox − الحشية
+    // المشتقة (لا inner اليدوي −8)، والأرضية 10 (C03). التقارب نفسه:
+    // حجم الوكيل المثبَّت = حجم المحرك المباشر على نفس المدخلات بالضبط.
+    const { classifyRegionShape, inscribedPadding, MIN_READABLE_FONT_PX } =
+      await import('@shared/typesetting/bubbleShape');
+    const shape = classifyRegionShape(region);
+    const userPad = { top: 4, right: 4, bottom: 4, left: 4 };
+    const pad = shape ? inscribedPadding(shape, region.bbox, { userPad }) : userPad;
+    const floor = Math.max(blockStyle.minFontSize ?? 0, MIN_READABLE_FONT_PX);
+    const direct = unwrapOk(await engine.layout(mixedText, { w: region.bbox.w, h: region.bbox.h }, { ...blockStyle, padding: pad, minFontSize: floor, fontSize: 40 }));
     // المسار القديم (مخزن واحد اتجاه rtl صلب + 1.6 صلبة) كان يعطي حجماً أصغر
     // بتضخم القياس ~7% — التقارب يعني التساوي الحرفي الآن
     expect(persisted).toBe(direct.fontSize);
+  });
+
+  // P13-V02/it-أ (H03 §2 — سد فجوة قتل M8): إسقاط حقن الأرضية عند الوكيل
+  // (zenithAgent.ts:383 — minFontSize: floor → 8) نجا من المستودع كله (702
+  // اختباراً خضراء تحت الطفرة): الكناري أعلاه يلائم عند 18 فالأرضية غير رابطة،
+  // وبطارية floor-autofit تمرر minFontSize صراحة للمحرك فلا تمر بموضع الحقن.
+  // هنا يُختبر الحد لا السهل: بذر بلا مضلع (عزل هندسي — pad=userPad{4,4,4,4}
+  // بالبت، F05 §4) ونص TEXT100 (495 محرفاً — عينة G02) في شريط 184×91:
+  // الاستنفاد حتمي حتى عند 8 (12×12.8=153.6 ≫ 91) فالحجم المثبَّت هو الحضيض
+  // الفعّال حصراً: 10 (max(8, MIN_READABLE_FONT_PX)) — لا 8 ولا 6.
+  it('bubble-fit يستنفد الملاءمة عند الأرضية المقروءة: الحجم المثبَّت = 10 بالضبط (لا 8) مع علم FLOOR_REACHED (10px)', async () => {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
+    const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
+    const mock = registry.list().find((p) => p.id === 'mock')!;
+    registry.upsert({ ...mock, enabled: true });
+    const gateway = new AiGateway(registry, new InMemoryUsageStore(), { timeoutMs: 5000, maxAttempts: 1, budgetUsd: null, maxRequestsPerRun: null });
+    const runner: PipelineRunner = {
+      run: async (req) => ({
+        id: 'job_bf_floor', projectId: meta.id, chapterId: null, pageIds: req.pageIds ?? [],
+        pipeline: req.pipeline, mode: 'editing', status: 'completed', steps: [],
+        currentStep: null, currentPageId: null, progress: { done: 1, total: 1 }, error: null,
+        startedAt: new Date().toISOString(), endedAt: new Date().toISOString(),
+      }),
+      control: async () => ({} as any),
+    };
+    const agent = new ZenithAgent(ctx.projects, gateway, runner, join(process.cwd(), 'resources', 'fonts'));
+
+    // منطقة بلا مضلع (هوية P12): الشريط الكتابي = bbox − {4,4,4,4} = 184×91
+    const { db } = ctx.projects.openProject(meta.id);
+    const page = ctx.projects.listPages(db, chapterId)[0]!;
+    const regionId = `${page.id}:r:floor`;
+    const FLOOR_BBOX = { x: 40, y: 40, w: 192, h: 99 };
+    ctx.projects.upsertRegion(db, {
+      id: regionId, pageId: page.id, type: 'dialogue', bbox: FLOOR_BBOX, polygon: null,
+      direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar',
+      bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending',
+    });
+    const layerId = `${page.id}:txt:floor`;
+    ctx.projects.upsertLayer(db, {
+      id: layerId, pageId: page.id, kind: 'text', name: 'حوار الأرضية', order: 10,
+      visible: true, opacity: 1, origin: 'user', bbox: FLOOR_BBOX,
+    });
+    // TEXT100 (عينة G02 §A حرفياً): 101 كلمة/495 محرفاً — استحالة ملاءمة هنا
+    const TEXT100 =
+      'قال المعلم لتلميذه ذات صباح إن الطريق إلى القمة طويل وشاق لكن من صبر وواصل السير بلا توقف وصل في النهاية إلى ما كان يحلم به منذ طفولته فلا تستعجل النتائج يا بني واعلم أن العلم نور يضيء درب صاحبه ويزيل عن قلبه ظلمة الجهل فاطلب العلم من المهد إلى اللحد واجتهد في كل يوم جديد تتعلم فيه شيئا لم تكن تعرفه من قبل وشارك ما تعلمته مع من حولك لأن العلم يزيد بالعطاء ولا ينقص أبدا مهما أنفقت منه وفي نهاية المطاف ستجد أن كل لحظة صبرتها وكل كلمة قرأتها كانت حجرا في بناء شخصيتك التي ستحملها معك طوال حياتك';
+    ctx.projects.upsertTextBlock(db, {
+      id: `tb:${layerId}`, layerId, regionId,
+      text: TEXT100,
+      style: { ...DEFAULT_TEXT_STYLE, fontSize: 40, minFontSize: 8, autofit: true },
+      renderedAt: null,
+    });
+    db.close();
+
+    const res = await agent.executeCommand(
+      { intent: 'bubble-fit', scope: 'region', params: {} },
+      { projectId: meta.id, chapterId, pageId: page.id, regionId, raw: 'اجعل النص يلائم الفقاعة' },
+    );
+    expect(res.note).toContain('ملاءمة');
+
+    // (1) القاتل: الحضيض الفعّال = max(8, 10) = 10 بالضبط — إسقاط الحقن ⇒ 8 ⇒ أحمر
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    let persisted: number;
+    try {
+      persisted = ctx.projects.getTextBlocks(db2, page.id).find((b) => b.regionId === regionId)!.style.fontSize;
+    } finally {
+      db2.close();
+    }
+    expect(persisted).toBe(10);
+    // (2) إعلان لا صمت: علم المراجعة بقالب C05 §5-3 والقيمة (10px) حرفياً
+    const review = agent.getState().reviewQueue;
+    expect(review.some((q) => q.reason.startsWith('FLOOR_REACHED') && q.reason.includes('(10px)'))).toBe(true);
+    // (3) الفيض معلَن حتى عند الأرضية (استنفاد ≠ ملاءمة — قبول #12)
+    expect(review.some((q) => q.reason.startsWith('OVERFLOW_GEO'))).toBe(true);
+  });
+
+  // P13-V07/it-ج (H03 §3 — كاشف الطيّ التراكمي لطفرة M10): تشغيلتان متتاليتان
+  // لbubble-fit على نفس الكتلة (بلا إعادة detect — سيناريو «أعد الملاءمة بعد
+  // التحرير»). عقد E06 «خيار-2» (:434-435): الحفظ يكتب userPad حصراً لا الحشية
+  // المشتقة — فالجولة الثانية تقرأ userPad نفسه ({4×4}) ⇒ نفس مفتاح كاش insc:v1
+  // ⇒ quad₂ ≡ quad₁ بالبت ⇒ persisted₂ ≡ persisted₁ = 18 (الدبوس المقفل F05:
+  // quad₁ = {18.335938, 31.430486, 18.335938, 31.430486} على شريط 129.139×62.328).
+  // تحت الطفرة (حفظ quad بدل userPad): savedPad₁ = quad₁ ⇒ (2) أحمر فوراً،
+  // والجولة الثانية تشتق فوق quad₁ (رتابة رأسية) ⇒ persisted₂ < 18 ⇒ (3)/(4) أحمر.
+  it('bubble-fit ثنائية (idempotence): الملاءمة الثانية على نفس الكتلة ⇒ نفس الحجم بالبت وuserPad المحفوظ {4,4,4,4} — لا طيّ تراكمي', async () => {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
+    const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
+    const mock = registry.list().find((p) => p.id === 'mock')!;
+    registry.upsert({ ...mock, enabled: true });
+    const gateway = new AiGateway(registry, new InMemoryUsageStore(), { timeoutMs: 5000, maxAttempts: 1, budgetUsd: null, maxRequestsPerRun: null });
+    const fontsDir = join(process.cwd(), 'resources', 'fonts');
+    const runner: PipelineRunner = {
+      run: async (req) => ({
+        id: 'job_bf2', projectId: meta.id, chapterId: null, pageIds: req.pageIds ?? [],
+        pipeline: req.pipeline, mode: 'editing', status: 'completed', steps: [],
+        currentStep: null, currentPageId: null, progress: { done: 1, total: 1 }, error: null,
+        startedAt: new Date().toISOString(), endedAt: new Date().toISOString(),
+      }),
+      control: async () => ({}) as unknown as Awaited<ReturnType<PipelineRunner['control']>>,
+    };
+    const agent = new ZenithAgent(ctx.projects, gateway, runner, fontsDir);
+
+    // اكتشف (mock-r1 بمضلع ellipse-24 المشتق — D05) ثم ازرع الكتلة (نمط الكناري نفسه)
+    await agent.executeCommand(
+      { intent: 'detect', scope: 'page', params: {} },
+      { projectId: meta.id, chapterId, pageId: null, regionId: null, raw: 'اكتشف' },
+    );
+    const { db } = ctx.projects.openProject(meta.id);
+    const page = ctx.projects.listPages(db, chapterId)[0]!;
+    const region = ctx.projects.getRegions(db, page.id)[0]!;
+    const layerId = `${page.id}:txt:bf2`;
+    ctx.projects.upsertLayer(db, {
+      id: layerId, pageId: page.id, kind: 'text', name: 'حوار', order: 10,
+      visible: true, opacity: 1, origin: 'user', bbox: region.bbox,
+    });
+    const mixedText = '٣٫١٤ يساوي 3.14 تماماً';
+    ctx.projects.upsertTextBlock(db, {
+      id: `tb:${layerId}`, layerId, regionId: region.id,
+      text: mixedText, style: { ...DEFAULT_TEXT_STYLE, fontSize: 40, minFontSize: 8, autofit: true }, renderedAt: null,
+    });
+    db.close();
+
+    const fitOnce = async () => {
+      const res = await agent.executeCommand(
+        { intent: 'bubble-fit', scope: 'region', params: {} },
+        { projectId: meta.id, chapterId, pageId: page.id, regionId: region.id, raw: 'اجعل النص يلائم الفقاعة' },
+      );
+      expect(res.note).toContain('ملاءمة');
+      const { db: db2 } = ctx.projects.openProject(meta.id);
+      try {
+        const block = ctx.projects.getTextBlocks(db2, page.id).find((b) => b.regionId === region.id)!;
+        const savedPad = (block.style as { padding?: import('@shared/typesetting/model').Padding }).padding;
+        return { persisted: block.style.fontSize, savedPad };
+      } finally {
+        db2.close();
+      }
+    };
+
+    // الجولة الأولى: persisted₁ = 18 (الدبوس المقفل F05) وsavedPad₁ = userPad {4×4} حصراً
+    const r1 = await fitOnce();
+    expect(r1.persisted).toBe(18);
+    expect(r1.savedPad).toEqual({ top: 4, right: 4, bottom: 4, left: 4 });
+    // الجولة الثانية (نفس الكتلة — لا إعادة detect ولا إعادة بناء): idempotence تام
+    const r2 = await fitOnce();
+    expect(r2.persisted).toBe(r1.persisted); // جوهر الكاشف: لا انكماش تراكمي
+    expect(r2.savedPad).toEqual(r1.savedPad); // لا طيّ للحشية — userPad كما هو
   });
 });
