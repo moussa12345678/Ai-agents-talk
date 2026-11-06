@@ -562,3 +562,5 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   التنضيد نفسها عبر قناة `text:layout` (مصدر الحقيقة الواحد — ADR-0008) · تنفيذ عقد `fx:v1`
   (IPC.effectsRender الموثق) · تسجيل @font-face وتكافؤ خطوط المعاينة (كومة pvfont:v1 هبطت) ·
   الانحدار البصري المختلط → 20 · widthAtY → 20 (قائم من P13).
+
+- **2026-11-06 (session P16, CI evidence — PHASE 16)**: `4dc77e7` (P16): CI **#65 success** (job quality — all 9 steps green: checkout · setup-node · Install locked · Typecheck · Lint · Build bundles · Automated tests [corpus 110 incl.] · Secrets scan); Windows Build & Smoke **#44** — all eight substantive steps green (Set up · checkout · setup-node · Install locked deps (Electron binary) · Typecheck+Build · Automated tests · Package win-unpacked · Launch smoke test), sole failure **Upload artifacts**: «Artifact storage quota has been hit …» (GitHub artifact-storage quota — external, verbatim, same as #40/#41/#42; rerun optional after quota reset — no fix needed: build/test/smoke all proven green). Evidence: runs 42289142862 / 42289142894 @ head `4dc77e7`.
