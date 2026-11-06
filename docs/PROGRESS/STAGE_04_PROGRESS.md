@@ -496,3 +496,5 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   عناية واعية بالعناقيد عبر خريطة absCluster · تحديد/تحرير داخل الكانفس · IME · دمج أوامر التراجع
   (S4-006) · قناة `text:layout` وعقد `fx:v1` المؤجلان (جسر المعاينة) · منتِج العوازل وبوابته
   (NEW-15-C01-01).
+
+- **2026-11-06 (session P15, CI evidence — PHASE 15)**: `fd91ba5` (P15): CI **#63 success**; Windows Build & Smoke **#42** — all eight substantive steps green (Set up · checkout · setup-node · Install locked deps · Typecheck+Build · Automated tests [corpus 110 incl.] · Package win-unpacked · Launch smoke test), sole failure **Upload artifacts**: «Artifact storage quota has been hit …» (GitHub artifact-storage quota — external, verbatim, same as #40/#41; rerun optional after quota reset — no fix needed: build/test/smoke all proven green). Evidence: runs 42165460257 / 42165460294 @ head `fd91ba5`.
