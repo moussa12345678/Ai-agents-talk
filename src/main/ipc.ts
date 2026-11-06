@@ -14,7 +14,7 @@ import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import { openAppDb, newId } from './db/database';
 import { ProjectService } from './services/projects/projectService';
 import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
-import type { ImportRunRequest, FindReplaceRequest, BatchFormatRequest } from '@shared/contracts/ipc';
+import type { ImportRunRequest, FindReplaceRequest, BatchFormatRequest, TextLayoutRequest } from '@shared/contracts/ipc';
 import * as engines from './services/editor/engineDispatch';
 import type { MaskStroke, RegionEditOp } from '@shared/editor/ballon';
 import { ProviderRegistry } from './services/ai/providerRegistry';
@@ -26,6 +26,10 @@ import { ShapingService } from './services/typesetting/shaping';
 import { PipelineRuntime } from './services/pipeline/runtime';
 import { ZenithAgent } from './services/agent/zenithAgent';
 import { FontRegistry } from './services/typesetting/fontRegistry';
+// P16-E03 (FR-T4-013 · S4-005 شقه الثاني): المعالج المستخرج لقناة text:layout —
+// هابط من الحاضنة D05 (المُبرهن 57/57) بنمط engineDispatch: دالة نقية
+// قابلة للاختبار بلا إلكترون (C06-§6)؛ المحرك كخدمة عبر layout.ts:899.
+import { computeTextLayout } from './services/typesetting/computeTextLayout';
 import { parseAgentCommand } from './services/agent/router';
 import { ExportService } from './services/export/exportService';
 import { assertExportContainment, isPathInside } from './services/security/containment';
@@ -310,6 +314,21 @@ export class ZenithBackend {
     ipcMain.handle(IPC.textImportFile, (_e, projectId: string, pageId: string, content: string, format: 'txt' | 'json') =>
       engines.importPageTexts(this.projects, projectId, pageId, content, format, 'user'),
     );
+    // P16-E03 (FR-T4-013 · S4-005 شقه الثاني · C06-§1.4): قناة استعلام التنضيد
+    // text:layout — أول قناة تعيد هندسة المحرك للرندرر (كانت «no layout-query
+    // IPC» — A04-§2). المعالج دالة نقية مستخرجة (computeTextLayout) تُختبر
+    // مباشرة بلا إلكترون؛ ensureShaper أولًا (نمط pipelineRun:446 — مثيل
+    // ShapingService الوحيد + FontRegistry · S4-016)، وكل المنطق في المعالج:
+    // الحلّال الموحد + تجميع النمط بنمط الأنابيب + اشتقاق source — الفشل
+    // مصنّف في LayoutOutcome لا Error مقذوف (NFR-T4-004) عدا PROJECT/PAGE/
+    // BLOCK_NOT_FOUND بنمط pageGet:274.
+    ipcMain.handle(IPC.textLayout, async (_e, req: TextLayoutRequest) => {
+      await this.ensureShaper();
+      return computeTextLayout(
+        { projects: this.projects, shaper: this.shaper!, fontRegistry: this.fontRegistry! },
+        req,
+      );
+    });
     ipcMain.handle(IPC.maskApplyStrokes, (_e, req: { projectId: string; pageId: string; maskId: string; strokes: MaskStroke[]; width: number; height: number; combine?: 'replace' | 'merge' | 'subtract' }) => {
       const { paintedPx } = engines.applyMaskStrokes(
         this.projects, req.projectId, req.pageId, req.maskId, req.strokes, req.width, req.height, req.combine ?? 'merge', 'user',

@@ -52,6 +52,11 @@ const noop = () => {};
   textImport: async () => ({ applied: 0 }),
   // P14-E05 (C04 §8-ب3): القناة صارت مستدعاة من PropertiesPanel (أول مستدعٍ إنتاجي)
   effectsValidate: async () => ({ ok: true, errors: [] }),
+  // P16-E04 (A04-§6 — اكتمال الموك): historyPush صار يُستدعى من onRunClose عند ختم
+  // الجريان (لقطات C04 S3) متى وُجد مكدس — العضو موجود في ZenithApi الحقيقي فيُكمل
+  // الموك حمايةً من TypeError (لا حاجة لعضو textLayout هنا: قناة C06 لم تهبط في هذه
+  // الشجرة — ZenithApi كما هو في contracts/ipc.ts).
+  historyPush: async () => {},
   historyList: async () => [],
   historyApply: async () => {},
   providersList: async () => [],
@@ -176,21 +181,43 @@ describe('معاينة النص المختلط (jsdom) — C04 §2-د ج1-ج3+ج
     useStore.setState({ selectedLayerId: blocks[0]!.layerId });
     const { div, root } = renderWorkspace();
     await settle();
-    // تمهيد ج2: المعاينة محوّلة والمحرر (textarea) يعرض الخام — قرار عدم C04 §2-ج #2
+    // تمهيد ج2: المعاينة محوّلة والمحرر يعرض الخام — قرار عدم C04 §2-ج #2
+    // P16-E04 (C05 §3): الجانبية صارت عرضاً خاماً readonly (إنهاء المحرر الثاني —
+    // S4-006 من الجذر) والمحرر الكاتب صار textarea الكانفسي المواربة (TextLayerEditable).
     expect(div.querySelector<HTMLElement>('.text-layer')!.textContent).toBe('السعر ٤٢ دولاراً');
-    const ta = div.querySelector<HTMLTextAreaElement>('textarea')!;
-    expect(ta.value).toBe(RAW);
-    // تحرير إنتاجي كامل: textarea → updateTextBlock → persistPage → pageUpdateState
+    const side = div.querySelector<HTMLTextAreaElement>('.side-text')!;
+    expect(side.value).toBe(RAW);
+    expect(side.readOnly).toBe(true); // ليست قناة كتابة
+    // تفعيل الجلسة داخل الكانفس: dblclick فوق الكتلة القائمة (stopPropagation —
+    // لا تُنشأ طبقة جديدة: إغلاق فجوة التفورق A05-§7):
+    const layer = div.querySelector<HTMLElement>('.text-layer')!;
+    await act(async () => {
+      layer.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, clientX: 150, clientY: 130 }));
+    });
+    await settle();
+    expect(div.querySelectorAll('.text-layer').length).toBe(1); // لا طبقة متراكبة
+    const ta = div.querySelector<HTMLTextAreaElement>('.text-layer textarea.edit-surface')!;
+    expect(ta.value).toBe(RAW); // المسودة مزروعة من الخام
+    // تحرير إنتاجي كامل: textarea الكانفسي → updateTextBlock → schedulePersist → pageUpdateState
     pageUpdateCalls.length = 0;
     const nativeSet = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
     await act(async () => {
       nativeSet?.call(ta, EDITED); // الضابط الأصلي للقيمة (بلا RTL — نمط dispatchEvent في app.test.tsx)
       ta.dispatchEvent(new Event('input', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 30));
+      // P16-C04 (§3 · دبوس C07-§1-③): updateTextBlock صار يؤجل الحفظ تراجعياً
+      // (schedulePersist — debounce 500ms) — الانتظار 600ms يغطي النافذة كاملة
+      // (كان 30ms قبل لقطات S2R) — «كسر زمني فقط» وتوكيدات الجوهر كما هي بالبت.
+      await new Promise((r) => setTimeout(r, 600));
     });
-    // الكانفس يعرض المنتج المحوَّل · المحرر يعرض الأصل الخام (فصل الأدوار المعلن)
+    // إغلاق الجلسة (Escape ⇒ endTextEdit + closeEditRun: ختم الجريان + تدفق فوري):
+    await act(async () => {
+      ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await settle();
+    // الكانفس يعرض المنتج المحوَّل (بعد إغلاق الجلسة — العرض من المتجر بسياسة الأرقام)
+    // والمحرر عرض الأصل الخام طوال الجلسة (فصل الأدوار المعلن)
     expect(div.querySelector<HTMLElement>('.text-layer')!.textContent).toBe('السعر ٤٣ دولاراً');
-    expect(ta.value).toBe(EDITED);
+    expect(ta.value).toBe(EDITED); // العنصر (المفصول بعد الإغلاق) يحمل آخر قيمة للمسودة
     // المخزن خام بالبت بعد التحرير
     expect(useStore.getState().textBlocks[0]!.text).toBe(EDITED);
     // الرقعة المرسلة تحمل النص الخام — صفر ممرات للمحوَّل خارج قوس العرض

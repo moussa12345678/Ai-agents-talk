@@ -498,3 +498,67 @@ Status vocabulary: NOT STARTED / BLOCKED / ANALYSIS / IMPLEMENTATION / TESTING /
   (NEW-15-C01-01).
 
 - **2026-11-06 (session P15, CI evidence — PHASE 15)**: `fd91ba5` (P15): CI **#63 success**; Windows Build & Smoke **#42** — all eight substantive steps green (Set up · checkout · setup-node · Install locked deps · Typecheck+Build · Automated tests [corpus 110 incl.] · Package win-unpacked · Launch smoke test), sole failure **Upload artifacts**: «Artifact storage quota has been hit …» (GitHub artifact-storage quota — external, verbatim, same as #40/#41; rerun optional after quota reset — no fix needed: build/test/smoke all proven green). Evidence: runs 42165460257 / 42165460294 @ head `fd91ba5`.
+
+- **2026-11-06 (session P16 — PHASE 16)**: Editor interaction delivery (FR-T4-013 · صفا القبول #15/#16 ·
+  **إغلاق النصف الثاني من S4-005** — caret/hit-test IPC + overlay [current-defects.md:77] — **+ شق
+  المرحلة-16 من S4-006** — الدمج coalescing) landed with **80/80 وكيلاً حقيقياً — 70 تحليلاً في 10 لوحات
+  A–J + 10 تحققات V01–V10** (اللوحات A–H: 56 تقرير تحليل مُتحقَّق بالمسبار على القرص في `phase16-reports/`
+  — الجراحة المركزية E07 وجراحة الصيد CP1 أُنجزتا مركزياً بعد انقطاع الجرّاحين بتوثيق كامل في التقريرين؛
+  اللوحة I: الوثائق والجرائد الحية — هذه الدفعة (I04 = هذا البند)؛ لوحة J: بطاقة GO الختامية بعد
+  الهبوط؛ لوحة V: التحقق المستقل على الشجرة الرسمية). **الوحدات السبع الجديدة** (جدول C07 §2 المقفل ·
+  2,836 سطراً مقيسة): `caretModel.ts` (642س — deriveStops/visualAnchorGroups/caretAnchor/moveVisual/
+  moveVertical/homeEnd/wordBoundary · CARET_EPS=0.02 · ثوابت I1–I5 · نواة الحركة بلا `moveCaret` — DAG
+  حاد بلا استيراد متبادل) · `hitTest.ts` (428س — hitTest/caretRectAt بخلايا عناقيد مستقلة محروسة
+  باختبار K الذهاب-الإياب) · `selection.ts` (440س — anchor/extent بلا تطبيع · selectionRects مقاطع
+  بصرية بدمج متلامس EPS=0.02) · `offsetBridge.ts` (103س — **المصالح logical↔original**: toLogical/
+  toOriginal bisect رتيب فوق `source.logicalToOriginal` · الحظر موثق برأس القناة) · `isolates.ts`
+  (96س @domain — ملف جديد يحفظ شهادة DEPS-OK حرفياً [حسم ⑧]) · `computeTextLayout.ts` (239س —
+  الحلّال الموحد region→layer→40/40 نسبي) · `TextLayerEditable.tsx` (888س — **المكوّن**: textarea شفافة
+  بنمط Monaco فوق text-layer + تراكب caret/sel/preedit بpointer-events:none ×zoom + dir-toggle + دورة
+  الجلسة dblclick/blur/Escape/Tab). **قناة `text:layout`** (C06): **47→48 handle · 50→51 مفتاح IPC ·
+  46→47 جسر preload/ZenithApi** — طلب اتحادي (كتلة مخزنة بثلاثي إلزامي / تنضيد حر ≡ layout()) والرد
+  `{layout, box, padding, source, engineVersion}` **بلا caretAnchors** (الاشتقاق 19.10µs/سطر مقيساً)
+  · `source.logicalToOriginal` محسوب main-side بالدوال النقية نفسها (layout.ts:921-923) — لا إعادة
+  تنفيذ للأنبوب في الواجهة · القناة تُختبر بمحرك حقيقي (4 it: (ب)≡نداء المحرك المباشر JSON.stringify ·
+  التصنيف empty/invalid · d1≡d2). **الدمج S3R** (C04 · أرقام B03 المقيسة): **68 عملية ⇒ 12 أمراً
+  (5.7×) · نقرات التراجع 66⇒10 (6.6×) · معاملات DB 136⇒18 (7.6×)** · تكديس IME ينضم للجريان (جلسة
+  B02-C1: 48 حدثاً ⇒ نداءات المتجر 5 · **الإلغاء=0 — لا أشباح**) · **نافذة الانهيار ≤500ms بخمول
+  500ms** (max-wait — F02-a: `persistFirstDirtyAt` يسجل أول-وقت وأي جدولة بعده ≥500ms تتدفق فوراً) ·
+  إجهاد 330 بصفر فقد (اليوم 130) · redoLen حقيقي (redoCount) · **الطرد معلَن** (onEvict → toast+warn
+  يغطي execute وrestore) · ملكية undo للمتجر حصراً (قتل historyUndo/historyRedo عند onBeforeInput ·
+  الجانبية textarea عرض خام readonly + زر «تحرير في اللوحة» — **إنهاء المحرر الثاني**). **العوازل**
+  (NEW-15-C01-01): `isolateBalance` + الحالات السبع هبطتا في 16 — توصيل البوابة advisory
+  (runtime/zenithAgent/toast) → **18**. i18n: **+17 مفتاحاً ×2** (142→159 — عائلة direction.* الموحدة + editor.textTooLong من CP1/F06-3
+  · التكافؤ محروس). **الاختبارات**: **12 ملف اختبار جديداً** — 66/913 → **78 ملفاً / 1102 اختباراً**
+  (1101✓ + تخطٍّ موروث واحد · صافي +12/+189: نقية +115 [caret 47 · hit 22 · selection 29 · bridge 7 ·
+  isolates 10] · دمج core +21 · in-canvas +14 · قناة +4 · كناريات cluster-map +5 · editor-canaries
+  +7 · انحدارات F +14 · إجهاد 200-op +6 · نافذة max-wait +4 · المسار الذهبي +3). **البوابات
+  الختامية** (مقيسة على شجرة البروفة `p16-sim`): typecheck **0/0** · lint **0/191** (أساس 173 + 18
+  موثقة) · build ✓ · **ALL-GATES 6/6** (FROZEN · DEPS · CHANNELS · AGENT · **V8-ZERO-SHIFT** ·
+  DETERMINISM) — **v8 صفر-انزياح بالبت عبر الالتقاطات الثلاثة** أساس≡مطعَّمة≡بروفة (الهضم السلوكي
+  `69efb49c…` 4,003B + دبوس المصدر `1c2af912…` فوق 19 ملفاً مجمداً — المحرك لم يزح ذرة رغم كل الكود
+  الجديد) · الحتمية: تشغيلتان كاملتان متطابقتان + **×3 عمليات OS منفصلة** للبصمة الكاملة للمسار
+  الجديد **148,349B · `5239427e…`** (وبصمة الوحدات `7d7ec9df…` 49,362B ×3) · **الغياب≡الحضور**
+  (سابقة P15 A1≡A2 مرفوعة لمستوى المرحلة): PNG(A)≡PNG(B) **بالبِت** 21,526B `3f26dbf2…` عبر مشروع
+  حقيقي (إنشاء textImport → حذف layerDelete المتتالي) مع ضابط مختلف `7cbe36c0…` يثبت أن البرهان غير
+  فارغ · صفر-فليك ×15 مع استقلال تام عن الترتيب (REV-1/SHUF-A/SHUF-B/SHUF-T) · **الطفرات 22/26
+  مقتولة** (commandStack/caretModel/hitTest/selection: 5/5 كل واحدة؛ القناة+السطح H05: 2/6 — الأربع
+  الناجيات فجوات موثقة بلا استثناء) · الأداء: القناة 5.945ms شاملة DB · deriveStops 11.2µs (أسرع من
+  مرجع B01 ب41%) · جلسة تحرير jsdom كاملة 92.6ms. **صيد F** (لوحة الصيد على الشجرة المطعَّمة):
+  **10 إصلاحات CP1** هبطت (F02-a max-wait · F03-a حارس isRecord · F01-a1/a2/a3 · F01-b توافق ·
+  F04-1 flush-blur · F04-4 zoom النضارة · F06-1 مزامنة sel · F06-3 حارس الطول بtoast) + **12 مسجلاً
+  NEW-16** (NEW-16-F01-01: المحرك لا يغطي [0..len) — قائم من P11 · F02-ب ×6 · F03-ب · F05-ب ×2 ·
+  F06-2 — الدفتر على لوحة I). **الأدلة المقيسة الحرفية**: **مشي T1-23** بأسهمه **24/24** (in-canvas)
+  و39 وقفة/78 مرساة على T3-49 (مشي كامل يمين 20/يسار 33 عبر كسور الأسطر حتى التثبيت) · التحديد
+  **[3,11)⇒3 مستطيلات** بفجوتي 64px (T1-21) · الدمج **68⇒12** أمراً · الإجهاد الرسمي **210 عمليات
+  ⇒ 55 وحدة** (200-op stress replay — صف #16) بundo/redo بالبت والطرد معلَن ×100 بلا فقد صامت.
+  المتبقي الصادق (موثق بعقوده — لا يُنتحل أيٌّ منها): **فجوات H05 الأربع** (M2 الحلّال الموحد
+  region+layer بلا كاشف قائم — حية سلوكياً بالمسبار [box ينزاح إلى layer.bbox] · M4/M5/M6 طبقة السطح
+  المحكومة بالمرايا — H05 أوصت بأربع حالات قاتلة للوحة القادمة) · **البند-ب P2 المسجلة** (12 NEW-16)
+  · **undo-عبر-جلسات → 18** (historyApply فارغ · openPage يمسح المكدس — صفوف history سجل تدقيق
+  كتابي فقط) · توصيل بوابة العوازل → 18 · find-replace UI (NEW-15-B06-03) → 18 بقرار مسجَّل · fx:v1
+  → 17 (عقد turnkey موثق C06-§5) · بروتوكول الإغلاق: الهبوط البتي على الشجرة الرسمية ثم لوحة V
+  وCI. Next: **PHASE 17 (FR-T4-014 تكامل العرض — جسر المعاينة + fx:v1)**: المعاينة تستهلك نتيجة
+  التنضيد نفسها عبر قناة `text:layout` (مصدر الحقيقة الواحد — ADR-0008) · تنفيذ عقد `fx:v1`
+  (IPC.effectsRender الموثق) · تسجيل @font-face وتكافؤ خطوط المعاينة (كومة pvfont:v1 هبطت) ·
+  الانحدار البصري المختلط → 20 · widthAtY → 20 (قائم من P13).

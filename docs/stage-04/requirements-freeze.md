@@ -191,6 +191,23 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
   mapping via absolute cluster map), selection across mixed runs, hit-testing, IME input, undo/redo with
   **coalescing** (fixes per-keystroke command + per-char DB write), per-block direction toggle; no
   second editor — the existing store/CommandStack substrate is extended.
+  - *Status:* ✓ (landed, Phase 16) **in-canvas editing on the engine's absolute cluster map — the
+    FR-T4-013 core delivered**: seven new code units (caretModel 642L · hitTest 428L · selection 440L ·
+    offsetBridge 103L — the logical↔original reconciliation · isolates 96L @domain · computeTextLayout
+    239L — unified box solver · TextLayerEditable 888L — Monaco-pattern transparent textarea +
+    caret/sel/preedit overlays) + the `text:layout` IPC channel (**47→48 handles** · union request ·
+    response `{layout, box, padding, source, engineVersion}` — no caretAnchors, derivation 19.10µs) +
+    S3R coalescing measured **68 ops ⇒ 12 commands · undo clicks 66⇒10 · DB txns 136⇒18** with crash
+    window ≤500ms (max-wait) and announced eviction (onEvict → toast) · IME joins the open run (48
+    events ⇒ 5 store calls · **cancels=0**) · per-block direction toggle (i18n +17 keys ×2, 142→159)
+    · side textarea demoted to raw readonly (second editor killed) · tests 66/913 → **78/1102** (12
+    new files) · gates: typecheck 0/0 · lint 0/191 · build ✓ · **ALL-GATES 6/6** with v8 zero-shift
+    `69efb49c` (baseline ≡ grafted ≡ rehearsal, bit-exact) + ×3-process fingerprint `5239427e`
+    (148,349B) + **absence ≡ presence** (PNG bit-exact 21,526B with a non-empty control) + **22/26
+    mutations killed** · literal evidence: T1-23 caret walk 24/24 · selection [3,11)⇒3 rects ·
+    210-op stress replay ⇒ 55 units. Deferred → **18**: undo across sessions (`historyApply` hollow ·
+    `openPage` clears the stack) · isolate balance-gate advisory wiring · find-replace UI
+    (NEW-15-B06-03 — P16-C07 decision); fx:v1 contract documented → 17.
 - **FR-T4-014 Rendering integration** — **single source of layout truth**: preview and export consume
   the same layout result; coordinates consistent across text model/layout/editor canvas/rendered page;
   DPI/zoom/rotation do not move text.

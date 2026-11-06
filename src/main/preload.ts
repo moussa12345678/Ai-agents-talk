@@ -25,6 +25,9 @@ const api: ZenithApi = {
   textBatchFormat: (req) => ipcRenderer.invoke(IPC.textBatchFormat, req),
   textExport: (projectId, pageId, format) => ipcRenderer.invoke(IPC.textExport, projectId, pageId, format),
   textImportFile: (projectId, pageId, content, format) => ipcRenderer.invoke(IPC.textImportFile, projectId, pageId, content, format),
+  // P16-E03 (FR-T4-013 · S4-005 شقه الثاني): جسر قناة استعلام التنضيد —
+  // الطلب الاتحادي يمر كما هو (التمييز البنيوي في المعالج — C06-§1.1).
+  textLayout: (req) => ipcRenderer.invoke(IPC.textLayout, req),
   maskApplyStrokes: (req) => ipcRenderer.invoke(IPC.maskApplyStrokes, req),
   regionEdit: (req) => ipcRenderer.invoke(IPC.regionEdit, req),
   effectsValidate: (stack) => ipcRenderer.invoke(IPC.effectsValidate, stack),

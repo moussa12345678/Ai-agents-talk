@@ -85,12 +85,14 @@ function insertCanonical(effects: TextEffect[], fx: TextEffect): TextEffect[] {
 }
 
 export function PropertiesPanel() {
-  const { locale, layers, textBlocks, selectedLayerId, updateTextBlock, runExport, importTexts } = useStore();
+  const { locale, layers, textBlocks, selectedLayerId, editingTextBlockId, updateTextBlock, runExport, importTexts, selectLayer, beginTextEdit } = useStore();
   // P14-E05 (C04 §7-أ): حالة محلية واحدة — رسالة بوابة الكاتب (inline لا toast:
   // لا قذف منبثق لكل ضغطة). لا حالة للقيم ذاتها: مصدر الحقيقة = النموذج عبر updateTextBlock.
   const [fxError, setFxError] = useState<string | null>(null);
   const tb = textBlocks.find((b) => b.layerId === selectedLayerId) ?? null;
   const layer = layers.find((l) => l.id === selectedLayerId) ?? null;
+  // P16-E04 (C05 §3): الجلسة الكانفسبة لهذه الكتلة؟ — مؤشر الحالة في اللوحة
+  const editingThis = tb !== null && editingTextBlockId === tb.id;
 
   if (!tb || !layer) {
     return (
@@ -155,12 +157,41 @@ export function PropertiesPanel() {
       <h4>{t('editor.properties', locale)}</h4>
       <div className="prop-row">
         <label>{t('editor.textPlaceholder', locale)}</label>
+        {/* P16-E04 (C05 §3 · إنهاء المحرر الثاني — عيب S4-006 «نظاما تراجع
+            متنافسان» يُغلق من الجذر): textarea الجانبية صارت **عرضاً خاماً
+            readonly** — dir من النمط · بلا tabindex · بلا onChange: ليست قناة
+            كتابة قط. الكتابة كلها عبر textarea الكانفسي المواربة
+            (TextLayerEditable → updateTextBlock — المسار الواحد). */}
         <textarea
-          dir="rtl"
+          className="side-text"
+          dir={tb.style.direction}
           rows={3}
+          readOnly
+          tabIndex={-1}
           value={tb.text}
-          onChange={(e) => updateTextBlock(tb.id, { text: e.target.value })}
         />
+      </div>
+      <div className="prop-row">
+        {/* P16-E04 (C05 §3): مؤشر «قيد التحرير في اللوحة» + زر الوصول للجلسة —
+            نقرة واحدة تصل نفس الجلسة (selectLayer فاصل + beginTextEdit). */}
+        {editingThis ? (
+          <span className="badge gray">{t('editor.editingInCanvas', locale)}</span>
+        ) : (
+          <button
+            type="button"
+            className="edit-in-canvas"
+            onClick={() => {
+              selectLayer(tb.layerId);
+              beginTextEdit(tb.id);
+              // C05 §3: scrollIntoView للطبقة — يحتاج تخطيطاً حقيقياً (jsdom بلا
+              // تخطيط — يُحرس اختيارياً بلا رمي)
+              const el = document.querySelector<HTMLElement>('.text-layer.editing');
+              el?.scrollIntoView?.({ block: 'center' });
+            }}
+          >
+            {t('editor.editInCanvas', locale)}
+          </button>
+        )}
       </div>
       <div className="prop-row">
         <label>{t('editor.font', locale)}</label>
@@ -222,6 +253,28 @@ export function PropertiesPanel() {
           <option value="arabic-indic">{t('editor.digitPolicy.arabicIndic', locale)}</option>
           <option value="western">{t('editor.digitPolicy.western', locale)}</option>
         </select>
+      </div>
+      {/* P16-E04 (C05 §5 + C07-§1-⑥/2): صف الاتجاه بجوار digitPolicy — زر واحد
+          (بنمط B07-§4: كاتب واحد updateTextBlock · أمر text:update واحد لكل
+          تبديلة patch.style ⇒ لا دمج — coalesceKeyOf يستثنيه بنيوياً) · تبديل
+          ثنائي صريح rtl↔ltr · انتشار style كامل (نمط :162/:177/:182) · aria عربي. */}
+      <div className="prop-row">
+        <label>{t('editor.direction', locale)}</label>
+        <div className="row">
+          <span className="badge gray">{tb.style.direction === 'rtl' ? t('editor.direction.rtl', locale) : t('editor.direction.ltr', locale)}</span>
+          <button
+            type="button"
+            className="dir-toggle"
+            aria-label={t('editor.direction.toggle', locale)}
+            title={tb.style.direction === 'rtl' ? t('editor.direction.rtl', locale) : t('editor.direction.ltr', locale)}
+            onClick={() => {
+              const next = tb.style.direction === 'rtl' ? 'ltr' : 'rtl'; // B07-§4-6: ثنائي صريح (بلا auto)
+              updateTextBlock(tb.id, { style: { ...tb.style, direction: next } }, 'تبديل اتجاه الكتلة');
+            }}
+          >
+            ⇄
+          </button>
+        </div>
       </div>
       {/* ── P14-E05 (S23 · C04 §7-ج): قسم «التأثيرات» — يُحقن بعد صف autofit ── */}
       <h4>{t('editor.fx', locale)}</h4>

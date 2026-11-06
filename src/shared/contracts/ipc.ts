@@ -3,6 +3,7 @@
 
 import type {
   AgentState,
+  BBox,
   Chapter,
   ExportJob,
   HistoryEntry,
@@ -19,6 +20,15 @@ import type {
 import type { ProviderInfo, UsageRecord, AiCapability } from './ai';
 // P15 (C01-3 · B01-2): عقد سياسة الأرقام — الوحدة المجالية النقية (CP0 · S01).
 import type { DigitPolicy } from '../domain/digits';
+// P16-E03 (FR-T4-013 · S4-005 شقه الثاني): أنواع قناة text:layout المشتركة من
+// نموذج المحرك (C06-§1) — كانت جاهزة للعبور عبر IPC منذ P05 (model.ts:159-162).
+import type {
+  LayoutBox,
+  TypesetStyle,
+  LayoutOutcome,
+  TextSource,
+  Padding,
+} from '../typesetting/model';
 
 export const IPC = {
   appInfo: 'app:info',
@@ -44,6 +54,9 @@ export const IPC = {
   textBatchFormat: 'text:batch-format',
   textExport: 'text:export',
   textImportFile: 'text:import-file',
+  // P16-E03 (FR-T4-013 · S4-005 شقه الثاني): قناة استعلام التنضيد — كانت الفجوة
+  // «no layout-query IPC» (A04-§2)؛ عائلة text:* الخمسة كتابة/نقل فقط قبلها.
+  textLayout: 'text:layout',
   maskApplyStrokes: 'mask:apply-strokes',
   regionEdit: 'region:edit',
   effectsValidate: 'effects:validate',
@@ -145,6 +158,30 @@ export interface BatchFormatRequest {
   patch: Record<string, unknown>;
 }
 
+/** P16-E03 (FR-T4-013 · S4-005 شقه الثاني · C06-§1.1): طلب قناة text:layout —
+ *  اتحاد بنمط FindReplaceRequest، التمييز بنيوي: 'blockId' in req ⇒ (أ)؛ وإلا (ب).
+ *  (أ) الثلاثي إلزامي (لا مسح O(مشاريع) بنمط pageGet — الرندرر يملكه دائماً).
+ *  (ب) يطابق توقيع المحرك حرفياً layout(text, box, Partial<TypesetStyle>)
+ *  (layout.ts:899) — القناة لا تدمج شيئاً خفياً (لا digitPolicy من الإعدادات). */
+export type TextLayoutRequest =
+  | { projectId: string; pageId: string; blockId: string } // (أ) كتلة مخزنة
+  | { text: string; style: Partial<TypesetStyle>; box: LayoutBox }; // (ب) تنضيد حر
+
+/** P16-E03 (C06-§1.2): رد text:layout — layout خام بلا مراسي مؤشر (الاشتقاق
+ *  رندرر — قرار caretAnchors: لا) + صدى الصندوق المحلول والحشية الفعلية
+ *  وخريطة الأصل↔المنطقي وإصدار المحرك بالمستوى الأعلى (يشمل empty/invalid
+ *  الخاليتين من cacheKey — إبطال كاش الرندر عند رفع الإصدار). */
+export interface TextLayoutResponse {
+  layout: LayoutOutcome;
+  /** الصندوق المحلول في فضاء الصفحة — (أ): من الحلّال الموحد؛ (ب): {x:0,y:0,w,h} */
+  box: BBox;
+  /** الحشية الفعلية المستهلكة (المشتقة inscribed/effect-aware إن حُلّت) */
+  padding: Padding;
+  /** null ⇔ kind:'invalid' ∧ النص غير نصي (TEXT_NOT_STRING) */
+  source: TextSource | null;
+  engineVersion: string;
+}
+
 export type PipelineControlAction = 'pause' | 'resume' | 'cancel' | 'retry-step' | 'skip-step' | 're-run';
 
 export interface PipelineRunRequest {
@@ -191,6 +228,7 @@ export interface ZenithApi {
   textBatchFormat(req: BatchFormatRequest): Promise<{ applied: number }>;
   textExport(projectId: string, pageId: string, format: 'txt' | 'json'): Promise<string>;
   textImportFile(projectId: string, pageId: string, content: string, format: 'txt' | 'json'): Promise<{ applied: number }>;
+  textLayout(req: TextLayoutRequest): Promise<TextLayoutResponse>;
   maskApplyStrokes(req: { projectId: string; pageId: string; maskId: string; strokes: unknown[]; width: number; height: number; combine?: 'replace' | 'merge' | 'subtract' }): Promise<{ paintedPx: number }>;
   regionEdit(req: { projectId: string; pageId: string; op: Record<string, unknown> }): Promise<{ applied: boolean; note: string }>;
   effectsValidate(stack: { effects: unknown[] }): Promise<{ ok: boolean; errors: string[] }>;
