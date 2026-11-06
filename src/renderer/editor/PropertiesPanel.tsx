@@ -8,6 +8,9 @@ import { t } from '@shared/i18n/index';
 import type { MessageKey } from '@shared/i18n/index';
 import type { TextStyle } from '@shared/domain/types';
 import { EMPTY_EFFECT_STACK } from '@shared/editor/ballon';
+// P15-C04 (§3): تجاوز سياسة الأرقام لكل كتلة — كتابة نمطية عبر updateTextBlock
+// (أمر 'text:update' قابل للتراجع عبر CommandStack — عكسه لقطة الكتلة كاملة).
+import type { DigitPolicy } from '@shared/domain/digits';
 import type { TextEffect, TextEffectStack } from '@shared/editor/ballon';
 
 const ARABIC_FONTS = ['Noto Naskh Arabic', 'Noto Sans Arabic', 'Amiri', 'Cairo', 'Tajawal'];
@@ -15,6 +18,8 @@ const ARABIC_FONTS = ['Noto Naskh Arabic', 'Noto Sans Arabic', 'Amiri', 'Cairo',
 /** P14-E05 (B06-أ): تقاطع موضعي — قراءة/كتابة الكومة فوق النمط بلا `any` وبلا مسّ
  *  domain/types.ts (توسعة TextStyle نفسه عقد المرحلة 16 — نفس نمط S21). */
 type TextStyleWithEffects = TextStyle & { effects?: TextEffectStack };
+/** P15-C04: digitPolicy عبر تقاطع موضعي — بلا مسّ domain/types.ts (نمط P14 نفسه). */
+type TextStyleWithDigits = TextStyle & { digitPolicy?: DigitPolicy };
 
 /** قيم البدء عند التفعيل (C04 §7-أ — أوتاد D03/اختباراته نفسها) */
 const FX_DEFAULTS: Record<TextEffect['kind'], Omit<TextEffect, 'kind'>> = {
@@ -196,6 +201,27 @@ export function PropertiesPanel() {
           checked={tb.style.autofit}
           onChange={(e) => updateTextBlock(tb.id, { style: { ...tb.style, autofit: e.target.checked } })}
         />
+      </div>
+      {/* P15-C04 (§3 · B01 متابعة): سياسة الأرقام لهذه الكتلة — تجاوز إعداد
+          التطبيق عند التنضيد (عقد الأسبقية: حقل الكتلة يغلب). الانتشار
+          {...tb.style} يحفظ كل الحقول القائمة (نمط :162/:177/:182/:190/:197). */}
+      <div className="prop-row">
+        <label>{t('editor.digitPolicy', locale)}</label>
+        <select
+          value={(tb.style as TextStyleWithDigits).digitPolicy ?? 'preserve'}
+          onChange={(e) => {
+            // P15-F05 (فجوة TS2353 + §4): literal inline يُرفض بالمترجم — نمط
+            // المتغير المحلي (commitStack:118). preserve ⇒ undefined: JSON يسقطه
+            // (DB نظيف + بصمة c79bc61b مستعادة — «أقل انزياحاً» معاد تفعيله قياساً).
+            const v = e.target.value as DigitPolicy;
+            const nextStyle: TextStyleWithDigits = { ...tb.style, digitPolicy: v === 'preserve' ? undefined : v };
+            updateTextBlock(tb.id, { style: nextStyle }, 'تعديل سياسة الأرقام');
+          }}
+        >
+          <option value="preserve">{t('editor.digitPolicy.preserve', locale)}</option>
+          <option value="arabic-indic">{t('editor.digitPolicy.arabicIndic', locale)}</option>
+          <option value="western">{t('editor.digitPolicy.western', locale)}</option>
+        </select>
       </div>
       {/* ── P14-E05 (S23 · C04 §7-ج): قسم «التأثيرات» — يُحقن بعد صف autofit ── */}
       <h4>{t('editor.fx', locale)}</h4>

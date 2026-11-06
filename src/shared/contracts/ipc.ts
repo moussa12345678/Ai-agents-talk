@@ -17,6 +17,8 @@ import type {
   AutonomyLevel,
 } from '../domain/types';
 import type { ProviderInfo, UsageRecord, AiCapability } from './ai';
+// P15 (C01-3 · B01-2): عقد سياسة الأرقام — الوحدة المجالية النقية (CP0 · S01).
+import type { DigitPolicy } from '../domain/digits';
 
 export const IPC = {
   appInfo: 'app:info',
@@ -79,6 +81,9 @@ export interface AppSettings {
   maxRequestsPerRun: number | null;
   defaultMode: WorkMode;
   devMockProvider: boolean;
+  /** P15 (C01-3 · FR-T4-011): سياسة الأرقام عند التنضيد — 'preserve' امتناع
+   *  (الغياب التام في قاعدة قديمة يحل سلسلةً إلى preserve بدمج get :30). */
+  digitPolicy: DigitPolicy;
 }
 
 export interface PageState {

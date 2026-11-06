@@ -58,7 +58,7 @@ describe('هندسة padding — الشريط الكتابي · PHASE 12 (B03 §
     const a = unwrapOk(await lay(engine, t, 180, 90, { fontSize: 30, align: 'center', autofit: true }));
     const b = unwrapOk(await lay(engine, t, 180, 90, { fontSize: 30, align: 'center', autofit: true, padding: ZERO }));
     // تعديل مسبب (لا تخفيف — دبوس حرفي كما كان): المسودة الأولية أرست 15؛ القياس
-    // الفعلي على stage4-1.4.0 يعطي 14 لأن fits الحبري (P12-B01/B04 — إغلاق S4-013)
+    // الفعلي على stage4-1.5.0 يعطي 14 لأن fits الحبري (P12-B01/B04 — إغلاق S4-013)
     // يرفض fs=15: 4 أسطر → inkHeightOf(4,15,1.5,نسخ)=93.045 > wh=90+0.001 بينما
     // heightPx=90≤90.001 وحده (كان يمر بالشرط الرأسي فقط قبل الحبر). عند fs=14:
     // ink=86.842 ≤ 90.001 فيُقبل — والبحث الثنائي يستقر عليه.
@@ -268,9 +268,9 @@ describe('هندسة padding — الشريط الكتابي · PHASE 12 (B03 §
 
   // ══ (ح) دبوس الإصدار — ترقية هندسة padding (B03 §5: 1.3.0 → 1.4.0) ═════════
 
-  it('ح: دبوس الإصدار — ENGINE_VERSION = stage4-1.4.0 وcacheKey يحمله', async () => {
+  it('ح: دبوس الإصدار — ENGINE_VERSION = stage4-1.5.0 وcacheKey يحمله', async () => {
     const { engine } = await mk();
-    expect(ENGINE_VERSION).toBe('stage4-1.4.0'); // نمط line-break.test.ts
+    expect(ENGINE_VERSION).toBe('stage4-1.5.0'); // نمط line-break.test.ts
     const r = unwrapOk(await lay(engine, 'سلام', 100, 60));
     expect(r.cacheKey?.engineVersion).toBe(ENGINE_VERSION);
   });

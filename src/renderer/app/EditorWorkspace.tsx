@@ -7,6 +7,12 @@ import { PropertiesPanel } from '../editor/PropertiesPanel';
 // P14-E05 (S21 · FR-T4-010 · C04 §6-ج): وحدة ترجمة كومة التأثيرات → CSS المعاينة
 // (هبوط D03 كما هو: src/shared/typesetting/effectsCss.ts · fxcss:v1 — نقية: أنواع فقط).
 import { effectsCss } from '@shared/typesetting/effectsCss';
+// P15-C04 (§1 · FR-T4-011): كومة خطوط CSS للنص المختلط — نقية بمنوال effectsCss
+// (المسكن src/shared/typesetting — قابل للاختبار في node وjsdom معاً).
+import { previewFontStack } from '@shared/typesetting/previewFontStack';
+// P15-C04 (§2): سياسة الأرقام في العرض فقط — نفس الوحدة النقية التي يستهلكها
+// التصدير (layout.ts:902 عبر B01-10) — مصدر حقيقة واحد للتحويل. عرض لا كتابة.
+import { applyDigitPolicy, type DigitPolicy } from '@shared/domain/digits';
 import type { TextStyle } from '@shared/domain/types';
 import type { TextEffectStack } from '@shared/editor/ballon';
 
@@ -14,6 +20,9 @@ import type { TextEffectStack } from '@shared/editor/ballon';
  *  (توسعة TextStyle نفسه عقد المرحلة 16). التخصيص بلا cast مشروع بنيوياً: `effects`
  *  اختياري في التقاطع فالنمط الحالي يحققه كما هو. */
 type TextStyleWithEffects = TextStyle & { effects?: TextEffectStack };
+/** P15-C04: حقول TypesetStyle الاختيارية التي تقرؤها المعاينة — بلا `any` وبلا مسّ
+ *  domain/types.ts (نفس نمط TextStyleWithEffects في P14). fallbacks · digitPolicy. */
+type TextStyleWithMixed = TextStyle & { fallbacks?: string[]; digitPolicy?: unknown };
 
 /** P14-E05 (NEW-03-04 — إصلاح :159 القائمة): محاذاة منطقية → فيزيائية محتَّمة لكل
  *  محركات CSS — بلا اعتماد على حلّ المحرك لقيم start/end المنطقية (قيم فيزيائية
@@ -177,6 +186,8 @@ export function EditorWorkspace() {
                 // P14-E05 (S21): التقاطع الموضعي — بلا effects ⇒ undefined ⇒
                 // effectsCss ⇒ {} ⇒ صفر مفاتيح فوق الأساس (هوية البت).
                 const styleFx: TextStyleWithEffects = b.style;
+                // P15-C04 (§1/§2): قراءة fallbacks/digitPolicy عبر التقاطع الموضعي
+                const styleMix: TextStyleWithMixed = b.style;
                 return (
                   <div
                     key={b.id}
@@ -187,7 +198,10 @@ export function EditorWorkspace() {
                       width: layer.bbox.w * zoom,
                       minHeight: layer.bbox.h * zoom,
                       direction: b.style.direction,
-                      fontFamily: b.style.fontFamily,
+                      // P15-C04 (§1): كومة CSS — العائلة الأساسية ثم fallbacks النمطية
+                      // ثم ذيل CJK النظامي دائماً (pvfont:v1) — الخطوط خطوط نظام
+                      // Chromium (انحراف معلن #18) لا خطوط HarfBuzz المضمّنة.
+                      fontFamily: previewFontStack(styleMix),
                       fontSize: b.style.fontSize * zoom,
                       lineHeight: b.style.lineHeight,
                       // P14-E05 (NEW-03-04): start+LTR→'left' (كانت تسقط 'center') ·
@@ -210,7 +224,11 @@ export function EditorWorkspace() {
                       s.selectLayer(b.layerId);
                     }}
                   >
-                    {b.text || t('editor.textPlaceholder', locale)}
+                    {/* P15-C04 (§2): رؤية عرضية بسياسة الأرقام — b.text المخزن
+                        لا يُمس (عقد A04/B01: خزن خاماً)؛ التحويل للعرض فقط،
+                        الغياب ≡ preserve ≡ هوية بالبت للكتل القائمة. */}
+                    {applyDigitPolicy(b.text, (styleMix as { digitPolicy?: DigitPolicy }).digitPolicy ?? 'preserve') ||
+                      t('editor.textPlaceholder', locale)}
                   </div>
                 );
               })}

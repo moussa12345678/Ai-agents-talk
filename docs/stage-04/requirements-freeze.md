@@ -142,7 +142,49 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
   export; no clipping of letter edges/harakat by effect bounds.
 - **FR-T4-011 Mixed script** — AR/EN/Western digits/Arabic-Indic digits/symbols/CJK in one block; no
   automatic digit-system conversion without explicit user setting; isolate support for opposing-direction
-  segments; mixed AN+EN ordering pinned by corpus + ADR (currently diverges from UAX#9 — see S4-009).
+  segments; mixed AN+EN ordering pinned by corpus + ADR (conforms to UAX#9 via bidi-js 1.1.0 —
+  pinned by corpus T1-13..18 + T1-19..21 + ADR-0017 — sentence updated in Phase 15; see S4-009).
+  - *Status:* ✓ **AR/EN/digits/symbols/CJK in one block — implemented in Phase 15**: default CJK
+    fallback chain `DEFAULT_RUN_FALLBACKS = ['Noto Sans SC']` grafted at the single shaping funnel
+    `resolveShaping` (layout.ts:223 — the one point all six production channels pass through:
+    pipeline runtime · zenithAgent · bubble-fit · both export paths); tofu 4/4 → **0/16 measured**
+    (P15-A02 — «你好世界» was silent gid-0 in every channel; whole-font swap is corrupt 12/13 so
+    per-run distribution via the chain is the measured solution); explicit user chain stays
+    governing (`??` never displaces — fallback-coverage/MP-3/4/5); `NotoSansSC-Regular.ttf` bundled
+    whole (10,595,936 B — RFN «Source» forbids subsetting) + `OFL-SC.txt` + one `KNOWN_FAMILIES`
+    line (licensed breach of ADR-0016:270) + fonts-manifest guard; Hangul 5/5 tofu **declared**
+    (KR decision deferred — S4-004 «no silent tofu» honored). ✓ **no automatic digit conversion
+    without explicit setting — implemented in Phase 15**: `digitPolicy` with 'preserve' default
+    (absence ≡ preserve **bit-proven on full SVG export** [P15-H05: A1≡A2 `1bcb0bd1…`]; the
+    embodied-'preserve' is the forbidden instantiation trap `52cfbe4c` vs `c79bc61b`); pure unit
+    `src/shared/domain/digits.ts` (93 lines · 211/211 — 1:1 length-preserving map · separators
+    never converted · Persian/fullwidth identity · everything else untouched); graft at
+    layout.ts:902 **before** `normalizeTextSource` (commutation proven `NFC(apply(x)) ≡
+    apply(NFC(x))` — P15-A04) — **stored text is never touched** (conversion at typesetting only);
+    settings stamped **conditionally at block creation only** (style ≡ DEFAULT bit-exact at
+    preserve — runtime:506 · ipc:363 · store:205; old rows read back preserving `c79bc61b`);
+    gate `DIGIT_POLICY_INVALID` rejects the block (C01-9); i18n 10 dotted keys ×2; preview
+    converts display-only (ج2/ج3/ج6 — store stays raw). Declared deviations (ADR-0017): Latin
+    swelling («Windows 10» ⇒ «١٠ Windows» visually) · hybrid separator («١٢٣٫٤٥» western ⇒
+    «123٫45»). ✓ **isolate support — proven and regression-locked (P15-A05)**: isolates invisible
+    (gid=3 · xAdvance=0 · Δwidth=0.000) with intact absCluster map — pinned by corpus T1-24
+    (nested levels 1..4) + T2-31 (zero-advance + `tofu === undefined` inside the handler — closes
+    A05-خطر-1); the producer + balance gate are deferred with registered defect NEW-15-C01-01 →
+    16/18. ✓ **mixed AN+EN ordering — pinned by corpus + ADR in Phase 15**: the engine conforms
+    to UAX#9 via bidi-js 1.1.0 — measured **19/19** (A01 · `visualRuns ≡ getReorderedIndices`
+    auto-checked) · **14/14** (A06 vs hand-derived UAX#9) · **35/35** (C03) with **zero lines
+    changed in bidi.ts**; pinned by corpus T1-13..18 + T1-19..21 + **ADR-0017** (the I2/I1
+    embedding-level equality theorem); permanent wrapper invariant canary
+    `bidi-l2-invariant.test.ts` (23 it — C07 added it over C01's plan). ✓ (adjacent contract
+    fields) `orientation?: TextOrientation` + `ORIENTATION_INVALID` gate with **zero writers** —
+    vertical is **contract-frozen documented** (decision 6): corpus T3-48 measured (horizontal
+    output 60×260 + gate pass + fingerprint `d8bd74bd`); the actual tategaki engine is the
+    FR-T4-012 bridge for later phases. Corpus **v8**: +20 = **110 entries** (T1-19..25 ·
+    T2-31..35 · T3-43..50 · assertionCount **943** — every value ground-measured before locking).
+    Remaining (documented, never silently dropped): preview font parity — @font-face registration
+    → **17** (the family-name CSS stack landed as `pvfont:v1`) · mixed-run visual regression →
+    **20** · isolate producer + balance gate → **16/18** · Hangul (KR decision) · import-path
+    defects NEW-15-B06-01/02/03 → **16+**.
 - **FR-T4-012 Vertical text** — supported where approved by contract (`ballon.ts` orientation contract
   exists); horizontal RTL/LTR/mixed are the priority.
 - **FR-T4-013 Editor interaction** — in-canvas text editing with cluster-aware caret (logical↔visual

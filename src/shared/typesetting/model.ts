@@ -3,8 +3,12 @@
 //   النص الأصلي (original) → النص المنطقي (logical/NFC) → Bidi Runs → الغليفات المتشكلة → التخطيط → العرض.
 // كل غليف يحمل absCluster: فهرس UTF-16 مطلق في النص المنطقي (إصلاح S4-005 —
 // كانت العناقيد نسبية للـ run و BidiRun.start يُهدر، فلا خريطة نص↔غليف للمؤشر/الاختبار).
-import type { TextStyle } from '../domain/types';
+// P15 (C01-3/7): حقلا النمط الجديدان — DigitPolicy من الوحدة النقية، TextOrientation
+// من المجال (types.ts:19 — نفس مصدر استيراد TextStyle).
+import type { TextStyle, TextOrientation } from '../domain/types';
 import { DEFAULT_TEXT_STYLE } from '../domain/types';
+// P15 (C01-3 · B01-3): سياسة نظام الأرقام — الوحدة المجالية النقية (CP0 · S01).
+import type { DigitPolicy } from '../domain/digits';
 import type { TextEffectStack } from '../editor/ballon';
 import { normalizeEffectStack } from './effectsContract';
 import type { ValidationIssue } from '../domain/validation';
@@ -25,8 +29,12 @@ import { normalizeWithMap } from '../domain/unicode';
  *  وlineHeight:'normal' (استهلاك lineGap الوحيد المشروع)، وfits الحبري بالصيغة
  *  المغلقة + visualOverflow/inkBottomPx معلنين، وpadding مستهلكاً هندسياً (الشريط
  *  الكتابي ww/wh في اللف/خط الأساس/المحاذاة/الأعلام — padding=0 مطابق بالبت ل1.3.0)،
- *  وmeasure واعية بالسلسلة الاحتياطية (إغلاق F4). */
-export const ENGINE_VERSION = 'stage4-1.4.0';
+ *  وmeasure واعية بالسلسلة الاحتياطية (إغلاق F4).
+ *  stage4-1.5.0 (PHASE 15 — ADR-0017): سلسلة احتياط افتراضية ['Noto Sans SC']
+ *  في resolveShaping عند غياب style.fallbacks — نصوص CJK كانت tofu (gid 0) قد
+ *  تُشكَّل الآن بالخط المضمّن فتتغير أغلفة اللف/الautofit لنفس المفتاح (عين علة
+ *  stage4-1.2.0 حرفياً — نمط الرفع الموثق الوحيد الموجب؛ C01-4). */
+export const ENGINE_VERSION = 'stage4-1.5.0';
 
 export interface Padding {
   top: number;
@@ -65,6 +73,20 @@ export interface TypesetStyle extends TextStyle {
   /** وزن الخط (محور wght) — الصيغة الدلالية للمحور الأهم (FR-T4-006 profiles:
    *  family/weight/style/size). الأولوية: variations.wght الصريح > fontWeight > bold. */
   fontWeight?: number;
+  /** سياسة نظام الأرقام (PHASE 15 — FR-T4-011 · B01-3): 'preserve' امتناع،
+   *  'arabic-indic' غربية→هندية، 'western' العكس — رؤية مشتقة عند التنضيد
+   *  حصراً (النص المخزن لا يُمسّ؛ الحلّ الوحيد layout.ts:902). الغياب =
+   *  preserve دلالةً لا قيمةً. يدخل styleHash تلقائياً (يبقى في ...core —
+   *  JSON.stringify يسقط undefined فبصمة المسار الافتراضي لا تتغير بتاتاً —
+   *  قياس B03 §2/C02 §12: الغائب c79bc61b بالبت). */
+  digitPolicy?: DigitPolicy;
+  /** الاتجاه الرأسي (PHASE 15 — B03 §التوصية): عقد نمط محفوظ ومتجاهَل حتمياً —
+   *  المحرك أفقي بنيوياً (صفر كلمة vertical في typesetting — B03). الغياب =
+   *  أفقي، ويوم يهبط محرك عمودي فعلي (FR-T4-012) تنزاح البصمة شرعياً.
+   *  يدخل styleHash تلقائياً (...core — JSON.stringify يسقط undefined).
+   *  صفر كاتبين من region.orientation: ختمه ينزاح بصمة كتل بلا رسم مختلف
+   *  (B03-M3: 'vertical' d8bd74bd · 'horizontal' المجسد 39ef7023 مرفوض). */
+  orientation?: TextOrientation;
 }
 
 export const DEFAULT_TYPESET_STYLE: TypesetStyle = DEFAULT_TEXT_STYLE;
@@ -274,6 +296,10 @@ function fnv1a(s: string): string {
 
 export function buildCacheKey(text: string, fontKey: string, style: TypesetStyle): CacheKey {
   const { padding, effects, fallbacks, ...core } = style;
+  // P15 (C01-3/7 · B03 §قرار — تعليق فقط، المعادلة بلا تعديل كود): digitPolicy
+  // وorientation يدخلان styleHash عبر ...core حصراً — string enum بلا تمثيلات
+  // متعددة فلا تسوية تلزم (ليس كpadding ?? null أو normalizeEffectStack)؛
+  // JSON.stringify يسقط undefined فالغياب ≡ بصمة الكتل القائمة c79bc61b بالبت.
   // PHASE 14 (S18 — A07 شرطا 1/2 · C02 §5): effects يُجزّء بالشكل القياسي بعد
   // التسوية — فـ [outline,shadow] ≡ [shadow,outline] تجزئةً (بصمة واحدة للبايتات
   // المتطابقة) والفارغ ≡ الغائب (المسار الغائب يبقى c79bc61b بالبت — E06 مُقيس 29/29)

@@ -21,6 +21,8 @@ npm run dev       # تشغيل التطبيق (Electron) — على Windows/macO
 
 على Windows للتغليف: `npm run dist:win` (NSIS + Portable عبر electron-builder)،
 واختبار الدخان: `npm run smoke:win`.
+أحجام التوزيع المرجعية: `resources/fonts/` ≈ 11.22 MiB (منها خط CJK ‏10.11) · المثبّتان
+(NSIS + Portable) ≈ 130–145 MiB — حصة خط CJK المضغوط ≈ +5–10 MiB.
 
 ## البنية
 
@@ -32,7 +34,7 @@ src/
 │   └── services/                # projects / import / ai (Gateway) / pipeline / agent /
 │                                # export / typesetting (HarfBuzz+Bidi+AutoFit) / images
 └── renderer/    # واجهة React — RTL أولاً — Dashboard / Editor / Settings / Agent Dashboard
-resources/fonts/ # خطوط عربية مدمجة (Noto Naskh/Sans Arabic — SIL OFL)
+resources/fonts/ # خطوط مدمجة (Noto Naskh/Sans Arabic + Noto Sans SC للمزج مع CJK — SIL OFL · 11.22 MiB)
 docs/            # التوثيق الهندسي الكامل (تحت)
 tests/           # unit + integration (+ ui)
 ```

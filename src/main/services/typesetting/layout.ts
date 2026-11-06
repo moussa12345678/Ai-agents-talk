@@ -41,6 +41,8 @@ import {
   type ValidationIssue,
 } from '@shared/domain/validation';
 import { segmentGraphemes, isTatweel, isAlefCp, LAM_MARKS_ALEF } from '@shared/domain/unicode';
+// P15 (C01-3ب · FR-T4-011): تحويل نظام الأرقام — الوحدة المجالية النقية (CP0 · S01؛ لا WASM).
+import { applyDigitPolicy } from '@shared/domain/digits';
 import {
   scanKashidaCandidates,
   distributeKashidas,
@@ -70,6 +72,16 @@ const NUMERIC_GLUE = /[0-9٠-٩٫٬.%٪]/;
 
 /** كشف وجود عربية لنصيحة التباعد (S4-011 — النصيحة لا المنع: حرية المستخدم) */
 const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+// P15 (C01-2 · ADR-0017 — أول خرق رياضي مرخص داخل 1–1066): سلسلة احتياط الافتراضية
+// لكل run — عنصر واحد مسجَّل ('Noto Sans SC' في KNOWN_FAMILIES — S12). عقد الدلالة:
+// الغائب فقط (undefined/null) يأخذ الافتراض؛ سلسلة المستخدم الصريحة تحل محلها (لا
+// إلحاق — «سلسلة المستخدم حاكمة» والانقاذ الصريح يُعلنه التوفو إن قصّر)؛ المصفوفة
+// الفارغة [] = قرار صريح بلا سلسلة. resolveShaping هو القمع الوحيد الذي تمر به كل
+// بنيات المحرك الإنتاجية (أنبوب runtime.ts:470-471→554 · وكيل zenithAgent.ts:237-238→249
+// و:367-368→391-396 · تصدير exportService.ts:130-133) — نقطة واحدة تغلق قنوات الظل
+// الخمس (C01-8). صفر كلفة على غير المختلط: تُجرَّب فقط عند كشف gid-0 (shapeRun :333-334).
+const DEFAULT_RUN_FALLBACKS: string[] = ['Noto Sans SC'];
 
 // إعادة تصدير الأنواع من النموذج الموحد — توافق مواقع الاستيراد القديمة
 export type {
@@ -220,7 +232,8 @@ export class TextLayoutEngine {
       path,
       features: st.features,
       variations: variations && Object.keys(variations).length > 0 ? variations : undefined,
-      fallbacks: st.fallbacks,
+      // P15 (C01-2 · ADR-0017): الغائب ⇒ سلسلة SC الافتراضية (الثابت أعلى الملف).
+      fallbacks: st.fallbacks ?? DEFAULT_RUN_FALLBACKS,
       fontWarning,
     };
   }
@@ -899,7 +912,15 @@ export class TextLayoutEngine {
     if (issues.length > 0) return { kind: 'invalid', issues };
 
     // 2) الأصل محفوظ؛ المنطقي = تعقيم حدود + NFC (FR-T4-002 — بداية إغلاق S4-012)
-    const src = normalizeTextSource(text);
+    // P15 (C01-3ب · ADR-0017 · B01-10): سياسة الأرقام — رؤية مشتقة عند التنضيد
+    // حصراً (النص المخزن لا يُمسّ). التحويل 1:1 حافظ للطول **يتنقل مع NFC**
+    // (قياس A04 §1: الهوية على الأرقام في النظامين — NFC(apply(x)) ≡ apply(NFC(x)))
+    // فخريطة logicalToOriginal تبقى صادقة موضعياً، والمصب كله يرى المحوَّل
+    // («القياس يقيس ما سيُرسم»). الغياب ≡ preserve ≡ هوية بالبت (كناري c79bc61b).
+    // موضع البوابة أعلاه يسبق الغرس: قيمة فاسدة تُرفض قبل أي تحويل (C01-9).
+    const policy = st.digitPolicy ?? 'preserve';
+    const input = policy === 'preserve' ? text : applyDigitPolicy(text, policy);
+    const src = normalizeTextSource(input);
     const cls = classifyText(src.logical);
     if (cls.cls === 'empty') {
       // NEW-03-02: نص فارغ/فراغات فقط → ناتج معلن، حجم الخط كما هو (لا autofit، لا حفظ تصغير)

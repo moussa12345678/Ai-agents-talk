@@ -6,6 +6,8 @@ import Database from 'better-sqlite3';
 import { IPC } from '@shared/contracts/ipc';
 import type { JobRecord } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
+// P15 (C01-9 · S07): بوابة قيمة سياسة الأرقام — الوحدة النقية (CP0 · S01).
+import { isDigitPolicy } from '@shared/domain/digits';
 import { classifyRegionShape, inscribedPadding } from '@shared/typesetting/bubbleShape';
 // PHASE 14 (S24 · E04): بوابة قناة التأثيرات تستدعي المدقق النهائي من العقد المشترك.
 import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
@@ -27,7 +29,8 @@ import { FontRegistry } from './services/typesetting/fontRegistry';
 import { parseAgentCommand } from './services/agent/router';
 import { ExportService } from './services/export/exportService';
 import { assertExportContainment, isPathInside } from './services/security/containment';
-import { redact } from './services/ai/errors';
+// P15 (C01-9): AiError لبوابة قيمة سياسة الأرقام — رفض مصنَّف بصوت (S07).
+import { AiError, redact } from './services/ai/errors';
 import type { UsageRecord } from '@shared/contracts/ai';
 
 /** مخزن مفاتيح عبر safeStorage (DPAPI على Windows) — النموذج المعتمد من تدقيق KŌMA Electron (A5) */
@@ -143,6 +146,9 @@ export class ZenithBackend {
     this.pipelineRuntime = new PipelineRuntime({
       projects: this.projects,
       gateway: this.gateway,
+      // P15 (C01-3أ · B01-7 · C01-18): قارئ الإعدادات — متاح تزامنياً عند البناء
+      // (settingsService أُنشئ عند :97) فحقن المنشئ يكفي؛ setShaper القائم (:427/:440) لا يُمس.
+      settings: this.settings,
       shaper: null,
       fontsDir,
       onEvent: (job, kind) => {
@@ -196,6 +202,15 @@ export class ZenithBackend {
       }
       if ('maxRequestsPerRun' in safe && safe.maxRequestsPerRun !== null && !Number.isFinite(Number(safe.maxRequestsPerRun))) {
         safe.maxRequestsPerRun = null;
+      }
+      // P15 (C01-9 · B01-5 · B04-ب(2) — تعارض #7 محسوم دمجاً): بوابة قيمة سياسة
+      // الأرقام — رفض صوت للرقعة كاملة (لا تطهير صامت بنمط budgetUsd أعلاه —
+      // تضارب مقصود موثق: قيمة enum فاسدة «نجاح منحرف» صنف NEW-03-03). الرسالة
+      // قالب B04-ب(2) الحرفي بالقيمة والقائمة المسموحة؛ الشكل AiError من B01-5.
+      // (لا يُضاف عضو إلى اتحاد AiErrorCode — خارج جدول C01 §5؛ userMessage
+      // يعرضها بصيغة الكود:الرسالة، ومفتاح error.digitPolicy (S18) للعرض المنقول.)
+      if ('digitPolicy' in safe && !isDigitPolicy(safe.digitPolicy)) {
+        throw new AiError('AI_PROVIDER_ERROR', `DIGIT_POLICY_INVALID: قيمة سياسة الأرقام غير صالحة (${String(safe.digitPolicy)}) — المسموح: preserve | arabic-indic | western`, false);
       }
       const next = this.settings.set(safe);
       this.gateway.setConfig({ budgetUsd: next.budgetUsd, maxRequestsPerRun: next.maxRequestsPerRun });
@@ -339,6 +354,9 @@ export class ZenithBackend {
       const { db } = this.projects.openProject(proj.id);
       try {
         let applied = 0;
+        // P15 (C01-3أ · B06-ختم#2): ختم استيراد النصوص الشرطي — المصدر قارئ
+        // الإعدادات المتاح في الصنف نفسه (ipc.ts:138 — نفس صنف بوابة الإنفاق).
+        const digitPolicy = this.settings.get().digitPolicy ?? 'preserve';
         for (const e of payload.entries) {
           const page = (db.prepare(`SELECT * FROM pages WHERE chapter_id = ? ORDER BY sort_order`).all(payload.chapterId) as any[])
             .find((p) => p.sort_order === e.pageOrder - 1 || p.sort_order === e.pageOrder);
@@ -360,7 +378,8 @@ export class ZenithBackend {
             layerId,
             regionId: null,
             text: e.text,
-            style: { ...DEFAULT_TEXT_STYLE },
+            // P15 (C01-3أ · B06 §1): انتشار شرطي — الشكل الأمثل المقيس (الغياب ≡ preserve بالبت).
+            style: { ...DEFAULT_TEXT_STYLE, ...(digitPolicy !== 'preserve' ? { digitPolicy } : {}) },
             renderedAt: null,
           });
           applied++;

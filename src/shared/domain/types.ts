@@ -334,7 +334,11 @@ export interface AgentState {
  *  قناتي الوكيل (reviewQueue التفاعلي) والأنابيب (jobEvent warn الدفعي —
  *  قارئه في 19/20). البادئات النصية OVERFLOW_GEO:/OVERFLOW_INK:/
  *  MINFONT_FLOOR:/SHAPE_INVALID: مستقرة بعقد للمرحلة 20 (B06). */
-export type BubbleFlagCode = 'OVERFLOW_GEO' | 'OVERFLOW_INK' | 'FLOOR_REACHED' | 'SHAPE_INVALID' | 'EFFECTS_INVALID';
+// P15 (C01-9 · B04-ج): العضو السادس — توفو CJK بلا خط يغطيه (قناة الوكيل كانت
+// صامتة تماماً لres.tofu — B04: \.tofu لا يقابل zenithAgent إطلاقاً — وهي أخطر
+// موضع لأن P15 نفسه يرفع احتمال CJK). الأعضاء الخمسة القائمة بلا تحريك (اختبارات
+// agent.test.ts:352-355 تثبت 4 منها حرفياً).
+export type BubbleFlagCode = 'OVERFLOW_GEO' | 'OVERFLOW_INK' | 'FLOOR_REACHED' | 'SHAPE_INVALID' | 'EFFECTS_INVALID' | 'CJK_FONT_MISSING';
 
 export interface AgentDecision {
   id: string;

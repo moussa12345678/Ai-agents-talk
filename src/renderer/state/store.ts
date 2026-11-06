@@ -92,6 +92,9 @@ export const useStore = create<AppState>((set, get) => {
       maxRequestsPerRun: null,
       defaultMode: 'editing',
       devMockProvider: true,
+      // P15 (C01-3 · B01-13): literal الإعدادات — اتحاد AppSettings المغلق يجرد
+      // نقاط الختم بالمترجم (كسر ترجمة إيجابي مقصود؛ يُحل مع موك app.test.tsx بنفس الالتزام).
+      digitPolicy: 'preserve',
     },
     locale: 'ar',
     tab: 'home',
@@ -197,12 +200,18 @@ export const useStore = create<AppState>((set, get) => {
         origin: 'user',
         bbox: { x, y, w: Math.min(360, page.width * 0.35), h: 130 },
       };
+      // P15 (C01-3أ · B06-ختم#3): سياسة المستخدم عند الإنشاء — من متجر الإعدادات
+      // (get() داخل منشئ المتجر؛ النوع non-optional بعد S05 فال?? تحوط للموكات الجزئية).
+      const policy = get().settings.digitPolicy ?? 'preserve';
       const tb: TextBlock = {
         id: `tb:${id}`,
         layerId: id,
         regionId: null,
         text: '',
-        style: { ...DEFAULT_TEXT_STYLE },
+        // P15 (C01-3أ · B06-ختم#3): ختم كتل المستخدم عند الإنشاء — المصدر متجر
+        // الإعدادات عبر get() المتاح في النطاق (لا useStore.getState الخارجي).
+        // شرطي كنظيريه S09/S10؛ يصل DB عبر applyPageState (projectService.ts:399).
+        style: { ...DEFAULT_TEXT_STYLE, ...(policy !== 'preserve' ? { digitPolicy: policy } : {}) },
         renderedAt: null,
       };
       const before = { layers, textBlocks };

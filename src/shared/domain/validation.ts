@@ -5,6 +5,8 @@
 // NEW-03-02 (نص فارغ يصغّر الخط ويُحفظ)، NEW-03-03 (قيم معدومة «نجاح» منحرف).
 
 import { hasVisibleInk } from './unicode';
+// P15 (C01-9 · B01-9): بوابة قيمة سياسة الأرقام — الوحدة النقية المشتركة (CP0 · S01).
+import { isDigitPolicy } from './digits';
 
 export type ValidationIssueCode =
   | 'BOX_NOT_FINITE'
@@ -35,7 +37,10 @@ export type ValidationIssueCode =
   | 'FONT_WEIGHT_INVALID'
   | 'PADDING_INVALID'
   | 'PADDING_EXCEEDS_BOX'
-  | 'KASHIDA_FIELDS_INVALID';
+  | 'KASHIDA_FIELDS_INVALID'
+  // P15 (C01-7/9 · B03 جدول صف 3): بوابتا enum الجديدتان — نمط KASHIDA_FIELDS_INVALID
+  | 'DIGIT_POLICY_INVALID'
+  | 'ORIENTATION_INVALID';
 
 export interface ValidationIssue {
   code: ValidationIssueCode;
@@ -94,6 +99,9 @@ export interface TextStyleNumericInput {
   padding?: unknown;
   kashidaMaxPerWord?: unknown;
   kashidaMaxPerLine?: unknown;
+  // P15 (C01-7/9): مدخلا البوابتين — نمط kashidaMaxPerWord (صفوف DB/IPC غير موثوقة)
+  digitPolicy?: unknown;
+  orientation?: unknown;
 }
 
 /** التحقق من هندسة الصندوق — يغلق NEW-03-01 (NaN/Infinity/معدوم) */
@@ -163,6 +171,16 @@ export function validateStyleFields(style: TextStyleNumericInput): ValidationIss
   }
   if (style.direction !== undefined && style.direction !== 'rtl' && style.direction !== 'ltr') {
     issues.push({ code: 'DIRECTION_INVALID', field: 'direction' });
+  }
+  // P15 (C01-9 · B01-9): بوابة قيمة سياسة الأرقام — نمط direction الحرفي أعلاه:
+  // الرفض مصنَّفاً لا السقوط الصامت (نقض مقصود موثق لتوصية B04-ب(1) — انتظام
+  // بوابات enum الثلاث القائمة align/direction/fallbacks؛ C01-9).
+  if (style.digitPolicy !== undefined && !isDigitPolicy(style.digitPolicy)) {
+    issues.push({ code: 'DIGIT_POLICY_INVALID', field: 'digitPolicy' });
+  }
+  // P15 (C01-7 · B03): بوابة الاتجاه الرأسي — نفس المنوال (الغياب = أفقي).
+  if (style.orientation !== undefined && style.orientation !== 'horizontal' && style.orientation !== 'vertical') {
+    issues.push({ code: 'ORIENTATION_INVALID', field: 'orientation' });
   }
   // PHASE 10 (S4-004): سلسلة الخطوط الاحتياطية — مصفوفة سلاسل (عائلات/مسارات)
   const fbs = style.fallbacks;

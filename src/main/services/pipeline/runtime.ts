@@ -3,7 +3,8 @@
 import type { Database as SqliteDB } from 'better-sqlite3';
 import type { JobRecord, StepId } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
-import type { PipelineRunRequest } from '@shared/contracts/ipc';
+// P15 (C01-3أ · B01-7): عقد الإعدادات لعضو deps الاختياري (S08).
+import type { AppSettings, PipelineRunRequest } from '@shared/contracts/ipc';
 import { AiError } from '../ai/errors';
 import { decideInpaint, DEFAULT_INPAINT_BUDGET } from '../ai/inpaintPolicy';
 import { newId } from '../../db/database';
@@ -19,6 +20,12 @@ import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import type { TextEffectStack } from '@shared/editor/ballon';
 import { FontRegistry } from '../typesetting/fontRegistry';
 import { deriveDetectionPolygon } from '../editor/maskOps';
+// P15 (C01-11 · B07): خريطة language→script الموحدة — توحيد السطرين المتطابقين (DRY — B05-خطر-5).
+import { scriptOf } from '@shared/domain/script';
+// P15 (C01-9 · B04-أ): اشتقاق علم تحويل الأرقام (قبل/بعد بالوحدة النقية) — لا WASM.
+import { applyDigitPolicy, digitSystemCounts, type DigitPolicy } from '@shared/domain/digits';
+// P15 (F03-2/G04): fontTried يحمل مسارات مطلقة متغيرة بالآلة — basename للعرض.
+import { basename } from 'node:path';
 import { ExportService } from '../export/exportService';
 import { createJobRecord, Orchestrator } from './orchestrator';
 import { pipelineFor } from './definitions';
@@ -35,6 +42,10 @@ export interface PipelineRuntimeDeps {
   shaper: ShapingService | null;
   /** PHASE 10 (S4-003): سجل الخطوط — حل fontFamily من طرف إلى طرف */
   fontRegistry?: FontRegistry;
+  /** P15 (C01-3 · B01-7): قارئ إعدادات اختياري — سياسة الأرقام عند ختم الإنشاء
+   *  حصراً (المحرك يبقى أعمى عن AppSettings — نقاء ADR-0016). اختياري النوع كي
+   *  لا تتطلب الاختبارات المباشرة للأنبوب قاعدة إعدادات (نمط fontRegistry القائم). */
+  settings?: { get(): AppSettings };
   fontsDir: string;
   onEvent?: (job: JobRecord, kind: string, data: Record<string, unknown>) => void;
   persistEvent?: (projectId: string, jobId: string, kind: string, data: Record<string, unknown>) => void;
@@ -250,7 +261,8 @@ export class PipelineRuntime {
                 polygon: deriveDetectionPolygon(bbox),
                 // بيانات النص المصدر يابانية عادة — الاتجاه للسكربت الأصلي لا للترجمة
                 direction: r.language === 'ar' ? 'rtl' : 'ltr',
-                script: r.language === 'ar' ? 'arabic' : r.language === 'en' ? 'latin' : 'cjk',
+                // P15 (C01-11): scriptOf النقية — تصحح السماح المقلوب (mixed/unknown كانت تسقط cjk).
+                script: scriptOf(r.language),
                 orientation: r.orientation,
                 language: r.language,
                 bubbleId: null,
@@ -481,6 +493,11 @@ export class PipelineRuntime {
             .prepare(`SELECT * FROM translations WHERE status = 'draft' ORDER BY created_at`)
             .all() as any[];
           const existingRegionIds = new Set(blocks.map((b) => b.regionId));
+          // P15 (C01-3أ · B01-8): سياسة الأرقام من الإعدادات عند الإنشاء حصراً —
+          // عقد الأسبقية B01: حقل الكتلة يغلب عند التنضيد، ولا يُعاد ختم القديم
+          // أبداً بتغيير الإعداد. الختم شرطي إلزامي: تجسيد 'preserve' يحرّك styleHash
+          // بلا رسم مختلف (قياس B03 §2/C02 §12: 52cfbe4c مقابل c79bc61b).
+          const digitPolicy = this.deps.settings?.get().digitPolicy ?? 'preserve';
           for (const tr of translations) {
             if (existingRegionIds.has(tr.region_id)) continue;
             const region = projects.getRegions(db, pageId).find((r) => r.id === tr.region_id);
@@ -503,7 +520,8 @@ export class PipelineRuntime {
               regionId: tr.region_id,
               text: tr.arabic_text,
               // STAGE 04 · PHASE 05: مصدر وحيد للنمط الافتراضي — كان حرفياً مكرراً هنا (S4-003 جزئياً)
-              style: { ...DEFAULT_TEXT_STYLE },
+              // P15 (C01-3أ): ختم شرطي — الانتشار الشرطي يحفظ «الغياب ≡ undefined بالبت».
+              style: { ...DEFAULT_TEXT_STYLE, ...(digitPolicy !== 'preserve' ? { digitPolicy } : {}) },
               renderedAt: null,
             });
             db.prepare(`UPDATE translations SET status = 'approved' WHERE id = ?`).run(tr.id);
@@ -597,8 +615,43 @@ export class PipelineRuntime {
                 `كتلة ${b.id}: توفو ${res.tofu.count} (${res.tofu.codepoints.map((c) => 'U+' + c.toString(16).toUpperCase()).join(' ')})`,
               );
             }
+            // P15 (C01-9 · B04-ج · F03/G04): بوق السبب فوق بوق العرض — توفو CJK (Han
+            // U+4E00-9FFF + Kana U+3040-30FF حصراً؛ Hangul مستثنى بقرار مقصود:
+            // إنذار «أضف خط CJK» بعد إضافته كاذب — B04-خطر-3). مرة لكل كتلة بجوار
+            // سطر التوفو القائم (منوال تعايش GEO/INK) — لا إعادة كتابته. الرقمان
+            // منفصلان: cjkCount نقاط كود فريدة · tofuCount غليفات (F03-3)؛
+            // fontTried بbasename لا المسار المطلق (F03-2 — قابل للتثبيت عبر الآلات).
+            if (res.tofu) {
+              const cjk = res.tofu.codepoints.filter(
+                (c) => (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3040 && c <= 0x30ff),
+              );
+              if (cjk.length > 0) {
+                invalidWarnings.push(
+                  `CJK_FONT_MISSING:كتلة ${b.id}: ${cjk.length} محرفاً CJK بلا خط يغطيها (جرّب: ${res.tofu.fontTried.map((f) => basename(f)).join('، ')}) — ستُصدَّر ${res.tofu.count} مربع توفو؛ أضف عائلة CJK إلى سلسلة الاحتياط أو مجلد الخطوط`,
+                );
+              }
+            }
             if (res.fontWarnings?.length) {
               invalidWarnings.push(`كتلة ${b.id}: ${res.fontWarnings.join('؛ ')}`);
+            }
+            // P15 (C01-9 · B04-أ · F03/G04): شفافية تحويل الأرقام — قناة job_events
+            // 'warn' فقط (لا reviewQueue: إعداد صريح من المستخدم لا عيب مراجعة —
+            // إدخاله يكرر العلم لكل كتلة ويدفن أعلام FLOOR_REACHED). n>0 حصراً —
+            // كتلة بلا أرقام محوّلة = صمت. n = |Δwestern| حصراً (F03-1: جمع الحوضين
+            // يزدوج — «5→0» + «0→5» = 10 لمحوَّل فعليّ 5). الاشتقاق من حقل الكتلة
+            // (لا إعداد الإنشاء — عقد الأسبقية B01: ما رسمه المحرك فعلاً هو المُعلَن).
+            const policy = (b.style as { digitPolicy?: DigitPolicy }).digitPolicy ?? 'preserve';
+            if (policy !== 'preserve') {
+              const cntBefore = digitSystemCounts(b.text);
+              const cntAfter = digitSystemCounts(applyDigitPolicy(b.text, policy));
+              const n = Math.abs(cntBefore.western - cntAfter.western);
+              if (n > 0) {
+                const from = policy === 'arabic-indic' ? 'الغربية (0-9)' : 'الهندية (٠-٩)';
+                const to = policy === 'arabic-indic' ? 'الهندية (٠-٩)' : 'الغربية (0-9)';
+                invalidWarnings.push(
+                  `DIGIT_POLICY_APPLIED:كتلة ${b.id}: حوّل التنضيد ${n} رقماً (${from}→${to}) وفق digitPolicy=${policy} — النص المخزن لم يُمسّ؛ عطّل السياسة من لوحة الخصائص لعرض الأصل`,
+                );
+              }
             }
             // PHASE 13 (E03/B05): خيط الفيض — لا فيض صامت على أي مسار (قبول #12):
             // OVERFLOW_GEO (هندسي — يقيس على الشريط المشتق/الافتراضي) ·

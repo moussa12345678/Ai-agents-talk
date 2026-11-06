@@ -41,6 +41,21 @@ export function SettingsPage() {
     toast('ok', 'تم التحديث');
   };
 
+  // P15-C04 (§3 · B01 نقطة 11): سياسة الأرقام الافتراضية — تُستشار عند إنشاء
+  // الكتل الجديدة فقط (عقد الأسبقية B01: لا ختم رجعي للقديم أبداً).
+  // P15-F04 (الثغرة 1): حماية النداء — بوابة S07 ترمي AiError على القيمة الفاسدة
+  // فالوعد المرفوض غير المعالَج يصمت أمام المستخدم؛ try/catch بنمط السابقة نفسها
+  // في الملف (:294/:323 — toast('error', (e as Error).message)).
+  const setDigitPolicy = async (digitPolicy: 'preserve' | 'arabic-indic' | 'western') => {
+    try {
+      await win.zenith.settingsSet({ digitPolicy });
+      useStore.setState({ settings: { ...settings, digitPolicy } });
+      toast('ok', 'تم التحديث');
+    } catch (e) {
+      toast('error', (e as Error).message);
+    }
+  };
+
   const kindDefaults = (kind: string) => PROVIDER_KINDS.find((k) => k.kind === kind) ?? PROVIDER_KINDS[1]!;
 
   return (
@@ -61,6 +76,16 @@ export function SettingsPage() {
           <option value="full-auto">{t('settings.autonomy.full', locale)}</option>
           <option value="ai-assisted">{t('settings.autonomy.assisted', locale)}</option>
           <option value="manual">{t('settings.autonomy.manual', locale)}</option>
+        </select>
+      </div>
+      {/* P15-C04 (§3 · FR-T4-011): صف سياسة الأرقام — بنمط صف autonomy حرفياً
+          (المفاتيح المنقّطة — حسم C01-10/C05-2، لا المسطّحة B04/C04 الأصلية). */}
+      <div className="row">
+        <label>{t('settings.digitPolicy', locale)}:</label>
+        <select value={settings.digitPolicy} onChange={(e) => void setDigitPolicy(e.target.value as 'preserve' | 'arabic-indic' | 'western')}>
+          <option value="preserve">{t('settings.digitPolicy.preserve', locale)}</option>
+          <option value="arabic-indic">{t('settings.digitPolicy.arabicIndic', locale)}</option>
+          <option value="western">{t('settings.digitPolicy.western', locale)}</option>
         </select>
       </div>
       <div className="row">

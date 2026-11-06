@@ -428,3 +428,122 @@ describe('ZenithAgent — PHASE 11: تقارب ملاءمة الفقاعة عل�
     expect(r2.savedPad).toEqual(r1.savedPad); // لا طيّ للحشية — userPad كما هو
   });
 });
+
+describe('ZenithAgent — PHASE 15 (S17 · FR-T4-011 · CP4): استهلاك res.tofu — علم CJK_FONT_MISSING في reviewQueue', () => {
+  // الكتلة اليابانية (F03 §4 مقيسة): 20 محرفاً — كلها توفو بخط عربي (هي تُكرر
+  // فـ19 نقطة فريدة): tofuCount=20 غليفات ≠ cjkCount=16 نقطة∩(Han+Kana) — وعلامات
+  // الترقيم CJK (、U+3001 · 。U+3002 · ！U+FF01) خارج نطاق كشف S17 أصلاً.
+  const JP = 'こんにちは、世界！今日は良い天気ですね。';
+
+  it('bubble-fit على منطقة يابانية بسلسلة صريحة فارغة (fallbacks:[]) → علم CJK_FONT_MISSING:منطقة reg-jp بالسطر الحرفي — والعلم مستقل عن الملاءمة (الكتلة تلائم عند 18: بنمط SHAPE_INVALID إعلان دائماً لا يوقف)', async () => {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
+    const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
+    const mock = registry.list().find((p) => p.id === 'mock')!;
+    registry.upsert({ ...mock, enabled: true });
+    const gateway = new AiGateway(registry, new InMemoryUsageStore(), { timeoutMs: 5000, maxAttempts: 1, budgetUsd: null, maxRequestsPerRun: null });
+    const runner: PipelineRunner = {
+      run: async (req) => ({
+        id: 'job_s17', projectId: meta.id, chapterId: null, pageIds: req.pageIds ?? [],
+        pipeline: req.pipeline, mode: 'editing', status: 'completed', steps: [],
+        currentStep: null, currentPageId: null, progress: { done: 1, total: 1 }, error: null,
+        startedAt: new Date().toISOString(), endedAt: new Date().toISOString(),
+      }),
+      control: async () => ({}) as any,
+    };
+    const agent = new ZenithAgent(ctx.projects, gateway, runner, join(process.cwd(), 'resources', 'fonts'));
+
+    // منطقة يابانية بلا مضلع (هوية P12 — الشريط = bbox − {4,4,4,4}: it الأرضية :310-319)
+    const { db } = ctx.projects.openProject(meta.id);
+    const page = ctx.projects.listPages(db, chapterId)[0]!;
+    ctx.projects.upsertRegion(db, {
+      id: 'reg-jp', pageId: page.id, type: 'dialogue', bbox: { x: 60, y: 80, w: 300, h: 160 },
+      polygon: null, direction: 'ltr', script: 'cjk', orientation: 'horizontal', language: 'ja',
+      bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending',
+    });
+    const layerId = `${page.id}:txt:jp`;
+    ctx.projects.upsertLayer(db, {
+      id: layerId, pageId: page.id, kind: 'text', name: 'حوار ياباني', order: 10,
+      visible: true, opacity: 1, origin: 'user', bbox: { x: 60, y: 80, w: 300, h: 160 },
+    });
+    ctx.projects.upsertTextBlock(db, {
+      id: `tb:${layerId}`, layerId, regionId: 'reg-jp', text: JP,
+      // fallbacks:[] صريحة — عقد S13: بعد CP3 الغائبُ يُنقَذ بسلسلة SC الافتراضية
+      // فينطفئ العلم؛ المصفوفة الفارغة [] = قرار صريح بلا سلسلة ⇒ 20 توفو ⇒ علم.
+      style: { ...DEFAULT_TEXT_STYLE, fallbacks: [] } as never,
+      renderedAt: null,
+    });
+    db.close();
+
+    const res = await agent.executeCommand(
+      { intent: 'bubble-fit', scope: 'region', params: {} },
+      { projectId: meta.id, chapterId, pageId: page.id, regionId: 'reg-jp', raw: 'اجعل النص يلائم الفقاعة' },
+    );
+    expect(res.note).toContain('ملاءمة');
+
+    const review = agent.getState().reviewQueue;
+    // (1) النمط القائم :352-355 (startsWith + includes) — عقد التحقق E03 2-د
+    expect(review.some((q) => q.reason.startsWith('CJK_FONT_MISSING') && q.reason.includes('أضف خطاً صينياً'))).toBe(true);
+    // (2) السطر الحرفي كاملاً (B04-خطر-7) — بقيمة basename (تصحيح F03-تنبيه 2:
+    //     fontTried يحمل مساراً مطلقاً متغيراً بالآلة — غير قابل للتثبيت الحرفي)
+    expect(review.some((q) => q.reason === 'CJK_FONT_MISSING:منطقة reg-jp: CJK بلا خط في السلسلة (جرّب: NotoNaskhArabic-VF.ttf) — سيرسم 20 توفو؛ أضف خطاً صينياً')).toBe(true);
+    // (3) tofuCount=20 = عدّ الغليفات (F03-تنبيه 3: الرقم غليفات لا نقاط فريدة —
+    //     cjkCount=16 لا يظهر في علم الوكيل أصلاً، يثبّته مسبار المحاكاة)
+    expect(review.some((q) => q.reason.includes('سيرسم 20 توفو'))).toBe(true);
+    // (4) pageId صحيح — العلم مرتبط بصفحته (بنية الدفع :441-444)
+    expect(review.some((q) => q.pageId === page.id && q.reason.startsWith('CJK_FONT_MISSING'))).toBe(true);
+    // (5) الاستقلالية: العلم غير مشروط بـ!fit.fits (حقن S17 بين :435 و:436 — فوق
+    //     كتلة الفيض) — الكتلة تلائم عند 18 (F03 §4) فلا أعلام أخرى تجاوره
+    expect(review).toHaveLength(1);
+  });
+
+  it('سلبية: منطقة عربية خالصة تلائم → صفر أعلام CJK في reviewQueue (لا إنذار كاذب على العربية — res.tofu غائب بتغطية كاملة)', async () => {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
+    const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
+    const mock = registry.list().find((p) => p.id === 'mock')!;
+    registry.upsert({ ...mock, enabled: true });
+    const gateway = new AiGateway(registry, new InMemoryUsageStore(), { timeoutMs: 5000, maxAttempts: 1, budgetUsd: null, maxRequestsPerRun: null });
+    const runner: PipelineRunner = {
+      run: async (req) => ({
+        id: 'job_s17n', projectId: meta.id, chapterId: null, pageIds: req.pageIds ?? [],
+        pipeline: req.pipeline, mode: 'editing', status: 'completed', steps: [],
+        currentStep: null, currentPageId: null, progress: { done: 1, total: 1 }, error: null,
+        startedAt: new Date().toISOString(), endedAt: new Date().toISOString(),
+      }),
+      control: async () => ({}) as any,
+    };
+    const agent = new ZenithAgent(ctx.projects, gateway, runner, join(process.cwd(), 'resources', 'fonts'));
+
+    const { db } = ctx.projects.openProject(meta.id);
+    const page = ctx.projects.listPages(db, chapterId)[0]!;
+    ctx.projects.upsertRegion(db, {
+      id: 'reg-ar', pageId: page.id, type: 'dialogue', bbox: { x: 60, y: 80, w: 300, h: 160 },
+      polygon: null, direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar',
+      bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending',
+    });
+    const layerId = `${page.id}:txt:ar`;
+    ctx.projects.upsertLayer(db, {
+      id: layerId, pageId: page.id, kind: 'text', name: 'حوار عربي', order: 10,
+      visible: true, opacity: 1, origin: 'user', bbox: { x: 60, y: 80, w: 300, h: 160 },
+    });
+    ctx.projects.upsertTextBlock(db, {
+      id: `tb:${layerId}`, layerId, regionId: 'reg-ar', text: 'سلام',
+      style: { ...DEFAULT_TEXT_STYLE } as never,
+      renderedAt: null,
+    });
+    db.close();
+
+    const res = await agent.executeCommand(
+      { intent: 'bubble-fit', scope: 'region', params: {} },
+      { projectId: meta.id, chapterId, pageId: page.id, regionId: 'reg-ar', raw: 'اجعل النص يلائم الفقاعة' },
+    );
+    expect(res.note).toContain('ملاءمة');
+
+    // العربية الخالصة: لا gid-0 أصلاً ⇒ res.tofu غائب ⇒ شرط S17 الأول لا يتحقق.
+    // والكتلة تلائم عند 18 فلا علم فيض/أرضية — طابور مراجعة فارغ بالكامل.
+    const review = agent.getState().reviewQueue;
+    expect(review.every((q) => !q.reason.startsWith('CJK_FONT_MISSING'))).toBe(true);
+    expect(review).toHaveLength(0);
+  });
+});

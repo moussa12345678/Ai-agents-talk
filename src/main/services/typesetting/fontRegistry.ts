@@ -43,6 +43,11 @@ export interface FontResolution {
 const KNOWN_FAMILIES: Record<string, string> = {
   'Noto Naskh Arabic': 'NotoNaskhArabic-VF.ttf',
   'Noto Sans Arabic': 'NotoSansArabic-VF.ttf',
+  // P15 (C01-1 · B07 §التوصية · ADR-0017): خط CJK المضمّن — هان/كانا (أساسية+
+  // موسّعة) صفر توفو في 53 محرفاً مقيساً؛ الهانغول خارج تغطيته (توفو معلن —
+  // قرار KR مؤجل). أول كسر لقيد «صفر أسطر» في ADR-0016 — الشهادة تُعاد إنتاجها
+  // في ADR-0017 (نمط ADR-0016-CP1: الترخيص يهبط مع أول خرق معلَن في CP2).
+  'Noto Sans SC': 'NotoSansSC-Regular.ttf',
 };
 
 /** مطابقة مطبَّعة: قص + توحيد حالة/فراغات */

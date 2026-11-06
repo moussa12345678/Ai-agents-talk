@@ -66,6 +66,11 @@ export const ar = {
   'editor.align': 'المحاذاة',
   'editor.color': 'اللون',
   'editor.autofit': 'ملاءمة تلقائية',
+  // P15 (C01-10 · B04 §مفاتيح): تجاوز سياسة الأرقام لكل كتلة (لوحة الخصائص — C04 د10).
+  'editor.digitPolicy': 'سياسة الأرقام',
+  'editor.digitPolicy.preserve': 'إبقاء',
+  'editor.digitPolicy.arabicIndic': 'هندية ٠-٩',
+  'editor.digitPolicy.western': 'غربية 0-9',
   'editor.locked': 'مثبّتة (الوكيل لا يعدّلها)',
   'editor.importText': 'استيراد نصوص من ملف',
   'editor.selectLayer': 'اختر طبقة لعرض خصائصها',
@@ -77,6 +82,13 @@ export const ar = {
   'settings.autonomy.manual': 'يدوي',
   'settings.budget': 'سقف الإنفاق لكل تشغيلة (دولار، اتركه فارغاً بلا حد)',
   'settings.maxRequests': 'حد الطلبات لكل تشغيلة',
+  // P15 (C01-10 · B01 §i18n · FR-T4-011): سياسة نظام الأرقام — تسمية منقّطة
+  // بنمط settings.autonomy.full القائمة (حسم C01-10 لتعارض B04/C04 المسطّحة).
+  'settings.digitPolicy': 'سياسة نظام الأرقام عند التنضيد',
+  'settings.digitPolicy.preserve': 'إبقاء الأرقام كما وردت (بلا تحويل)',
+  'settings.digitPolicy.arabicIndic': 'تحويل إلى الأرقام الهندية (٠-٩)',
+  'settings.digitPolicy.western': 'تحويل إلى الأرقام الغربية (0-9)',
+  'settings.digitPolicy.hint': 'يُطبَّق عند التنضيد فقط — النص المخزَّن لا يُعدَّل أبداً؛ يُختم على الكتل الجديدة، ويمكن تجاوزه لكل كتلة من لوحة الخصائص.',
   'settings.providers': 'مزودو الذكاء السحابي',
   'settings.provider.add': 'إضافة مزود',
   'settings.provider.label': 'الاسم المعروض',
@@ -124,6 +136,8 @@ export const ar = {
   'error.aiBadResponse': 'رد غير مفهوم من المزود — أعد المحاولة أو غيّر المزود.',
   'error.aiVault': 'مخزن المفاتيح تالف أو غير قابل للقراءة — أعد إدخال المفتاح من الإعدادات.',
   'error.modeBlocked': 'هذه العملية غير متاحة في وضع التحرير فقط.',
+  // P15 (C01-9 · B04-ب(2)): رسالة بوابة قناة الإعداد (S07).
+  'error.digitPolicy': 'قيمة سياسة الأرقام غير صالحة — المسموح: preserve أو arabic-indic أو western',
   'export.title': 'تصدير',
   'export.format': 'الصيغة',
   'export.done': 'تم التصدير',
@@ -203,6 +217,11 @@ export const en: Record<MessageKey, string> = {
   'editor.align': 'Alignment',
   'editor.color': 'Color',
   'editor.autofit': 'Auto fit',
+  // P15 (C01-10 · B04 §مفاتيح): per-block digit policy override (properties panel — C04 د10).
+  'editor.digitPolicy': 'Digit policy',
+  'editor.digitPolicy.preserve': 'Preserve',
+  'editor.digitPolicy.arabicIndic': 'Arabic-Indic ٠-٩',
+  'editor.digitPolicy.western': 'Western 0-9',
   'editor.locked': 'Locked (agent will not modify)',
   'editor.importText': 'Import texts from file',
   'editor.selectLayer': 'Select a layer to edit its properties',
@@ -214,6 +233,12 @@ export const en: Record<MessageKey, string> = {
   'settings.autonomy.manual': 'Manual',
   'settings.budget': 'Spending cap per run (USD, empty = unlimited)',
   'settings.maxRequests': 'Request cap per run',
+  // P15 (C01-10 · B01 §i18n · FR-T4-011): dotted naming per existing settings.autonomy.full.
+  'settings.digitPolicy': 'Digit system policy (typesetting)',
+  'settings.digitPolicy.preserve': 'Preserve digits as typed (no conversion)',
+  'settings.digitPolicy.arabicIndic': 'Convert to Arabic-Indic digits (٠-٩)',
+  'settings.digitPolicy.western': 'Convert to Western digits (0-9)',
+  'settings.digitPolicy.hint': 'Applied at typesetting only — stored text is never modified; stamped onto new blocks, overridable per block in the properties panel.',
   'settings.providers': 'Cloud AI providers',
   'settings.provider.add': 'Add provider',
   'settings.provider.label': 'Display name',
@@ -261,6 +286,8 @@ export const en: Record<MessageKey, string> = {
   'error.aiBadResponse': 'Provider returned an invalid response — retry or switch.',
   'error.aiVault': 'Key vault is corrupted or unreadable — re-enter the key in settings.',
   'error.modeBlocked': 'This operation is unavailable in editing-only mode.',
+  // P15 (C01-9 · B04-ب(2)): settings-channel gate message (S07).
+  'error.digitPolicy': 'Invalid digit policy value — allowed: preserve, arabic-indic, western',
   'export.title': 'Export',
   'export.format': 'Format',
   'export.done': 'Exported',

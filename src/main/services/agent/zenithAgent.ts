@@ -22,6 +22,10 @@ import type { TextEffectStack } from '@shared/editor/ballon';
 import type { ProjectService } from '../projects/projectService';
 import * as engines from '../editor/engineDispatch';
 import { deriveDetectionPolygon } from '../editor/maskOps';
+// P15 (C01-11 · B07): خريطة language→script الموحدة — توحيد السطرين المتطابقين (DRY — B05-خطر-5).
+import { scriptOf } from '@shared/domain/script';
+// P15 (F03-2/G04): fontTried يحمل مسارات مطلقة متغيرة بالآلة — basename للعرض.
+import { basename } from 'node:path';
 import { newId } from '../../db/database';
 
 export const MAX_OP_RETRIES = 2;
@@ -189,7 +193,8 @@ export class ZenithAgent {
                     // عقد runtime.detect (مولد موحد في maskOps — J01).
                     polygon: deriveDetectionPolygon(bbox),
                     direction: r.language === 'ar' ? 'rtl' : 'ltr',
-                    script: r.language === 'ar' ? 'arabic' : r.language === 'en' ? 'latin' : 'cjk',
+                    // P15 (C01-11): scriptOf النقية — نفس مصدر الحقيقة الواحد للأنبوب والوكيل.
+                    script: scriptOf(r.language),
                     orientation: r.orientation,
                     language: r.language,
                     bubbleId: null,
@@ -432,6 +437,18 @@ export class ZenithAgent {
           // بـ!fit.fits — بنمط SHAPE_INVALID: إعلان دائماً لا يوقف).
           if (rawStack != null && stackVerdict != null && !stackVerdict.ok) {
             flags.push(`EFFECTS_INVALID:منطقة ${regionId}: سقطت كومة التأثيرات كلياً (${stackVerdict.issues[0]?.code ?? 'EFFECTS_ELEMENT_INVALID'} — ${stackVerdict.errors[0] ?? 'كومة غير صالحة'}) — رُسم النص بلا أي تأثير`);
+          }
+          // P15 (C01-9 · B04-ج · F03/G04): استهلاك res.tofu في الوكيل — علم السبب
+          // فوق بوق الأنبوب (يغلق فجوة التوفو الصامت في قناة الوكيل — B04-خطر-8).
+          // نطاق الكشف Han+Kana حصراً (Hangul مستثنى — إنذار كاذب بعد إضافة SC)؛
+          // fontTried بbasename لا المسار المطلق (F03-2)؛ tofuCount غليفات (F03-3).
+          if (res.tofu) {
+            const cjk = res.tofu.codepoints.filter(
+              (c) => (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3040 && c <= 0x30ff),
+            );
+            if (cjk.length > 0) {
+              flags.push(`CJK_FONT_MISSING:منطقة ${regionId}: CJK بلا خط في السلسلة (جرّب: ${res.tofu.fontTried.map((f) => basename(f)).join('، ')}) — سيرسم ${res.tofu.count} توفو؛ أضف خطاً صينياً`);
+            }
           }
           if (!fit.fits) {
             if (res.overflow) flags.push(`OVERFLOW_GEO:منطقة ${regionId}: النص يجاوز الشريط الكتابي المشتق (تكبير ×${fit.requiredScale.toFixed(3)})`);

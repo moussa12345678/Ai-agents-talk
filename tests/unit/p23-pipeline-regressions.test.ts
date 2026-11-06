@@ -13,6 +13,7 @@ import { ProviderRegistry } from '@main/services/ai/providerRegistry';
 import { MemoryVault } from '@main/services/ai/secureStore';
 import { createMockProvider } from '@main/services/ai/providers/mock';
 import type { AnyAiProvider, OcrRequest, OcrResponse } from '@shared/contracts/ai';
+import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import { makeContext, makeProjectWithPages, NASKH } from '../helpers/context';
 
 const FONTS = join(process.cwd(), 'resources', 'fonts');
@@ -554,5 +555,184 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
         }
       }
     } finally { db2.close(); }
+  }, 30000);
+});
+
+// ═══ P15-G04 (S16 · CP4 · FR-T4-011): خيوط QC للنص المختلط — إلحاق السقالة والdescribe ═══
+// ═══ السقالة الجديدة (تُنقل مع الdescribe عند الهبوط — لا نظير لها في الملف) ═══
+
+// بذر كتلة مستخدم في مسار editing: طبقة + كتلة بلا منطقة (الصندوق الافتراضي
+// 240×180 = page.width*0.4 × page.height*0.2 — runtime.ts:517) — نمط seedOverflowCase
+// (:357-372) بلا منطقة مقفولة، وطبقة/كتلة بنمط editing-only-flow:45-63.
+// الستامب (digitPolicy/fallbacks) يدخل style بنمط `as never` نفسه (:369) —
+// TextBlock.style يحمل superset وقت التشغيل (قراءة S16 الموضعية :965).
+function seedEditingBlock(
+  ctx: ReturnType<typeof makeContext>, db: Database, pageId: string, id: string,
+  text: string, style: Record<string, unknown> = {},
+): void {
+  ctx.projects.upsertLayer(db, { id: `l-${id}`, pageId, kind: 'text', name: `طبقة ${id}`, order: 3,
+    visible: true, opacity: 1, origin: 'user', bbox: null });
+  ctx.projects.upsertTextBlock(db, {
+    id: `tb-${id}`, layerId: `l-${id}`, regionId: null, text,
+    style: { fontFamily: 'Noto Naskh Arabic', fontSize: 18, bold: false, italic: false, align: 'center',
+      color: '#111111', outlineColor: null, outlineWidth: 0, lineHeight: 1.6, letterSpacing: 0,
+      direction: 'rtl', autofit: true, minFontSize: 10, ...style } as never,
+    renderedAt: null,
+  });
+}
+
+// إعداد أنبوب editing-mode: مشروع editing + صفحة واحدة + بوابة عارية (صفر مزود —
+// مسار editing لا يستدعي AI أصلاً — editing-only-flow:23-37) + runtime بنمط :25-32.
+async function setupEditing() {
+  const ctx = makeContext();
+  const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'editing' });
+  const gateway = new AiGateway(new ProviderRegistry(ctx.appDb, new MemoryVault()), new InMemoryUsageStore());
+  const runtime = new PipelineRuntime({
+    projects: ctx.projects, gateway, shaper: await ShapingService.create(NASKH), fontsDir: FONTS,
+  });
+  const { db } = ctx.projects.openProject(meta.id);
+  const pageId = ctx.projects.listPages(db, chapterId)[0]!.id;
+  return { ctx, meta, chapterId, pageId, runtime, db };
+}
+
+// تشغيل الأنبوب التفاعلي بالرقص القائم (editing-only-flow:129-141): الخطوة
+// التفاعلية تتوقف بانتظار المستخدم فتُستأنف بعد لحظة (تُتخطى آلياً — PL3-025).
+async function runEditingPipeline(runtime: PipelineRuntime, meta: { id: string }, chapterId: string) {
+  const jobPromise = runtime.run({
+    projectId: meta.id, chapterId, pageIds: null, pipeline: 'editing',
+    options: { runCleanup: false, runQc: true, exportFormat: 'png' },
+  });
+  jobPromise.catch(() => {}); // حراسة :136 — منع unhandled rejection قبل الاستئناف
+  await new Promise((r) => setTimeout(r, 150));
+  await runtime.control(runtime.lastJobId!, 'resume');
+  return jobPromise;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe('P15/FR-T4-011 (S16 · CP4): خيوط QC للنص المختلط — DIGIT_POLICY_APPLIED وCJK_FONT_MISSING في قناة jobEvent warn', () => {
+  // نصا القياس (F03 §1/§3 مقيسة): ARTHUR — western=5 (2,0,2,4,3) ⇒ n=5 ·
+  // MIXED — توفو 2 (U+4F60 U+597D — قياس A02 نفسه المستنسخ بالبت)
+  const ARTHUR = 'أسطورة الملك آرثر 2024 — الفصل 3';
+  const MIXED = 'عربي 123 你好 نص';
+
+  it('سياسة arabic-indic مختومة يدوياً على كتلة بأرقام غربية → DIGIT_POLICY_APPLIED:كتلة tb-digit-1 — القالب الحرفي كاملاً (n=5=|Δwestern| — تصحيح F03) والنص المخزن لم يُمسّ', async () => {
+    const { ctx, meta, chapterId, pageId, runtime, db } = await setupEditing();
+    // أقصر طريق للستامب (فجوة F03-5: mock لا يعيد أرقاماً هندية — الخيط غير قابل
+    // للاستثارة عبر مسار الترجمة): ختم digitPolicy على نمط الكتلة قبل التشغيل —
+    // S16 يقرأه من حقل الكتلة `(b.style as { digitPolicy?… })` (عقد الأسبقية B01).
+    seedEditingBlock(ctx, db, pageId, 'digit-1', ARTHUR, { digitPolicy: 'arabic-indic' });
+    db.close();
+    const job = await runEditingPipeline(runtime, meta, chapterId);
+    expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      // digitSystemCounts(ARTHUR) = {western:5} → بعد arabic-indic {western:0} ⇒
+      // n=|Δwestern|=5. صيغة C05 الحرفية (جمع الحوضين) تعطي 10 = ضعف المحوَّل —
+      // ممنوعة: هذا التثبيت هو ما يقنّن التصحيح (F03-تنبيه 1).
+      expect(blob).toContain('DIGIT_POLICY_APPLIED:كتلة tb-digit-1: حوّل التنضيد 5 رقماً (الغربية (0-9)→الهندية (٠-٩)) وفق digitPolicy=arabic-indic — النص المخزن لم يُمسّ؛ عطّل السياسة من لوحة الخصائص لعرض الأصل');
+      // سطر واحد لكل كتلة (لا تكرار داخل القائمة — B04-خطر-4)
+      expect(warnEvents(db2).flatMap((e) => e.warnings)
+        .filter((w) => w.startsWith('DIGIT_POLICY_APPLIED:كتلة tb-digit-1:'))).toHaveLength(1);
+      // النص عربي+أرقام بلا CJK ⇒ لا توفو ⇒ لا خيط سبب (تعايش الأعلام ليس تراكماً أعمى)
+      expect(blob).not.toContain('CJK_FONT_MISSING');
+      // «النص المخزن لم يُمسّ» — عقد القالب نفسه: roundtrip بالبت (F03 §1)
+      const block = ctx.projects.getTextBlocks(db2, pageId).find((b) => b.id === 'tb-digit-1')!;
+      expect(block.text).toBe(ARTHUR);
+      expect(block.renderedAt).not.toBeNull(); // نُضّدت فعلاً — الخيط رافق رنّاً حقيقياً
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('كتلة CJK بسلسلة صريحة فارغة (fallbacks:[]) → سطرا توفو+CJK_FONT_MISSING متعايشان (عرض/سبب — منوال GEO/INK) — الخيط يظل مشتعلاً حتى بعد CP3: المصفوفة الفارغة حاضنة فتُبطل السلسلة الافتراضية (عقد S13)', async () => {
+    const { ctx, meta, chapterId, pageId, runtime, db } = await setupEditing();
+    // fallbacks:[] صريحة — بعد CP3 (S13) الغائب يأخذ سلسلة SC الافتراضية فتنقذ
+    // CJK وينطفئ الخيط؛ المصفوفة الفارغة (الـ?? يتخطى undefined/null فقط — []
+    // حاضنة) = «قرار صريح بلا سلسلة» (نص S13) ⇒ توفو ⇒ الخيط. لا font_profiles
+    // في مشروع الاختبار فلا تُزاح السلسلة الصريحة (runtime.ts:521-524).
+    seedEditingBlock(ctx, db, pageId, 'cjk-1', MIXED, { fallbacks: [] });
+    db.close();
+    const job = await runEditingPipeline(runtime, meta, chapterId);
+    expect(job.status).toBe('completed'); // إعلان لا توقف (S4-004) — والتصدير يكمل رغم التوفو
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      // بوق العرض القائم (بلا إعادة كتابته — B04 §التكامل): 你=U+4F60 好=U+597D
+      expect(blob).toContain('كتلة tb-cjk-1: توفو 2 (U+4F60 U+597D)');
+      // بوق السبب الجديد بجواره — بقيم F03 المصححة: basename لا المسار المطلق
+      // (fontTried يحمل مساراً آلياً متغيراً بالآلة — F03-تنبيه 2)
+      expect(blob).toContain('CJK_FONT_MISSING:كتلة tb-cjk-1: 2 محرفاً CJK بلا خط يغطيها (جرّب: NotoNaskhArabic-VF.ttf) — ستُصدَّر 2 مربع توفو؛ أضف عائلة CJK إلى سلسلة الاحتياط أو مجلد الخطوط');
+      // كل سطر مرة واحدة لكل كتلة (لا ازدواج — B04-خطر-4)
+      expect(warnEvents(db2).flatMap((e) => e.warnings)
+        .filter((w) => w.startsWith('CJK_FONT_MISSING:كتلة tb-cjk-1:'))).toHaveLength(1);
+      // الكتلة بلا digitPolicy ⇒ preserve ⇒ صمت الخيط الرقمي (سلبية داخلية)
+      expect(blob).not.toContain('DIGIT_POLICY_APPLIED:كتلة tb-cjk-1');
+      // التصدير أنتج الملف رغم التوفو (F03 §1: «التصدير لا يفشل على توفو أبداً»)
+      expect(existsSync(join(meta.dirPath, 'work', 'export', '0001.png'))).toBe(true);
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('سلبية (E03 2-د ②): عربية خالصة بسياسة ≠preserve وبلا أرقام → n=0 ⇒ صمت تام — صفر خيوط digit/CJK', async () => {
+    const { ctx, meta, chapterId, pageId, runtime, db } = await setupEditing();
+    seedEditingBlock(ctx, db, pageId, 'quiet-1', 'نص عربي خالص بلا أرقام إطلاقاً', { digitPolicy: 'arabic-indic' });
+    db.close();
+    const job = await runEditingPipeline(runtime, meta, chapterId);
+    expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      expect(blob).not.toContain('DIGIT_POLICY_APPLIED'); // n=0 ⇒ الشرط الثاني لا يتحقق — «كتلة بلا أرقام محوّلة = صمت»
+      expect(blob).not.toContain('CJK_FONT_MISSING');     // لا CJK ⇒ لا توفو ⇒ لا خيط سبب
+      expect(blob).not.toContain('tb-quiet-1');           // بلا أي سطر يحمل معرّفها — نمط it الاستقلالية :528
+    } finally { db2.close(); }
+  }, 30000);
+
+  it('سلبية الهانغول (B04-خطر-3 · E03 2-د ④): توفو 3 معلَن من بوق العرض لكن cjkCount=0 ⇒ CJK_FONT_MISSING لا يُطلق (إنذار «أضف خط CJK» كاذب ممنوع)', async () => {
+    const { ctx, meta, chapterId, pageId, runtime, db } = await setupEditing();
+    // هانغول خارج نطاقي كشف S16 (Han U+4E00-9FFF + Kana U+3040-30FF حصراً):
+    // 국=U+AD6D · 어=U+C5B4 · 한=U+D55C (تصاعدياً — codepoints تُفرز رقمياً :1024).
+    seedEditingBlock(ctx, db, pageId, 'hangul-1', 'عربي 한국어 عربي', { fallbacks: [] });
+    db.close();
+    const job = await runEditingPipeline(runtime, meta, chapterId);
+    expect(job.status).toBe('completed');
+    const { db: db2 } = ctx.projects.openProject(meta.id);
+    try {
+      const blob = warnBlob(db2);
+      // بوق العرض يعلن (S4-004 لا استثناء للهانغول) — بقيمة مقيسة F03 §2
+      expect(blob).toContain('كتلة tb-hangul-1: توفو 3 (U+AD6D U+C5B4 U+D55C)');
+      // بوق السبب صامت: codepoints∩(Han+Kana) = ∅ — النطاق مقصود ضيّقاً (قرار B04)
+      expect(blob).not.toContain('CJK_FONT_MISSING');
+    } finally { db2.close(); }
+  }, 30000);
+});
+
+// ═══ P15-H03 (سد فجوة القتل): الأنبوب يختم شرطياً — توكيد مستقل عن settings-service ⑥ ═══
+// الطفرة المكتسبة (H03): الختم غير الشرطي digitPolicy دائماً ⇒ تجسيد preserve ⇒
+// بصمة كل كتلة جديدة تنزاح 52cfbe4c ≠ c79bc61b بلا رسم مختلف (فخ B03 §2/C02 §12).
+// الحارس الوحيد اليوم settings-service ⑥-أ (فرع settings المحقون) — هذا التوكيد
+// يغطي الفرع المكمل: بلا settings محقونة أصلاً (الفرع الاحتياطي ?? 'preserve').
+// ═══════════════════════════════════════════════════════════════════════════════
+describe('P15/FR-T4-011 (H03 · سد فجوة القتل): الختم الشرطي لأنبوب الترجمة — نمط الكتلة المولدة من pipelineRun', () => {
+  it('بلا settings محقونة (الفرع الاحتياطي preserve): style العمود ≡ JSON.stringify(DEFAULT_TEXT_STYLE) بالبت — صفر مفتاح digitPolicy (52cfbe4c الفخ محظور)', async () => {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
+    const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
+    enableMock(registry);
+    const gateway = new AiGateway(registry, new InMemoryUsageStore(), {
+      timeoutMs: 5000, maxAttempts: 1, budgetUsd: null, maxRequestsPerRun: null,
+    });
+    // بلا settings في deps ⇒ runtime.ts:500 `?.get() ?? 'preserve'` ⇒ الفرع الاحتياطي
+    const runtime = makeRuntime(ctx, gateway, await ShapingService.create(NASKH));
+    const job = await runtime.run(runReq(meta, chapterId));
+    expect(job.status).toBe('completed');
+    const { db } = ctx.projects.openProject(meta.id);
+    try {
+      const rows = db.prepare(`SELECT style FROM text_blocks`).all() as { style: string }[];
+      expect(rows.length).toBeGreaterThan(0); // mock أنشأ مسودات ⇐ الأنبوب أنشأ كتلاً منها
+      for (const r of rows) {
+        expect(r.style).toBe(JSON.stringify(DEFAULT_TEXT_STYLE)); // الختم الشرطي لا يجسّد preserve
+        expect(r.style).not.toContain('digitPolicy'); // الفخ محظور — بصمة الكتل القائمة c79bc61b
+      }
+    } finally { db.close(); }
   }, 30000);
 });

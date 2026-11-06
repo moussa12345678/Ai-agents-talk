@@ -54,6 +54,22 @@ alongside; `electron-builder.yml` includes `resources/fonts/**/*`. OFL §2 expli
 software, including commercial. No RFN declared in either header. **Compliant as-is** (continue to never sell
 fonts standalone; keep license texts next to files; unmodified files keep RFN obligations moot).
 
+
+### 4.1-bis CJK fallback bundled in Phase 15 (verified compliant)
+`resources/fonts/`: **NotoSansSC-Regular.ttf (10,595,936 B = 10.11 MiB), SIL OFL 1.1** ("Copyright 2014-2021
+Adobe (https://www.adobe.com/), with Reserved Font Name 'Source'."), sha256
+`4f06173a48466b1060724bf8490fcbef3883b706c04d19446b55f0e3982ce732` — byte-identical to the official system
+OFL font (/usr/share/fonts/truetype/chinese/NotoSansSC-Regular.ttf; license verified from the binary's own
+name tables, nameID 13 = SIL OFL 1.1). Full OFL text shipped alongside (`OFL-SC.txt`, 4,390 B — Adobe
+copyright header from nameID 0 + OFL 1.1 body byte-identical to `OFL-Naskh.txt`); `electron-builder.yml`
+includes `resources/fonts/**/*` (zero build changes). OFL §2 explicitly permits bundling with any software,
+including commercial. **RFN "Source" IS declared — unlike the Arabic pair:** the unmodified file keeps RFN
+obligations moot, but any subsetting/modification would oblige dropping the RFN and renaming (OFL §1/§2 +
+FAQ) — the measured reason the full, unmodified 10.11 MiB file ships (open-manga corpus + no subsetting
+toolchain; P15-B07/D05 decision under ADR-0017). Known declared limits: Hangul is not covered (declared tofu
+pending a separate KR decision); Han renders in CN-style glyph forms (documented typographic deviation, not
+tofu). **Compliant as-is** (continue to never sell fonts standalone; keep license text next to the file;
+guard = `tests/unit/fonts-manifest.test.ts`).
 ### 4.2 Vision-document fonts — **BLOCKED (do not bundle)**
 - **Felfel**: commercial Ruq'ah display face by Abdo Mohamed / foundry Boharat (boharat.com/felfel — live paid
   product page; also myfonts.com). Aggregator copies (arfonts.net) grant no rights. **Proprietary — excluded.**
@@ -62,6 +78,7 @@ fonts standalone; keep license texts next to files; unmodified files keep RFN ob
   excluded absent written permission.**
 
 ### 4.3 Recommended Stage-4 bundle set (all OFL-1.1, all bundle-safe — Phase 10 input)
+CJK fallback: Noto Sans SC bundled in Phase 15 (OFL, RFN "Source" — see §4.1-bis); JP/KR remain later.
 1. Noto Naskh Arabic VF *(have — default dialogue)* · 2. Noto Sans Arabic VF *(have — modern dialogue)* ·
 3. **Amiri** (aliftype/amiri; static ×4; narration + best-in-class tashkeel) · 4. **Cairo VF** ([slnt,wght] —
 dialogue+SFX) · 5. **Tajawal** (statics; clean bubbles) · 6. **Noto Kufi Arabic VF** (titles/SFX) ·

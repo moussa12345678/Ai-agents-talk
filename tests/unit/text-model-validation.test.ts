@@ -13,6 +13,9 @@ import {
 import { ShapingService } from '@main/services/typesetting/shaping';
 import { TextLayoutEngine } from '@main/services/typesetting/layout';
 import { NASKH } from '../helpers/context';
+// P15 (S04 · C01-9): بوابتا enum الجديدتان + كناري بصمات الغرس — D03 additions.
+import { buildCacheKey } from '@shared/typesetting/model';
+import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 
 describe('validateTextBox — هندسة الصندوق (NEW-03-01)', () => {
   it('يرفض NaN وInfinity لكل بعد بكود BOX_NOT_FINITE', () => {
@@ -160,8 +163,8 @@ describe('engine.layout — الناتج المصنَّف على الحدود (�
     if (res.kind === 'ok') {
       expect(res.lines.length).toBe(1);
       expect(res.cacheKey).toBeDefined();
-      // PHASE 11: الترقية stage4-1.4.0 — كسر الأسطر UAX#14 غيّر مواضع اللف لنفس المفتاح
-      expect(res.cacheKey!.engineVersion).toBe('stage4-1.4.0');
+      // PHASE 11→15: الترقية stage4-1.5.0 — كسر الأسطر UAX#14 غيّر مواضع اللف لنفس المفتاح
+      expect(res.cacheKey!.engineVersion).toBe('stage4-1.5.0');
     }
   });
   it('نص بمحارف تحكم ممنوعة → invalid بمشكلة مصنفة', async () => {
@@ -224,5 +227,97 @@ describe('engine.layout — الناتج المصنَّف على الحدود (�
     }
     const okLine = await engine.layout('سلام', { w: 300, h: 100 }, { fontSize: 20, align: 'justify', kashidaMaxPerLine: 64 });
     expect(okLine.kind).toBe('ok');
+  });
+
+  it('PHASE 15 (S04 · C01-9): بوابة digitPolicy — قيمة غير تعدادية → DIGIT_POLICY_INVALID مصنَّفاً (رفض لا سقوط)', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    // الحالة الحرفية من S04: 'roman' — إعلان واحد {code, field} بلا إضافات (سقوط قالب B04-ب(1) بحسم C01-9)
+    const dp = await engine.layout('السعر 123.45 دولار', { w: 300, h: 100 }, { fontSize: 18, digitPolicy: 'roman' as never });
+    expect(dp.kind).toBe('invalid');
+    expect(dp.kind === 'invalid' && dp.issues).toEqual([{ code: 'DIGIT_POLICY_INVALID', field: 'digitPolicy' }]);
+    // قيم فاسدة أخرى بنفس الصنف — نمط تعدد القيم في it واحد (:180-183)
+    const latin = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, digitPolicy: 'latin' as never });
+    expect(latin.kind === 'invalid' && latin.issues.some((i) => i.code === 'DIGIT_POLICY_INVALID')).toBe(true);
+    const num = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, digitPolicy: 42 as never });
+    expect(num.kind === 'invalid' && num.issues.some((i) => i.code === 'DIGIT_POLICY_INVALID')).toBe(true);
+    const nullable = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, digitPolicy: null as never });
+    expect(nullable.kind === 'invalid' && nullable.issues.some((i) => i.code === 'DIGIT_POLICY_INVALID')).toBe(true);
+  });
+
+  it('PHASE 15 (S04 · C01-7): بوابة orientation — قيمة غير تعدادية → ORIENTATION_INVALID مصنَّفاً', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    // الحالة الحرفية من S04: 'diagonal' — إعلان واحد {code, field}
+    const or = await engine.layout('سلام', { w: 300, h: 100 }, { fontSize: 18, orientation: 'diagonal' as never });
+    expect(or.kind).toBe('invalid');
+    expect(or.kind === 'invalid' && or.issues).toEqual([{ code: 'ORIENTATION_INVALID', field: 'orientation' }]);
+    // حساسية حالة الأحرف والمصنفات الأخرى — نمط :180-183
+    const mixed = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, orientation: 'Vertical' as never });
+    expect(mixed.kind === 'invalid' && mixed.issues.some((i) => i.code === 'ORIENTATION_INVALID')).toBe(true);
+    const num = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, orientation: 42 as never });
+    expect(num.kind === 'invalid' && num.issues.some((i) => i.code === 'ORIENTATION_INVALID')).toBe(true);
+  });
+
+  it('PHASE 15 (S04): القيم الصالحة الثلاث والاثنتان تمر — والغياب يمر بهوية بصمة c79bc61b (لا انزياح كاش)', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    // حلقة القيم الصالحة — نمط :221-226 (القبول عند الحدود)
+    for (const policy of ['preserve', 'arabic-indic', 'western'] as const) {
+      const res = await engine.layout('السعر 123.45 دولار', { w: 300, h: 100 }, { fontSize: 20, digitPolicy: policy });
+      expect(res.kind).toBe('ok');
+    }
+    for (const orientation of ['horizontal', 'vertical'] as const) {
+      const res = await engine.layout('سلام', { w: 300, h: 100 }, { fontSize: 20, orientation });
+      expect(res.kind).toBe('ok');
+    }
+    const both = await engine.layout('السعر 123.45 دولار', { w: 300, h: 100 }, { fontSize: 20, digitPolicy: 'western', orientation: 'vertical' });
+    expect(both.kind).toBe('ok');
+    // الغياب: هوية الكتل القائمة — النمط الفارغ يدمج DEFAULT_TYPESET_STYLE بالبت
+    // (fontSize 18 لا 20!) فبصمة styleHash تبقى c79bc61b كما قبل المرحلة (S03: صفر
+    // تعديل كود على buildCacheKey — مُقيس حياً: النمط الفارغ ⇒ c79bc61b، {fontSize:20} ⇒ c4239bdc)
+    const absent = await engine.layout('السعر 123.45 دولار', { w: 300, h: 100 }, {});
+    expect(absent.kind).toBe('ok');
+    if (absent.kind === 'ok') expect(absent.cacheKey!.styleHash).toBe('c79bc61b');
+  });
+
+  it('PHASE 15 (S04): التقاء البوابتين ببوابات قائمة — إعلانات متجمعة بلا حجب (نمط :117-126)', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engine = new TextLayoutEngine(shaper, NASKH);
+    const a = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 18, direction: 'ttb' as never, digitPolicy: 'roman' as never });
+    expect(a.kind).toBe('invalid');
+    if (a.kind === 'invalid') {
+      expect(a.issues.map((i) => i.code)).toEqual(['DIRECTION_INVALID', 'DIGIT_POLICY_INVALID']); // ترتيب الكود الحرفي
+    }
+    const b = await engine.layout('سلام', { w: 100, h: 50 }, { fontSize: 0, orientation: 'diagonal' as never });
+    expect(b.kind).toBe('invalid');
+    if (b.kind === 'invalid') {
+      expect(b.issues.map((i) => i.code)).toEqual(['FONT_SIZE_NON_POSITIVE', 'ORIENTATION_INVALID']);
+    }
+  });
+});
+
+// ── P15 (S04 · D03-ب): كناري buildCacheKey — بصمة الغائب c79bc61b لا تنزاح بالغرس ──
+describe('PHASE 15 (S04): كناري buildCacheKey — بصمة الغائب c79bc61b لا تنزاح بالغرس', () => {
+  it('الغائب ≡ undefined الصريح ≡ صف DB قديم ⇒ c79bc61b بالبت (قبل الغرس = بعده)', () => {
+    // نمط effects-contract.test.ts:342 حرفياً — S03: صفر تعديل كود على المعادلة؛
+    // JSON.stringify يسقط undefined فالغياب لا يدخل core — البصمة كما كانت قبل المرحلة.
+    const h = (st: object): string => buildCacheKey('سلام', 'font', st as never).styleHash;
+    expect(h({ ...DEFAULT_TEXT_STYLE })).toBe('c79bc61b'); // بصمة كل الكتل القائمة — الثابت الجوهري
+    expect(h({ ...DEFAULT_TEXT_STYLE, digitPolicy: undefined, orientation: undefined })).toBe('c79bc61b');
+    // قراءة صف قديم بقناة projectService.ts:324: {...DEFAULT_TEXT_STYLE, ...jsonParse(r.style, {})}
+    expect(h({ ...DEFAULT_TEXT_STYLE, ...JSON.parse('{}') })).toBe('c79bc61b');
+  });
+
+  it('القيم المجسَّدة بصماتها المقيسة (B03 §2/§3 · مسبار P15-D03 §6) — تحرك البصمة ⇒ تحرك الرسم', () => {
+    const h = (st: object): string => buildCacheKey('سلام', 'font', st as never).styleHash;
+    expect(h({ ...DEFAULT_TEXT_STYLE, digitPolicy: 'preserve' })).toBe('52cfbe4c'); // الفخ الحاسم: المجسَّد ≠ الغائب
+    expect(h({ ...DEFAULT_TEXT_STYLE, digitPolicy: 'arabic-indic' })).toBe('e341531c');
+    expect(h({ ...DEFAULT_TEXT_STYLE, digitPolicy: 'western' })).toBe('882b2bec');
+    expect(h({ ...DEFAULT_TEXT_STYLE, orientation: 'horizontal' })).toBe('39ef7023');
+    expect(h({ ...DEFAULT_TEXT_STYLE, orientation: 'vertical' })).toBe('d8bd74bd');
+    expect(h({ ...DEFAULT_TEXT_STYLE, digitPolicy: 'western', orientation: 'vertical' })).toBe('86544e88'); // قياس P15-D03 §6
+    const five = ['52cfbe4c', 'e341531c', '882b2bec', '39ef7023', 'd8bd74bd'];
+    expect(new Set(five).size).toBe(5); // تمايز زوجي كامل — بصمات رسم متمايزة
   });
 });

@@ -15,6 +15,14 @@
 // C07 §2 مع قيد التمايز)، والانهيار الشديد الضيق عبر البوابة القائمة
 // (inscribedCollapseInvalid — C07 §1.1: PADDING_EXCEEDS_BOX ⇒ invalid).
 // القيم مقيسة أرضياً بمسبار P13-G04 على المحرك/الخط المودَع.
+
+// PHASE 15 (corpus v8 · P15-B02/D06 + تتمة F06/G03): T1-19..25 + T2-31..35 + T3-43..50 —
+// النص المختلط (FR-T4-011): تلاصق AN↔EN، CJK جزيرة LTR، عوازل صفرية التقدم، CJK بخط
+// SC، per-run متعدد السكربتات، سياسة الأرقام الثلاث، كنشوك «»؛؟ عند الحافة، والعمودي
+// المتجاهَل حتمياً (قرار C01-7). تتمة المنسق بعد F06: T3-49 الجامع للستة وT3-50 عوازل
+// اللف — كلاهما multiLineWrap معاد استخدامه (صفر معالجات). القيم مقيسة أرضياً بمسبار
+// P15-D06 (49/49) والتتمة F06/G03، على محرك بلا registry (سابقة T2-24): T3-43 يمرر
+// fallbacks صريحة لكن بلا تسجيل فيبقى حارسه غير متحسس للتوفو (توثيق D06: 1/cps=20320).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,6 +41,12 @@ import { ExportService } from '@main/services/export/exportService';
 import type { TextEffectStack } from '@shared/editor/ballon';
 import { createHash } from 'node:crypto';
 
+// ══ كوربوس v8 — النص المختلط (PHASE 15 · P15-B02/D06): المحرك المسجّل داخل معالج ══
+import { FontRegistry } from '@main/services/typesetting/fontRegistry';
+// P15-G03 (تصويب معالج digitPolicy): مبرهنة الاتساق أ-2-ب (P15-F01 §1-بند1) —
+// التوأم يُبنى بالتحويل الصريح للنص ثم تنضيد بلا سياسة.
+import { applyDigitPolicy } from '@shared/domain/digits';
+
 interface T1Entry {
   id: string;
   text: string;
@@ -50,6 +64,10 @@ interface T2Entry {
   size: number;
   dir?: 'rtl' | 'ltr';
   features?: Record<string, number>;
+
+  /** مسار خط مباشر للتشكيل (PHASE 15 · corpus v8 · T2-32 — CJK بخط SC:
+   *  مسار نسبي من جذر المستودع، نمط dir/features حقلا مدخل اختياري). */
+  fontPath?: string;
   defect?: string;
 }
 interface T3Entry {
@@ -76,6 +94,16 @@ interface T3Entry {
     padding?: { top: number; right: number; bottom: number; left: number };
     /** لون التعبئة عبر القمع (PHASE 14 · corpus v7 · T3-41 — الجراحة ج). */
     color?: string;
+
+    /** سلسلة احتياط صريحة (PHASE 15 · corpus v8 · T3-43 — CJK بالسلسلة؛
+     *  الصريح يغلب الافتراضي — عقد الغرس layout.ts:223). */
+    fallbacks?: string[];
+    /** سياسة نظام الأرقام (PHASE 15 · corpus v8 · T3-44..46 — الغياب ≡ preserve
+     *  هندسياً؛ تُطبَّق عند التنضيد فقط — عقد A04/B01). */
+    digitPolicy?: 'preserve' | 'arabic-indic' | 'western';
+    /** اتجاه العمود (PHASE 15 · corpus v8 · T3-48 — قرار C01-7: متجاهَل حتمياً
+     *  من الرياضيات الأفقية؛ حقل مطعَّم يمنع تسمم كاش مستقبلي — عقد FR-T4-012). */
+    orientation?: 'horizontal' | 'vertical';
   };
   /** كومة التأثيرات (PHASE 14 · corpus v7 · P14-D06): مستوى الإدخال لا style —
    *  النوع موجود أصلاً في @shared/editor/ballon — صفر تعديل src. */
@@ -343,6 +371,10 @@ async function runTier2(shaper: ShapingService): Promise<Record<string, unknown>
       }
       case 'fallbackTofuReported': {
         // PHASE 10 (S4-004): اليابانية غير مغطاة في الخطين — التوفو مُعلن لا صامت
+
+        // P15/v8 (C06 §3-خطوة5 · E03 §1-ب): بعد CP2+CP3 مسار الإنتاج (محرك مسجّل)
+        // ينقذ CJK — هذا الإدخال حارس مسار بلا-registry (أسماء العائلات بلا تسجيل
+        // تُتخطى بصمت — مرآة font-registry.test.ts:57)؛ الإيجابية انتقلت إلى T2-32/T2-33.
         const res = unwrapOk(await engine.layout(e.text, { w: 500, h: 100 }, {
           fontSize: e.size, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: false,
         }));
@@ -485,6 +517,62 @@ async function runTier2(shaper: ShapingService): Promise<Record<string, unknown>
         expect(a.width).toBeCloseTo(b.width, 1);
         tick(1);
         digest[e.id] = { w: +a.width.toFixed(2) };
+        break;
+      }
+
+      // ══ كوربوس v8 — النص المختلط (PHASE 15 · P15-B02/D06): تشكيل العوازل وCJK وper-run ══
+      case 'isolateZeroAdvance': {
+        // PHASE 15 (v8 · P15-B02/D06 · FR-T4-011): عوازل U+2066-2069 تصل HarfBuzz
+        // ضمن الـruns بغليف حقيقي صفري التقدم — لا توفو ولا أثر عرضي (قياس D06:
+        // w(«مرحبا⁦»)=w(«مرحبا»)=49.000 · الغليف cluster=5 gid=3 xAdvance=0).
+        const r = await shaper.shape(e.text, { sizePx: e.size, direction: 'rtl' });
+        const bare = await shaper.shape(e.text2!, { sizePx: e.size, direction: 'rtl' });
+        expect(r.width).toBeCloseTo(bare.width, 1); // العازل بلا أثر عرضي (±0.1)
+        const iso = r.glyphs.find((g) => g.cluster === e.text.length - 1);
+        expect(iso).toBeDefined(); // العازل وصل مشكّلاً (A01: ضمن الـrun لا مبتلعاً)
+        expect(iso!.xAdvance).toBe(0); // صفر التقدم (المقيس)
+        expect(iso!.gid).not.toBe(0); // غليف حقيقي — لا notdef/توفو
+        const runs = splitRuns(e.text, 'rtl');
+        expect(runs.map((x) => x.dir)).toEqual(['rtl']); // يبقى داخل run RTL واحد (توثيق D06)
+        tick(5);
+        digest[e.id] = { w: +r.width.toFixed(2), isoGid: iso!.gid };
+        break;
+      }
+      case 'cjkSansNoTofu': {
+        // PHASE 15 (v8 · P15-B02/D06 · FR-T4-011): CJK بخط SC المضمّن عبر fontPath
+        // صريح — صفر توفو (قياس D06: gids=[9112,11679,8782,18768] كلها >0 ·
+        // width=96.000 · clusters=[0,1,2,3] تصاعدية بتشكيل ltr).
+        const SC = join(process.cwd(), e.fontPath!);
+        const scShaper = await ShapingService.create(SC);
+        const r = await scShaper.shape(e.text, { sizePx: e.size, direction: 'ltr' });
+        expect(r.glyphs.every((g) => g.gid > 0)).toBe(true); // لا notdef إطلاقاً
+        expect(r.width).toBeGreaterThan(0);
+        const clusters = r.glyphs.map((g) => g.cluster);
+        expect(clusters).toEqual([...clusters].sort((a, b) => a - b)); // تصاعدية = LTR صحيح
+        tick(3);
+        digest[e.id] = { g: r.glyphs.length, w: +r.width.toFixed(2), gids: r.glyphs.map((g) => g.gid).join(',') };
+        break;
+      }
+      case 'mixedMultiScriptRunFonts': {
+        // PHASE 15 (v8 · P15-B02/D06 · FR-T4-011): per-run متعدد السكربتات — محرك
+        // مُسجَّل داخل المعالج (الوحيد في البطارية؛ سائرها بلا registry نمط runTier2):
+        // السلسلة الصريحة والافتراضية (S13) سواء (قياس D06 T2-33-أ..د: صفر توفو ·
+        // غليفات 你好 fontPath=SC والعربية fontPath=NASKH · صفر تحذيرات).
+        const registry = FontRegistry.create(FONTS_DIR);
+        const engineReg = new TextLayoutEngine(shaper, NASKH, registry);
+        const res = unwrapOk(await engineReg.layout(e.text, { w: 500, h: 100 }, {
+          fontSize: e.size, minFontSize: 8, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: false,
+        }));
+        expect(res.tofu).toBeUndefined(); // صفر توفو بالسلسلة الافتراضية عبر التسجيل
+        expect(res.fontWarnings).toBeUndefined(); // إنقاذ نظيف بلا تحذيرات
+        const segs = res.lines[0]!.segments;
+        expect(segs.map((s) => s.dir)).toEqual(['rtl', 'ltr', 'rtl']); // جزيرة CJK لاتينية الاتجاه
+        const SC = join(FONTS_DIR, 'NotoSansSC-Regular.ttf');
+        const cjk = res.lines[0]!.glyphs.filter((g) => g.fontPath === SC);
+        expect(cjk.length).toBe(2); // غليفا 你好 بخط SC
+        expect(res.lines[0]!.glyphs.filter((g) => g.fontPath !== SC).every((g) => g.fontPath === NASKH)).toBe(true); // العربية بالنسخ
+        tick(5);
+        digest[e.id] = { tofu: 0, cjkPath: SC.endsWith('NotoSansSC-Regular.ttf'), nCjk: cjk.length };
         break;
       }
       default:
@@ -1022,6 +1110,87 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
         expect(Buffer.byteLength(svg, 'utf8')).toBe(e.expect!.svgBytes!); // 77 = 72+digits(100)+digits(40)
         break;
       }
+
+      // ══ كوربوس v8 — النص المختلط (PHASE 15 · P15-B02/D06): سياسة الأرقام والكنشوك والعمودي ══
+      case 'digitPolicy': {
+        // PHASE 15 (v8 · P15-B02/D06 · FR-T4-011): سياسة الأرقام عند التنضيد فقط —
+        // النص المخزن لا يُمس (عقد A04/B01). preserve=النظامان معاً بلا تحويل وهندسته
+        // بالبت ≡ الغائب؛ arabic-indic/western يحوّلان اتجاهين (قياس D06: [164]/[131]/[135]).
+        const r = await layout();
+        const ex = e.expect!;
+        expect(r.fontSize).toBe(ex.fontSize!); // 20 — بلا تصغير
+        expect(r.lines.map((l) => l.text)).toEqual(ex.lines!); // مقيس بالضبط
+        expect(r.lines.map((l) => l.width)).toEqual(ex.widths!); // [164]/[131]/[135]
+        expect(r.heightPx).toBe(ex.heightPx!); // 30
+        expect(r.overflow).toBe(ex.overflow!); // false
+        expect(r.lines[0]!.baselineY).toBeCloseTo(ex.baselineY0!, 2); // 21.38 (الحارسة hhea)
+        const joined = r.lines.map((l) => l.text).join('\n');
+        if (e.style.digitPolicy === 'arabic-indic') {
+          expect(joined).toContain('٤٢');
+          expect(joined).not.toContain('42'); // تحويل كامل لا جزئي
+        } else if (e.style.digitPolicy === 'western') {
+          expect(joined).toContain('42');
+          expect(joined).not.toContain('٤٢');
+        } else { // preserve — النظامان معاً (لا تحويل)
+          expect(joined).toContain('١٢٣٫٤٥');
+          expect(joined).toContain('123.45');
+        }
+        // الغياب ≡ preserve هندسياً (عقد A04 — قياس D06 T3-44-ج) والبصمة منزاحة
+        // بالتجسيد (فخ 52cfbe4c موثق — القفل الكنوني للبصمات في CP5).
+        // P15-G03 (تصويب على نص E03 — كشفه التشغيل الحي الأول): التوأم واعٍ
+        // بالسياسة — layout(النص، سياسة) ≡ layout(applyDigitPolicy(النص، سياسة)،
+        // بلا سياسة) بالبت (مبرهنة الاتساق المقيسة P15-F01 §1-بند1: '42'+arabic-indic
+        // ≡ '٤٢' خام). بتصميم E03 الحرفي (توأم بالنص الأصلي بلا سياسة) كان الحارس
+        // يحمرّ على T3-45/T3-46 (131≠135 — التحويل هو دلتا الهندسة المقصودة نفسها)؛
+        // للسياسة preserve يبقى التوأم النص ذاته حرفياً (هوية الغياب — D06 T3-44-ج).
+        const policy = e.style.digitPolicy ?? 'preserve';
+        const twin = unwrapOk(await engine.layout(applyDigitPolicy(e.text, policy), e.box, { ...e.style, digitPolicy: undefined }));
+        const geo = (x: typeof r) => JSON.stringify({ fs: x.fontSize, h: x.heightPx, ov: x.overflow, lines: x.lines.map((l) => [l.text, l.width, l.baselineY, l.segments.map((s) => [s.text, s.x, s.width])]) });
+        expect(geo(twin)).toBe(geo(r)); // هوية هندسية بالبت — التحويل هو الدلتا الوحيدة
+        expect(r.cacheKey!.styleHash).not.toBe(twin.cacheKey!.styleHash); // البصمة تميّز (داخل …core)
+        tick(9);
+        digest[e.id] = { policy, w: r.lines.map((l) => +l.width.toFixed(2)), h: r.heightPx };
+        break;
+      }
+      case 'kinsokuArabicQuoteEdge': {
+        // PHASE 15 (v8 · P15-B02/D06 · FR-T4-011): الترقيم العربي «»؛؟، عند حافة
+        // اللف — لا سطر يبدأ بـ[،؛؟!»] ولا ينتهي بـ« (امتداد kinsokuNoLeadingPunct
+        // T3-19 إلى المجموعة كاملة — قياس D06: 3 أسطر [89,93,45] و0 مخالفة حديّة).
+        const r = await layout();
+        const ex = e.expect!;
+        expect(r.lines.map((l) => l.text)).toEqual(ex.lines!); // مقيس بالضبط
+        expect(r.lines.map((l) => l.width)).toEqual(ex.widths!); // [89,93,45]
+        expect(r.heightPx).toBe(ex.heightPx!); // 90
+        expect(r.overflow).toBe(ex.overflow!); // false — 90 ≤ 120
+        expect(r.emergencyBreaks ?? false).toBe(false); // كسر نظامي بلا طوارئ
+        for (const l of r.lines) {
+          expect(l.text).not.toMatch(/^[،؛؟!»]/); // لا بادئ محظور
+          expect(l.text).not.toMatch(/«$/); // لا خاتم محظور
+        }
+        tick(5 + r.lines.length);
+        digest[e.id] = { lines: r.lines.map((l) => l.text) };
+        break;
+      }
+      case 'verticalMixedColumn': {
+        // PHASE 15 (v8 · P15-B02/D06 · FR-T4-011 · قرار C01-7): orientation:vertical
+        // يمر بلا رمي والمحرك الأفقي يتجاهله حتمياً — المخرج بالبت ≡ مثيله بلا الحقل
+        // (قياس D06 T3-48-أ/ب: 60×260 ⇒ أفقي 3 أسطر [35,48,26] h=90) بينما styleHash
+        // منزاح (2de2288a — نمط d8bd74bd/B03) فلا تسمم كاش مستقبلي. حارس مسار
+        // FR-T4-012: الحقل مطعَّم في TypesetStyle ومستهلك صفراً.
+        const r = await layout(); // بلا رمي — الحقل مقبول ومتجاهَل
+        const ex = e.expect!;
+        expect(r.lines.map((l) => l.text)).toEqual(ex.lines!); // ["سلام","hello","你好"] مقيس
+        expect(r.lines.map((l) => l.width)).toEqual(ex.widths!); // [35,48,26]
+        expect(r.heightPx).toBe(ex.heightPx!); // 90
+        expect(r.overflow).toBe(ex.overflow!); // false
+        const twin = unwrapOk(await engine.layout(e.text, e.box, { ...e.style, orientation: undefined }));
+        const geo = (x: typeof r) => JSON.stringify({ fs: x.fontSize, h: x.heightPx, ov: x.overflow, lines: x.lines.map((l) => [l.text, l.width, l.baselineY, l.segments.map((s) => [s.text, s.x, s.width])]) });
+        expect(geo(twin)).toBe(geo(r)); // هوية بالبت — العمودي متجاهَل حتمياً (D06 T3-48-ب)
+        expect(r.cacheKey!.styleHash).not.toBe(twin.cacheKey!.styleHash); // منزاح (D06 T3-48-ج)
+        tick(8);
+        digest[e.id] = { lines: r.lines.length, w: r.lines.map((l) => +l.width.toFixed(2)), h: r.heightPx };
+        break;
+      }
       default:
         throw new Error(`unknown tier3 kind: ${e.kind}`);
     }
@@ -1029,12 +1198,12 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   return digest;
 }
 
-describe('P23/PL3-105: corpus الطباعة العربية الذهبي (83 مدخلاً × 3 مستويات)', () => {
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (110 مدخلاً × 3 مستويات)', () => {
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
-    expect(corpus.tier1Bidi.length).toBe(18);
-    expect(corpus.tier2Shaping.length).toBe(30); // P08: +13..20 · P09: +21..23 · P10: +24..26 · P11: +27..30 (كسور)
-    expect(corpus.tier3Layout.length).toBe(42); // P11: +16..25 · P12 (v5): +26..29 · P13 (v6): +30..35 · PHASE 14 (v7 · P14-D06): +36..42 (التأثيرات)
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(90); // +P11 · +v5 · +v6 · +v7
+    expect(corpus.tier1Bidi.length).toBe(25); // PHASE 15 (v8 · P15-B02): +19..25 (مختلط FR-T4-011)
+    expect(corpus.tier2Shaping.length).toBe(35); // P08..P11 كما سبق · PHASE 15 (v8 · P15-B02): +31..35 (مختلط FR-T4-011)
+    expect(corpus.tier3Layout.length).toBe(50); // ..PHASE 14 (v7 · P14-D06): +36..42 · PHASE 15 (v8 · P15-B02 + تتمة F06): +43..50 (مختلط/سياسة أرقام/كنشوك/عمودي/سداسي F06/عوازل اللف F06)
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(110); // +P11 · +v5 · +v6 · +v7 · +v8 (P15-B02/D06 · تتمة F06/G03)
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);
@@ -1053,7 +1222,8 @@ describe('P23/PL3-105: corpus الطباعة العربية الذهبي (83 م�
     expect(JSON.stringify(d2)).toBe(JSON.stringify(d1));
     tick(1);
 
-    // مقياس البطارية: ≥ 200 توكيد فعلي (المواصفة الأصلية 205)
+    // مقياس البطارية: ≥ 200 توكيد فعلي (العتبة بلا تغيير) — PHASE 15 (v8): المقيس F06 §4:
+    // 715 قبل v8 ⇒ ~943 بعده (tick بحرفية E03 · +114/تمريرة ×2) — البوابة خضراء بفارق 4.7×.
     expect(assertionCount).toBeGreaterThanOrEqual(200);
   }, 60000);
 });

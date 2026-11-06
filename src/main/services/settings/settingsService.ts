@@ -9,6 +9,9 @@ const DEFAULTS: AppSettings = {
   maxRequestsPerRun: null,
   defaultMode: 'editing',
   devMockProvider: true,
+  // P15 (C01-3 · B01-4): سياسة الأرقام الافتراضية — الغياب = امتناع (FR-T4-011).
+  // كفاية وحدها للتوافق الرجعي: دمج get() {...DEFAULTS, ...stored} يكمّل القواعد القديمة (هجرة صفرية).
+  digitPolicy: 'preserve',
 };
 
 export class SettingsService {

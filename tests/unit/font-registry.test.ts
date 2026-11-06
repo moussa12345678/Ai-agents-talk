@@ -84,3 +84,25 @@ describe('FontRegistry (PHASE 10 — S4-003)', () => {
     expect(sansOut.cacheKey?.fontKey).not.toBe(naskhOut.cacheKey?.fontKey);
   });
 });
+
+
+// ══ PHASE 15 (FR-T4-011 · P15-H01/J05): كناري وحدوي مستقل للسلسلة الافتراضية S13 ══
+// موقع قتل ثانٍ خارج بطارية الكوربوس (H01 §4: الترديد السلوكي كان 1/1 — T2-33 وحده).
+// المحرك مسجّل + نمط بلا fallbacks + نص فيه فجوات عن الخط الأساسي (CJK) — التقاطع
+// الثلاثي الوحيد الذي يفعّل غرس layout.ts:236 (st.fallbacks ?? DEFAULT_RUN_FALLBACKS).
+describe('P15/FR-T4-011 (H01): السلسلة الافتراضية SC — كناري وحدوي مستقل', () => {
+  it('«مرحبا 日本語» بلا fallbacks ⇒ الإنقاذ عبر السلسلة الافتراضية: صفر توفو وتحذيرات، غليفات 日本語 بfontPath=SC، والمحاولة موثقة fontTried ⊇ SC', async () => {
+    const shaper = await ShapingService.create(NASKH);
+    const engineReg = new TextLayoutEngine(shaper, NASKH, FontRegistry.create(FONTS_DIR));
+    const SC = join(FONTS_DIR, 'NotoSansSC-Regular.ttf');
+    // عمداً بلا fallbacks — الغائب ⇒ DEFAULT_RUN_FALLBACKS=['Noto Sans SC'] (S13)
+    const noChain = { fontSize: 20, minFontSize: 8, lineHeight: 1.5, align: 'start' as const, direction: 'rtl' as const, autofit: false };
+    const res = unwrapOk(await engineReg.layout('مرحبا 日本語', { w: 500, h: 100 }, noChain));
+    expect(res.tofu).toBeUndefined(); // بلا السلسلة تبقى ٣: 26085/26412/35486 (قياس H01)
+    expect(res.fontWarnings).toBeUndefined(); // إنقاذ نظيف بلا تحذيرات
+    expect(res.lines[0]!.glyphs.filter((g) => g.fontPath === SC).length).toBe(3); // غليفات 日本語 الثلاثة
+    // شاهد المحاولة: هانغول معلن التوفو (قرار KR) يُظهر التقرير ⇒ fontTried يقرن SC بالمحاولة
+    const resH = unwrapOk(await engineReg.layout('مرحبا 안녕', { w: 500, h: 100 }, noChain));
+    expect(resH.tofu!.fontTried).toContain(SC); // المحوُ يُخفي SC من fontTried — أقوى دليل (H01 §4-4)
+  }, 30000);
+});
