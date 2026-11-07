@@ -87,6 +87,10 @@ let persistDirty = false;
 // ⟵ صفر تدفق خلال 6.32s (مقيس F02/S3) فcrash يفقد الجريان كاملاً من القناتين.
 let persistFirstDirtyAt = 0;
 let lastEvictToastAt = 0;
+// P18-R2 (F02-01): رمز جيل متزايد لـopenPage — ضاغطة تفتح صفحة أحدث خلال
+// await pageGet تجعل رد الصفحة القديمة قديماً فيُتجاهل (لا يُدمج في الجريان
+// المفتوح للصفحة الجديدة ولا يطغى عليها بـset متأخر).
+let openPageSeq = 0;
 const PERSIST_DEBOUNCE_MS = 500;
 
 export const useStore = create<AppState>((set, get) => {
@@ -214,6 +218,9 @@ export const useStore = create<AppState>((set, get) => {
     redoLen: 0,
 
     async init() {
+      // P18-R2 (F02-05): ختم مكدس الجلسة السابقة قبل استبداله — init ثانٍ (StrictMode
+      // أو إعادة دخول) كان يتم المكدس القديم بلا ختم فلا يُكتب صف الجريان المفتوح أبداً.
+      cmdStack?.closeRun();
       const settings = await api().settingsGet();
       cmdStack = makeStack();
       // عزل الاختبارات (نمط D07): مؤقتات التأجيل تُصفّر مع كل init — لا تسريب
@@ -274,11 +281,31 @@ export const useStore = create<AppState>((set, get) => {
       get().endTextEdit();
       // P16-C04 (S4): تدفق معلّق الصفحة الحالية قبل الاستبدال (اللقطة تُقرأ تزامنياً قبل set)
       await persistPage();
+      // P18-R2 (F02-01): رمز جيل — كل openPage يرفع العدّاد؛ الرد الذي يعود وقد
+      // فُتحت صفحة أحدث (seq !== openPageSeq) يُتجاهل صامتاً (return).
+      const seq = ++openPageSeq;
       const st: PageState = await api().pageGet(pageId);
+      if (seq !== openPageSeq) return; // P18-R2 (F02-01): فُتحت صفحة أحدث — رد قديم يُتجاهل
       // مراجعة R2: سجل التراجع خاص بالصفحة — لا يعبر الصفحات
       // (clear يختم أولاً: صف الجريان المفتوح يُكتب على الصفحة القديمة قبل المسح — C10)
       cmdStack?.clear();
-      set({ currentPageId: pageId, layers: st.layers, textBlocks: st.textBlocks, regions: st.regions, masks: st.masks, selectedLayerId: null, historyLen: 0, redoLen: 0 });
+      // P18-R2 (D4): استعادة سجل التراجع من history — التراجع يعمل عبر الجلسات
+      // (historyList قائمة: أقدم-أولاً بسقف 500 — ipc.ts:438/listHistory:508).
+      // أفضل-جهد: فشل الجلب لا يمنع فتح الصفحة (مكدس فارغ كما كان).
+      const proj = get().currentProject;
+      if (proj && cmdStack) {
+        try {
+          const rows = (await api().historyList(proj.id)).filter((h) => h.pageId === pageId);
+          // إعادة فحص الجيل بعد await الثانية (امتداد F02-01): استعادة متأخرة لصفحة
+          // أقدم لا تطغى على مكدس الصفحة الأحدث ولا على حالتها.
+          if (seq !== openPageSeq) return;
+          cmdStack.restore(rows.map((h) => ({
+            kind: h.kind, payload: h.payload, inverse: h.inverse, label: h.label,
+            actor: h.actor, providerId: h.providerId, ts: h.ts ?? Date.now(),
+          })));
+        } catch { /* history أفضل-جهد — لا يمنع فتح الصفحة */ }
+      }
+      set({ currentPageId: pageId, layers: st.layers, textBlocks: st.textBlocks, regions: st.regions, masks: st.masks, selectedLayerId: null, historyLen: cmdStack?.undoCount ?? 0, redoLen: 0 });
     },
 
     async addTextLayer(x = 60, y = 60) {

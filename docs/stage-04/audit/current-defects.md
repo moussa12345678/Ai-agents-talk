@@ -185,3 +185,21 @@ All other entries unchanged (OPEN, phases 14+ as scheduled). The B01 polygon fin
 
 
 **PHASE 17 (2026-11-07 · FR-T4-014 · بعد حادثة قرص):** فجوة «التسجيل عملية main فقط؛ الواجهة تتلقى القوائم عبر IPC (PHASE 16/18)» في fontRegistry أُغلقت بقناتي `fonts:list`/`fonts:read` (فهرس معروف حصراً — لا اجتياز مسار) + @font-face رندرر (فوري عربي ~1.10MiB/كسول SC 10.6MB) + تحييد قاعدة body + CSP `blob:`. بقايا «preview geometric display → 17» من S4-007 تقدمت بالجسر المرحلي FxPreviewLayer (PNG المحرك فوق تقريب CSS القائم بوصفه fallback). **إعادة قفل موثقة** (نمط relock المسؤول): دبس المصدر v8 أُعيد بعد تعديل fontRegistry الإضافي المحض (قرار D5 — `7959c596`→`29c2781e` · مركّب `b271059f…` · جدول relockAuthorization في v8-source-pin.json) والطبقة ب (السلوك) بالبت `4,003B/69efb49c` · بوابة FROZEN نافذة P17 (computeEffectsRender إضافة + fontRegistry تعديل حصراً) · CHANNELS-OK صيغة wire=key. المؤجل بقرار: موجتا runtime.ts/zenithAgent.ts → 18 (بصمات مجمدة) · دبس computeEffectsRender في v8-pin → 21 (مع NEW-16-F05-01). كل NEW-16-* تبقى كما هي (لا واحد أُغلق في 17).
+
+## Phase-18 status update (2026-11-08 — FR-T4-013 ذيل التحرير · دليل FR-T4-016)
+
+| ID | Previous | Now | Evidence |
+|---|---|---|---|
+| NEW-16-F02-01 | MEDIUM · OPEN | **CLOSED (18)** | رمز جيل متزايد (openPageSeq) + إعادة فحص بعد await الاستعادة — رد pageGet القديم المتأخر يُتجاهل (اختبار السباق: حلّ p2 أولاً ثم p1 ⇒ الحالة p2) [P18-R2 · store-openpage-f02] |
+| NEW-16-F02-02 | LOW · OPEN | **CLOSED (18)** | redo() يختم أولاً: closeRun في رأس الدالة يكتب صف history للجريان المفتوح قبل تطبيق الإعادة (سجل أحداث حرفي apply/close/inverse) [P18-R2] |
+| NEW-16-F02-03 | LOW · OPEN | **CLOSED (18)** | restore() يختم أولاً بنفس النمط — صف الجريان يُكتب قبل الاستبدال [P18-R2] |
+| NEW-16-F02-04 | LOW · OPEN | **CLOSED (18)** | serialize() نسخة عميقة (structuredClone بسقوط JSON) — تحوير النسخة لا يسرّب للمكدس (اختبار تحوير عميق) [P18-R2] |
+| NEW-16-F02-05 | LOW · OPEN | **CLOSED (18)** | init() الثاني يختم المكدس القديم (closeRun قبل makeStack) — StrictMode بلا يتم (historyPush=1 بالضبط) [P18-R2] |
+| NEW-16-F02-06 | LOW · OPEN | **CLOSED (18)** | الحارسان `!= null` — null العدائي ⇒ جلسة-من-1 مختومة فوراً (حالتا اختبار) [P18-R2] |
+| NEW-15-C01-01 | LOW · OPEN | **CLOSED (18)** | بوابة توازن العوازل الاستشارية موصولة: runtime (invalidWarnings — قناة jobEvent) + zenithAgent (reviewQueue بنمط علم الفيض) — غير حاجبة أبداً (X9a) [P18-R1 · solver-wave2] |
+| NEW-15-B06-03 | MEDIUM · OPEN | **CLOSED (18)** | FindReplacePanel (249س) مستقل بنمط FxPreviewLayer يستهلك text:find-replace/batch-format كما هما + i18n 22×2 (اختبار jsdom 6 حالات) [P18-R3] |
+| NEW-18-R4-01 | NEW · LOW | **OPEN (مجدول)** | runProjectMigrations (database.ts:73) خارج try/catch الحراسة — فشل هجرة يسرّب مقبض القاعدة؛ غير حية اليوم (هجرة v2 فارغة SQL) — تُجدول مع أول هجرة DDL [P18-R4] |
+| NEW-18-R4-02 | NEW · LOW | **OPEN (مجدول)** | getMasks (projectService.ts:474) بلا ORDER BY — القارئ الثالث غير الحتمي (مراجعة PL3-112 فاتته) — نافذة اللمس القادمة [P18-R4] |
+
+- **موجتا الحلّال (wave-2)**: H05-M2 (انزياح layer.bbox للحلّال الموحد بلا كاشف قائم) أُغلقت نهاياً — runtime:535/:786 وzenithAgent:252 → resolveTextBox (ADR-0020)؛ **صفر تنويع حلّ صندوق خارج resolveTextBox في الشجرة كلها**.
+- All other entries unchanged (OPEN, phases 19+ as scheduled — parity-harness → 19 · visual regression/widthAtY → 20 · glyph-cache/dبس v8 لcomputeEffectsRender → 21).

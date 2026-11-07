@@ -24,6 +24,10 @@ import { deriveDetectionPolygon } from '../editor/maskOps';
 import { scriptOf } from '@shared/domain/script';
 // P15 (C01-9 · B04-أ): اشتقاق علم تحويل الأرقام (قبل/بعد بالوحدة النقية) — لا WASM.
 import { applyDigitPolicy, digitSystemCounts, type DigitPolicy } from '@shared/domain/digits';
+// P18-R1 (wave-2 · D1/D5): الحلّال الموحد لصندوق النص (استيراد فقط — typesetting
+// مجمد) + بوابة توازن العوازل الاستشارية من domain/isolates.
+import { resolveTextBox } from '../typesetting/computeTextLayout';
+import { isolateBalance } from '@shared/domain/isolates';
 // P15 (F03-2/G04): fontTried يحمل مسارات مطلقة متغيرة بالآلة — basename للعرض.
 import { basename } from 'node:path';
 import { ExportService } from '../export/exportService';
@@ -530,9 +534,13 @@ export class PipelineRuntime {
           const allBlocks = projects.getTextBlocks(db, pageId);
           const invalidWarnings: string[] = [];
           const allRegions = projects.getRegions(db, pageId);
+          // P18-R1 (wave-2 · ADR-0019 §5): الطبقات مرة واحدة قبل الحلقة — يقرأها الحلّال الموحد
+          const allLayers = projects.getLayers(db, pageId);
           for (const b of allBlocks) {
-            const region = b.regionId ? allRegions.find((r) => r.id === b.regionId) : null;
-            const box = region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 };
+            const region = b.regionId ? (allRegions.find((r) => r.id === b.regionId) ?? null) : null;
+            // P18-R1 (wave-2 · ADR-0019 §5): توحيد الحلّال — كتلة بلا region لها layer.bbox (إغلاق فجوة H05-M2)
+            const layer = b.layerId ? allLayers.find((l) => l.id === b.layerId) : undefined;
+            const box = resolveTextBox(region, layer, page);
             // STAGE 04 · PHASE 05: النمط الكامل يمر للنموذج الموحد (لا انتقاء حقول)،
             // والناتج LayoutOutcome مصنَّف: فارغ/غير صالح لا يعود «نجاحاً» صامتاً
             // PHASE 10: سلسلة احتياط ملف الخط (إن وُجد لعائلة الكتلة) تدخل النمط
@@ -573,6 +581,12 @@ export class PipelineRuntime {
               floor > (b.style.minFontSize ?? 0)
                 ? { ...style2, minFontSize: floor } as typeof style2
                 : style2);
+            // P18-R1 (wave-2 · D5): توازن العوازل — إعلان استشاري غير حاجب (X9a سلوك
+            // معرَّف لا خطأ) يلحق بمصفوفة التحذيرات القائمة — نفس قناة jobEvent 'warn'.
+            const bal = isolateBalance(typeof b.text === 'string' ? b.text : '');
+            if (!bal.balanced && bal.advisories) {
+              invalidWarnings.push(`عوازل اتجاه غير متوازنة (${b.id}): ${bal.advisories.map((a) => a.message).join('؛')}`);
+            }
             if (badShape) {
               invalidWarnings.push(
                 `SHAPE_INVALID:كتلة ${b.id}: مضلع الفقاعة غير صالح (${polyCheck!.ok === false ? polyCheck.reason : '؟'}) — استُخدم الصندوق المحيط بديلاً (${Math.round(box.w)}×${Math.round(box.h)}px)؛ راجع شكل الفقاعة لملاءمة أدق`,
@@ -769,6 +783,8 @@ export class PipelineRuntime {
             const page = projects.getPageById(db, ctx.pageId)!;
             const blocks = projects.getTextBlocks(db, ctx.pageId);
             const regions = projects.getRegions(db, ctx.pageId);
+            // P18-R1 (wave-2 · ADR-0019 §5): الطبقات بجوار جلب blocks/regions — للحلّال الموحد
+            const layers = projects.getLayers(db, ctx.pageId);
             const { readFileSync, existsSync } = await import('node:fs');
             const { join, dirname } = await import('node:path');
             const cleanPath = join(dirname(page.originalPath), '..', '..', 'work', 'clean', `${ctx.pageId}.png`);
@@ -779,11 +795,13 @@ export class PipelineRuntime {
               cleanBuffer: existsSync(cleanPath) ? readFileSync(cleanPath) : null,
               repairBuffers: [],
               textLayers: blocks.map((b) => {
-                const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
+                const region = b.regionId ? (regions.find((r) => r.id === b.regionId) ?? null) : null;
+                // P18-R1 (wave-2 · ADR-0019 §5): توحيد الحلّال — كتلة بلا region لها layer.bbox (إغلاق فجوة H05-M2)
+                const layer = b.layerId ? layers.find((l) => l.id === b.layerId) : undefined;
                 return {
                   name: b.id,
                   text: b.text,
-                  box: region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 },
+                  box: resolveTextBox(region, layer, page),
                   // P13-E06 (خيار-2) + P14-CP4 (S16 — مرآة E01 G3): اشتقاق طازج
                   // للرباعية وقت التصدير — نفس القيم التي قاستها الملاءمة (نفس
                   // المضلع + نفس الكومة ⇒ نفس الرباعية ⇒ لا انزياح fit/export —

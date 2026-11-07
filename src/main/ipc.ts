@@ -458,7 +458,11 @@ export class ZenithBackend {
       }
     });
     ipcMain.handle(IPC.historyApply, () => {
-      /* التراجع/الإعادة يجريان في Renderer عبر CommandStack ثم يُحفظ أثرهما هنا */
+      /* P18-R2 (قرار D4 — C01-DECISIONS): التراجع بين الجلسات يتم في الـRenderer عبر
+         استعادة المكدس من history:list عند openPage ثم undo الاعتيادي (CommandStack
+         يطبّق inverse على الحالة الحية ويُحفظ أثرها عبر pageUpdateState) — هذه القناة
+         تبقى للسجل التوثيقي فقط: لا مسار تطبيق مزدوج في main يكرر applyForward/
+         applyInverse (no-op مقصود، بلا تغيير سلوك). */
     });
 
     // المزودون

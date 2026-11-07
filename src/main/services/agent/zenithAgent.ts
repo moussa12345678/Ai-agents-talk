@@ -24,6 +24,10 @@ import * as engines from '../editor/engineDispatch';
 import { deriveDetectionPolygon } from '../editor/maskOps';
 // P15 (C01-11 · B07): خريطة language→script الموحدة — توحيد السطرين المتطابقين (DRY — B05-خطر-5).
 import { scriptOf } from '@shared/domain/script';
+// P18-R1 (wave-2 · D1/D5): الحلّال الموحد لصندوق النص (استيراد فقط — typesetting
+// مجمد) + بوابة توازن العوازل الاستشارية من domain/isolates.
+import { resolveTextBox } from '../typesetting/computeTextLayout';
+import { isolateBalance } from '@shared/domain/isolates';
 // P15 (F03-2/G04): fontTried يحمل مسارات مطلقة متغيرة بالآلة — basename للعرض.
 import { basename } from 'node:path';
 import { newId } from '../../db/database';
@@ -247,9 +251,14 @@ export class ZenithAgent {
             try {
               const blocks = this.projects.getTextBlocks(db, pageId);
               const page = this.projects.getPageById(db, pageId);
+              // P18-R1 (wave-2): الطبقات مرة لكل صفحة بجوار جلب blocks/page — للحلّال الموحد
+              const layers = this.projects.getLayers(db, pageId);
               for (const b of blocks) {
                 const region = b.regionId ? this.getRegion(db, b.regionId) : null;
-                const box = region?.bbox ?? { x: 40, y: 40, w: (page?.width ?? 800) * 0.4, h: (page?.height ?? 1200) * 0.2 };
+                // P18-R1 (wave-2 · ADR-0019 §5): توحيد الحلّال — كتلة بلا region لها layer.bbox
+                // (إغلاق فجوة H05-M2)؛ بدائل null-page القائمة 800/1200 محفوظة بالبت
+                const layer = b.layerId ? layers.find((l) => l.id === b.layerId) : undefined;
+                const box = resolveTextBox(region, layer, page ?? { width: 800, height: 1200 });
                 // STAGE 04 · PHASE 05: النموذج الموحد — الناتج مصنَّف (ok/empty/invalid)
                 const res = await engine.layout(b.text, { w: box.w, h: box.h }, b.style);
                 if (res.kind === 'empty') continue; // NEW-03-02: فقاعة فارغة — لا تصغير ولا حفظ
@@ -267,6 +276,12 @@ export class ZenithAgent {
                 this.projects.upsertTextBlock(db, { ...b, style, renderedAt: new Date().toISOString() });
                 if (res.overflow) {
                   this.patch({ reviewQueue: [...this.state.reviewQueue, { pageId, reason: 'نص يفيض عن الفقاعة حتى بأصغر حجم' }] });
+                }
+                // P18-R1 (wave-2 · D5): توازن العوازل — صف مراجعة استشاري غير حاجب
+                // بنمط علم الفيض القائم (X9a سلوك معرَّف لا رفض)
+                const bal = isolateBalance(typeof b.text === 'string' ? b.text : '');
+                if (!bal.balanced && bal.advisories) {
+                  this.patch({ reviewQueue: [...this.state.reviewQueue, { pageId, reason: bal.advisories.map((a) => a.message).join('؛') }] });
                 }
               }
               this.patch({ currentPageId: pageId, completedOps: this.state.completedOps + 1, phase: 'VERIFY' });

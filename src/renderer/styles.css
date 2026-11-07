@@ -159,6 +159,15 @@ textarea { resize: vertical; }
 .prop-row { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
 .prop-row label { color: var(--text-dim); font-size: 0.85rem; }
 
+/* P18-R3 (D6 · NEW-15-B06-03): لوحة البحث والاستبدال — تحت شريط أدوات الكانفس */
+.find-replace-panel { background: var(--bg-panel); border-bottom: 1px solid var(--border); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.find-replace-panel h4 { margin: 0; color: var(--text-dim); font-size: 0.9rem; }
+.find-replace-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.find-replace-row label { color: var(--text-dim); font-size: 0.85rem; display: flex; gap: 4px; align-items: center; }
+.find-replace-row input[type="checkbox"] { margin: 0; }
+.find-replace-result { font-size: 0.9rem; color: var(--text-dim); }
+.find-replace-result.error { color: var(--danger); }
+
 /* Settings */
 .settings { max-width: 780px; }
 .settings h3 { margin-top: 26px; }

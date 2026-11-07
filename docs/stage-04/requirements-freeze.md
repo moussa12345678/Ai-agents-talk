@@ -208,6 +208,12 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
     210-op stress replay ⇒ 55 units. Deferred → **18**: undo across sessions (`historyApply` hollow ·
     `openPage` clears the stack) · isolate balance-gate advisory wiring · find-replace UI
     (NEW-15-B06-03 — P16-C07 decision); fx:v1 contract documented → 17.
+  - *P18 (2026-11-08):* **كل المؤجل هبط** — undo-عبر-الجلسات عبر استعادة openPage من historyList
+    (تصفية pageId → cmdStack.restore؛ historyApply يبقى no-op توثيقياً بقرار D4/ADR-0020 — لا مسار
+    تطبيق مزدوج) + عائلة NEW-16-F02 كلها (سباق openPage برمز جيل · redo/restore يختمان · serialize
+    عميق · init الثاني · null العدائي) + isolates advisory موصولة (runtime: invalidWarnings ·
+    zenithAgent: reviewQueue) + FindReplacePanel (22 مفتاح i18n×2 · صفر main-side). **موجتا الحلّال
+    (wave-2)**: runtime:535/:786 وzenithAgent:252 → resolveTextBox — إغلاق H05-M2 النهائي (ADR-0020).
 - **FR-T4-014 Rendering integration** — **single source of layout truth**: preview and export consume
   the same layout result; coordinates consistent across text model/layout/editor canvas/rendered page;
   DPI/zoom/rotation do not move text.
@@ -228,6 +234,12 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
 - **FR-T4-016 Persistence** — logical Unicode text is the source of truth (never reversed strings, never
   glyph IDs); style/direction/font-profile/bubble-association persist; caches rebuildable with keys
   (text+font+settings+engine version); schema migrations never lose text or styles.
+  - *Status:* ✓ (evidence, Phase 18) **persistence-soundness.test.ts (4 it)**: round-trip موسّع
+    (نص مختلط AR/EN/أرقام/CJK بنمط 13 حقلاً + طبقتان + منطقة بمضلع ⇒ JSON حرفي عبر مثيل خدمة
+    جديد) + **crash-recovery حقيقي** (عملية ابنة تلتزم ثم SIGKILL بلا close ⇒ الاسترداد عبر
+    openProject يظهر الالتزام كاملاً — WAL) + **migration preservation** (user_version 2→1→2 عبر
+    المشغّل ⇒ النص/النمط بالبايت) + history durability (3 دفعات ⇒ الصفوف كاملة زمنياً بعد إغلاق/فتح)
+    — دليل صف القبول #17 (الحكم النهائي في 22).
 - **FR-T4-017 Golden corpus** — expand to ≥ the 24 categories of the Stage-4 spec (incl. lam-alef
   ligatures, hamza carriers, tanween, shadda stacks, mixed AN+EN, quotes «», narrow/irregular bubbles);
   visual verification, not text assertions only.

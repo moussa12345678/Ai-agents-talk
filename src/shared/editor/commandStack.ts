@@ -88,8 +88,11 @@ export class CommandStack {
     // حد الفاعل (A02 §7-9/ADR-0007): لا يُدمج وكيل مع مستخدم. الصمام: 200 عملية/جريان.
     // (إبطال runKey عند undo/redo/restore/clear أدناه يضمن أن الجريان المفتوح — إن وُجد —
     // هو دائماً قمة المكدس نفسها، والفرعَ فارغ: مثبت بالاستقراء على مسارات الفتح/الختم.)
+    // P18-R2 (F02-06): الحارس `!= null` لا `!== undefined` — null العدائي (عبر as-any)
+    // كان يمر الحارسين فيُزرع runKey=null كجلسة بلا ختم؛ الآن null ⇒ أمر بلا مفتاح
+    // = جلسة-من-1 مختومة فوراً (فرع else أدناه).
     const merge =
-      opts.coalesceKey !== undefined &&
+      opts.coalesceKey != null &&
       this.runKey !== null &&
       this.runKey === opts.coalesceKey &&
       top !== undefined &&
@@ -120,7 +123,8 @@ export class CommandStack {
       this.hooks.onEvict?.(evicted); // إعلان الطرد — لا فقد صامت (A02: 250⇒فقد 50)
     }
     this.rev++;
-    if (opts.coalesceKey !== undefined) {
+    if (opts.coalesceKey != null) {
+      // P18-R2 (F02-06): null ⇒ فرع else (جلسة-من-1 مختومة فوراً) — لا يُزرع runKey=null
       this.runKey = opts.coalesceKey;
       this.runOps = 1;
     } else {
@@ -141,8 +145,10 @@ export class CommandStack {
   }
 
   redo(): SerializedCommand | null {
-    this.runKey = null; // سياق دمج الأمر المُعاد انتهى — لا يُلحق به كتابة جديدة
-    this.runOps = 0;
+    // P18-R2 (F02-02): الختم قبل تطبيق الإعادة — كان الإصفار اليدوي (runKey=null;
+    // runOps=0) يُسقط سياق الجريان المفتوح بلا ختم فلا يُكتب صف history له أبداً؛
+    // closeRun يبطل المفتاح/العدّ **ويكتب** الصف عبر onRunClose (نفس عقد undo/clear).
+    this.closeRun();
     const cmd = this.redoStack.pop();
     if (!cmd) return null;
     this.applier.apply(cmd.payload);
@@ -153,6 +159,9 @@ export class CommandStack {
 
   /** استعادة حالة محفوظة (بعد إعادة فتح المشروع) */
   restore(commands: SerializedCommand[]): void {
+    // P18-R2 (F02-03): ختم الجريان المفتوح قبل الاستبدال — صف history للجريان القائم
+    // يُكتب (onRunClose) على المكدس القديم قبل ابتلاعه، لا يتمه صامتاً كالإصفار اليدوي.
+    this.closeRun();
     const capped = [...commands];
     const overflow = capped.length - this.max;
     if (overflow > 0) {
@@ -161,13 +170,14 @@ export class CommandStack {
     }
     this.undoStack = capped;
     this.redoStack = [];
-    this.runKey = null;
-    this.runOps = 0;
-    this.rev++;
+    this.rev++; // runKey/runOps صارا null/0 حكماً (closeRun أعلاه — الإصفار اليدوي القديم صار بلا فائدة)
   }
 
   serialize(): SerializedCommand[] {
-    return [...this.undoStack];
+    // P18-R2 (F02-04): نسخة عميقة — تحوير النسخة لا يسرّب للمكدس
+    const deep = (v: unknown): unknown =>
+      typeof structuredClone === 'function' ? structuredClone(v) : (JSON.parse(JSON.stringify(v)) as unknown);
+    return this.undoStack.map((c) => ({ ...c, payload: deep(c.payload), inverse: deep(c.inverse) }));
   }
 
   clear(): void {

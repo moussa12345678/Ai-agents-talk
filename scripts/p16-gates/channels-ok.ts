@@ -14,6 +14,11 @@
 //       عضو الجسر في preload.ts — غياب أي منها ⇒ CHANNELS-FAIL.
 //       تمرير قائمة أخرى: --channels text:layout,effects:render
 //
+// [P18 · إعادة قفل موثقة (سابقة P17/fontRegistry وagent-ok — نافذة wave-2):
+//   runtime.ts مصرّح بتعديله حصراً بسلطة ADR-0019 §5 (الموجات المؤجلة إلى 18:
+//   إعادة توجيه حلّال autofit :535 ومركّب التصدير :786 إلى resolveTextBox الموحد
+//   + بوابة العوازل الاستشارية D5). exportService.ts يبقى مقفولاً بالبت دائماً.]
+//
 // الاستدعاء من جذر الشجرة:  npx tsx scripts/p16-gates/channels-ok.ts
 // الخرج المتوقع: CHANNELS-OK (خروج 0) أو CHANNELS-FAIL (خروج 1).
 // ═══════════════════════════════════════════════════════════════════════════
@@ -31,7 +36,13 @@ import {
   verdict,
 } from './gate-lib';
 
-header('P16-E06 · بوابة CHANNELS-OK — القنوات القائمة بالبت + جسر القناة الجديدة');
+header('P16-E06/P18 · بوابة CHANNELS-OK — القنوات القائمة (دبوس + نافذة wave-2) + الجسر');
+
+/** نافذة P18: التعديلات المصرّح بها حصراً (سلطة ADR-0019 §5 — موجتا الحلّال
+ *  المؤجلتان إلى 18 + قرار D5 للعوازل). exportService.ts مقفول بالبت دائماً. */
+const CHANNEL_ALLOWED_MODIFICATIONS = [
+  'src/main/services/pipeline/runtime.ts',
+] as const;
 
 /** القنوات المتوقعة من وسائط السطر (افتراضي: text:layout).
  *  الصيغة: أسماء سلكية مفصولة بفواصل (text:layout,effects:render) —
@@ -59,21 +70,39 @@ function expectedChannels(): { wire: string; key: string }[] {
 }
 
 // ─── (1) القنوات القائمة ───
-console.log('\n[1/2] القنوات القائمة — runtime.ts/exportService.ts بلا أي تغيير:');
+console.log('\n[1/2] القنوات القائمة — runtime.ts (نافذة P18)/exportService.ts (دبوس صارم):');
 const wt = statusRows(CHANNEL_PIN_FILES);
-for (const r of wt) check(`شجرة العمل: ${r}`, false);
-if (wt.length === 0) check('شجرة العمل: صفر تغييرات للملفين', true);
+const wtViolations = wt.filter((r) => {
+  const status = r.slice(0, 2).trim();
+  const path = r.slice(3).trim();
+  return !(
+    status === 'M' &&
+    (CHANNEL_ALLOWED_MODIFICATIONS as readonly string[]).includes(path)
+  );
+});
+for (const r of wtViolations) check(`شجرة العمل (غير مصرّح): ${r}`, false);
+if (wtViolations.length === 0)
+  check(
+    'شجرة العمل: صفر تغييرات غير مصرّح بها للملفين',
+    true,
+    wt.length === 0
+      ? 'runtime/exportService كما هي'
+      : `نافذة P18 (relockAuthorization · ADR-0019 §5): ${wt.join(' · ')} — wave-2 مصرّح بها حصراً`,
+  );
 
+const STRICT_CHANNEL_PIN = CHANNEL_PIN_FILES.filter(
+  (p) => !(CHANNEL_ALLOWED_MODIFICATIONS as readonly string[]).includes(p),
+);
 const diffQuiet = gitExitOk([
-  'diff', '--quiet', '0db155201a87e06b1443d38e1fb898e9f926590e..HEAD', '--', ...CHANNEL_PIN_FILES,
+  'diff', '--quiet', '0db155201a87e06b1443d38e1fb898e9f926590e..HEAD', '--', ...STRICT_CHANNEL_PIN,
 ]);
 check(
-  'git diff --quiet 0db1552..HEAD (الأمر الحرفي لC06-§4.1)',
+  'git diff --quiet 0db1552..HEAD (exportService.ts حصراً بعد استثناء النافذة)',
   diffQuiet,
-  diffQuiet ? 'حلّالا الأنابيب/التصدير بالبت' : 'فروق مدمجة:',
+  diffQuiet ? 'حلّال التصدير بالبت (runtime.ts بنافذة wave-2 الموثقة)' : 'فروق مدمجة:',
 );
-if (!diffQuiet) for (const r of committedRows(CHANNEL_PIN_FILES)) check(`مدمج: ${r}`, false);
-const pinOk = wt.length === 0 && diffQuiet;
+if (!diffQuiet) for (const r of committedRows(STRICT_CHANNEL_PIN)) check(`مدمج: ${r}`, false);
+const pinOk = wtViolations.length === 0 && diffQuiet;
 
 // ─── (2) تسجيل القنوات الجديدة في الجسر ───
 console.log('\n[2/2] القنوات الجديدة المتوقعة — التسجيل في الجسر (contracts/ipc/preload):');
