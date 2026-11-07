@@ -13,9 +13,17 @@
 //  • النموذج المصغّر D07 (buildCaretMap المصغّرة) استُبدل هنا بـ«تخطيط مسودة»
 //    تركيبي (buildDraftLayout أدناه) يُطعم النموذج الرسمي: نفس هندسة الحاضنة
 //    (charW=8/وحدة · نفس تقسيم runs) — والخوارزميات (وقفات/مراسٍ/مشي ENTRY-EXIT/
-//    hit-test منتصف العنقود/مقاطع التحديد) كلها من D01/D02/D03 حرفياً. عند
-//    الجراحة المركزية يحل محله تخطيط قناة text:layout (عقد C06) — قاعدة C05 §7-أ:
-//    «المؤشر من خريطة المحرك» (لا اشتقاق محلي لمواضع المؤشر في الإنتاج).
+//    hit-test منتصف العنقود/مقاطع التحديد) كلها من D01/D02/D03 حرفياً.
+//
+// P16-نافذة تكميلية (قرار المالك 2026-11-07 — المصالحة خيار 1 «تابع»):
+//  • الجسر المركزي هبط: الأوفرلاي يستهلك قناة text:layout (عقد C06) — خريطة
+//    المحرك مصدر الحقيقة الواحد للمراسي (ADR-0008 · قاعدة C05 §7-أ). المسودة
+//    التركيبية تبقى احتياطاً محفوظاً حرفياً (غياب القناة/empty/invalid/فشل —
+//    stale-while-revalidate) فسلوك jsdom وما قبل الجسر لا يتغير بتاتاً.
+//  • متعدد الأسطر: ArrowUp/Down عبر moveVertical (B01-§4) وhit-test يستهلك Y
+//    الفعلي مع تخطيط المحرك (المسودة الأحادية تُبقي تثبيت خط الأساس الموثّق).
+//  • استهلاك مفاتيح i18n الثماني المحجوزة (V07-§1): overlay.title/computing/
+//    stale · caret.position/emptyLine · overflow/tofu/invalid hints.
 //
 // **العقود المستهلكة** (C05 §0):
 //  • C04 (فرق S3R في المتجر/النواة): كل كتابة عبر updateTextBlock الواحد →
@@ -31,10 +39,13 @@
 //    من caretRectAt/selectionRects (D02/D03) ×zoom عند الرسم (C05 §4).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '@renderer/state/store';
-import { moveVisual, homeEnd } from '@shared/editor/caretModel';
+import { moveVisual, homeEnd, moveVertical } from '@shared/editor/caretModel';
 import type { CaretOptions } from '@shared/editor/caretModel';
 import { hitTest, caretRectAt } from '@shared/editor/hitTest';
 import type { CaretRect, HitBoxOrigin } from '@shared/editor/hitTest';
+// P16-نافذة تكميلية: عقد قناة text:layout (C06-§1) + وصول آمن للرندرر
+import type { TextLayoutRequest, TextLayoutResponse, ZenithApi } from '@shared/contracts/ipc';
+import { window as zenithWin } from '@renderer/windowShim';
 import {
   collapseTo,
   extendTo,
@@ -45,7 +56,7 @@ import {
   isCollapsed,
 } from '@shared/editor/selection';
 import type { TextSelection, HitResult, SelectionRect } from '@shared/editor/selection';
-import type { LayoutOutcome, LineLayout, PositionedGlyph, TextLayoutResult } from '@shared/typesetting/model';
+import type { LayoutOutcome, LineLayout, PositionedGlyph, TextLayoutResult, TypesetStyle } from '@shared/typesetting/model';
 import { graphemeBoundaries } from '@shared/domain/unicode';
 // P16-CP1 (F06-3): حد طول القناة (TEXT_TOO_LONG عند طلب التخطيط) — حارس السطح
 import { TEXT_MAX_LENGTH } from '@shared/domain/validation';
@@ -155,6 +166,9 @@ interface DraftLayout {
   caretOpts: CaretOptions;
   boxOrigin: HitBoxOrigin;
   baselineY: number;
+  /** P16-نافذة تكميلية: true ⟵ خريطة محرك حقيقية متعددة الأسطر من قناة text:layout
+   *  (hit-test يستهلك Y الفعلي) · false ⟵ المسودة الأحادية (Y مثبّت على خط الأساس). */
+  multi: boolean;
 }
 
 /** بناء تخطيط المسودة (سطر واحد — الحاضنة أحادية السطر الموثّقة):
@@ -214,8 +228,50 @@ function buildDraftLayout(
     caretOpts: { stripOrigin: { writingEdgeX: o.baseDir === 'rtl' ? pen : 0 } },
     boxOrigin: { direction: o.baseDir, align: 'start', stripLeft: 0, stripRight: pen },
     baselineY: lineHeightPx,
+    multi: false,
   };
 }
+
+// ── P16-نافذة تكميلية: جسر overlay↔channel (قرار المالك — المصالحة خيار 1) ────
+
+/** كبب استعلام القناة أثناء دفعات الكتابة: trailing بعد توقف الكتابة (150ms)
+ *  + سقف انتظار 500ms من أول جدولة بالدفعة المتصلة (نمط B05 §4-ب/G01-fix4)
+ *  ⇒ ≤2 استعلام/ث أثناء الكتابة المتواصلة، و150ms حوافي بعد آخر ضربة. */
+const LAYOUT_CHANNEL_DEBOUNCE_MS = 150;
+const LAYOUT_CHANNEL_MAX_WAIT_MS = 500;
+
+/** P16-نافذة تكميلية: تحويل رد قناة text:layout إلى حزمة المسودة — خريطة المحرك
+ *  مصدر الحقيقة الواحد للمراسي (ADR-0008 · C05 §7-أ). kind خلاف 'ok'
+ *  (empty/invalid) ⟵ null ⟵ المسودة التركيبية تُستأنف (هبوط محافظ). */
+function draftFromEngine(
+  resp: TextLayoutResponse,
+  baseDir: 'rtl' | 'ltr',
+  align: TextStyle['align'],
+): DraftLayout | null {
+  if (resp.layout.kind !== 'ok') return null;
+  const res: TextLayoutResult = resp.layout;
+  const stripLeft = resp.padding.left;
+  const stripRight = resp.box.w - resp.padding.right;
+  const alignOf: HitBoxOrigin['align'] =
+    align === 'center' ? 'center' : align === 'end' ? 'end' : 'start'; // justify يُطوى إلى start (layout.ts:647)
+  return {
+    outcome: resp.layout,
+    res,
+    caretOpts: { stripOrigin: { writingEdgeX: baseDir === 'rtl' ? stripRight : stripLeft } },
+    boxOrigin: { direction: baseDir, align: alignOf, stripLeft, stripRight },
+    baselineY: res.lines[0]?.baselineY ?? res.fontSize,
+    multi: true,
+  };
+}
+
+/** حالة القناة المعروضة (استهلاك مفاتيح i18n الثماني المحجوزة — V07-§1) */
+interface EngineHints {
+  inflight: boolean; // طلب جارٍ: computing إن لا خريطة بعد · stale إن وُجدت (قديمة)
+  overflow: boolean; // editor.overflow.hint
+  tofuCount: number; // editor.tofu.hint
+  invalid: boolean; // editor.invalid.hint
+}
+const HINTS_IDLE: EngineHints = { inflight: false, overflow: false, tofuCount: 0, invalid: false };
 
 const ACCENT = 'var(--accent, #e0a83c)'; // لون صريح (A05-§6-4: لا وراثة قد تُبتلع)
 const nativeSetValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
@@ -250,9 +306,16 @@ export function TextLayerEditable({ block, layer, zoom, locale }: Props) {
   const styleMix: TextStyleWithMixed = block.style;
   const lineHeightNum = typeof block.style.lineHeight === 'number' ? block.style.lineHeight : 1.6;
 
-  // الخريطة (تخطيط المسودة — مؤقت حتى قناة text:layout عند الجراحة المركزية؛
+  // ── P16-نافذة تكميلية: جسر القناة — المحرك أولاً وإلا المسودة (احتياط محفوظ) ──
+  const textLayoutFn = (zenithWin.zenith as Partial<ZenithApi> | undefined)?.textLayout;
+  const [engine, setEngine] = useState<{ lay: DraftLayout; dir: 'rtl' | 'ltr' } | null>(null);
+  const [hints, setHints] = useState<EngineHints>(HINTS_IDLE);
+  const chanSeqRef = useRef(0); // تسلسل الجدولات: يُبطل الردود المتجاوزة (سباق)
+  const chanFirstRef = useRef(0); // أول جدولة بالدفعة المتصلة (سقف الانتظار)
+
+  // الخريطة (تخطيط المسودة — الاحتياط عند غياب القناة/empty/invalid/فشل؛
   // الحركة تستهلك الحزم مباشرة — C05 §7-أ):
-  const lay: DraftLayout | null = useMemo(
+  const draftLay: DraftLayout | null = useMemo(
     () =>
       editing
         ? buildDraftLayout(draft, {
@@ -263,6 +326,79 @@ export function TextLayerEditable({ block, layer, zoom, locale }: Props) {
         : null,
     [editing, draft, block.style.direction, block.style.fontSize, lineHeightNum],
   );
+
+  // تصفير حزمة المحرك عند فتح/إغلاق الجلسة (لا تسريب بين كتل/جلسات):
+  useEffect(() => {
+    chanSeqRef.current++; // إبطال أي رد معلق عند إغلاق الجلسة
+    chanFirstRef.current = 0;
+    setEngine(null);
+    setHints(HINTS_IDLE);
+  }, [editing]);
+
+  // الجلب المُكبَّب (trailing 150ms + سقف 500ms ⇒ ≤2/ث) — الفرع (ب) تنضيد حر
+  // يطابق توقيع المحرك (layout.ts:899): القناة لا تدمج شيئاً خفياً (C06-§1.1).
+  // digitPolicy='preserve' حصراً: إزاحات المؤشر تنتمي للمسودة الخام — أي تحويل
+  // أرقام يكسر تطابق absCluster مع الإزاحات (العرض الثابت يطبّق السياسة، جلسة
+  // التحرير تعرض الخام: displayText = draft فيجب أن يخطّط المحرك الخام نفسه).
+  useEffect(() => {
+    if (!editing || typeof textLayoutFn !== 'function' || !layer.bbox) return;
+    const seq = ++chanSeqRef.current;
+    const now = Date.now();
+    if (chanFirstRef.current === 0) chanFirstRef.current = now;
+    setHints((h) => ({ ...h, inflight: true }));
+    const styleReq: Partial<TypesetStyle> & { digitPolicy: DigitPolicy } = {
+      fontFamily: block.style.fontFamily,
+      fontSize: block.style.fontSize,
+      lineHeight: block.style.lineHeight,
+      letterSpacing: block.style.letterSpacing,
+      bold: block.style.bold,
+      italic: block.style.italic,
+      align: block.style.align,
+      direction: block.style.direction,
+      minFontSize: block.style.minFontSize,
+      autofit: block.style.autofit,
+      digitPolicy: 'preserve',
+    };
+    const boxReq = { w: layer.bbox.w, h: layer.bbox.h };
+    const fire = () => {
+      chanFirstRef.current = 0; // الدفعة أُطلقت — جدولة جديدة تبدأ سقفاً جديداً
+      void textLayoutFn({ text: draft, style: styleReq, box: boxReq } satisfies TextLayoutRequest)
+        .then((resp) => {
+          if (chanSeqRef.current !== seq) return; // رد متجاوز — الأحدث فاز
+          const next = draftFromEngine(resp, block.style.direction, block.style.align);
+          setEngine(next ? { lay: next, dir: block.style.direction } : null);
+          setHints({
+            inflight: false,
+            overflow: !!next && (next.res.overflow || !!next.res.visualOverflow),
+            tofuCount: next?.res.tofu?.count ?? 0,
+            invalid: resp.layout.kind === 'invalid',
+          });
+        })
+        .catch(() => {
+          if (chanSeqRef.current !== seq) return;
+          // فشل صامت مصنّف لقناة استشارية: المسودة التركيبية تُستأنف — لا انهيار جلسة
+          setEngine(null);
+          setHints(HINTS_IDLE);
+        });
+    };
+    const wait = Math.max(
+      0,
+      Math.min(
+        LAYOUT_CHANNEL_DEBOUNCE_MS,
+        LAYOUT_CHANNEL_MAX_WAIT_MS - (now - chanFirstRef.current),
+      ),
+    );
+    const timer = setTimeout(fire, wait);
+    return () => {
+      clearTimeout(timer);
+    };
+    // (لا قاعدة exhaustive-deps في إعداد المستودع — القائمة كاملة أعلاه)
+  }, [editing, draft, block.style, layer.bbox?.w, layer.bbox?.h, textLayoutFn]);
+
+  // المحرك أولاً — حارس الاتجاه: خريطة اتجاه مغاير ( toggle أثناء الرحلة) تُهمل
+  // حتى يصل ردّها (المرآة البصرية تنقلب كلياً — لا مزج هندسة RTL مع LTR):
+  const lay: DraftLayout | null =
+    engine && engine.dir === block.style.direction ? engine.lay : draftLay;
   const layRef = useRef<DraftLayout | null>(null);
   layRef.current = lay;
 
@@ -308,6 +444,21 @@ export function TextLayerEditable({ block, layer, zoom, locale }: Props) {
     }
     return (clientX - left) / z;
   };
+  // P16-نافذة تكميلية: Y بنمط localLayoutX نفسه — لخريطة المحرك متعددة الأسطر
+  const localLayoutY = (clientY: number): number => {
+    const z = useStore.getState().zoom;
+    const el: HTMLElement | null = taRef.current ?? layerRef.current;
+    let top = 0;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      top = rect.height !== 0 ? rect.top : (layer.bbox?.y ?? 0) * z;
+    }
+    return (clientY - top) / z;
+  };
+  /** Y للنقر: خريطة المحرك (multi) تستهلك Y الفعلي؛ المسودة الأحادية تُبقي
+   *  تثبيت خط الأساس الموثّق (سلوك ما قبل الجسر محفوظ حرفياً). */
+  const hitY = (clientY: number, l: DraftLayout | null): number =>
+    l && l.multi ? localLayoutY(clientY) : (l?.baselineY ?? 0);
 
   const onLayerDblClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (useStore.getState().editingTextBlockId === block.id) return; // الجلسة نفسها مفتوحة (dblclick داخلها = تحديد كلمة المتصفح)
@@ -326,7 +477,7 @@ export function TextLayerEditable({ block, layer, zoom, locale }: Props) {
       fontSize: block.style.fontSize,
       lineHeight: lineHeightNum,
     });
-    const hit = hitTest(lay0.outcome, localLayoutX(e.clientX), lay0.baselineY);
+    const hit = hitTest(lay0.outcome, localLayoutX(e.clientX), hitY(e.clientY, lay0));
     activationPendingRef.current = { offset: hit.offset, affinity: hit.affinity };
   };
 
@@ -630,7 +781,28 @@ export function TextLayerEditable({ block, layer, zoom, locale }: Props) {
       }
       case 'ArrowUp':
       case 'ArrowDown': {
-        e.preventDefault(); // الحاضنة أحادية السطر (موثّق) — moveVertical B01-§4 مع خريطة المحرك
+        e.preventDefault();
+        // P16-نافذة تكميلية: كانت no-op موثّقة (الحاضنة أحادية السطر) — مع خريطة
+        // المحرك متعددة الأسطر تعمل B01-§4 (أقرب مرساة أفقياً بالسطر الهدف)؛
+        // المسودة الأحادية تثبّت (moveVertical عند حدّ المستند يعيد المرسبة نفسها).
+        if (!l) return;
+        const a = moveVertical(
+          l.outcome,
+          selRef.current.extent.offset,
+          key === 'ArrowUp' ? 'up' : 'down',
+          selRef.current.extent.affinity,
+          l.caretOpts,
+        );
+        if (!a) return;
+        if (e.shiftKey) {
+          // shift+عمودي: تمديد عبر D03 extendTo (anchor يثبت — نفس نمط الأفقية)
+          const next = extendTo(selRef.current, { blockId: block.id, offset: a.offset, affinity: a.affinity });
+          setSelBoth(next);
+          const { start, end } = logicalRange(next);
+          taRef.current?.setSelectionRange(start, end);
+        } else {
+          applyAnchor(a.offset, a.affinity, false);
+        }
         return;
       }
       case 'Backspace':
@@ -652,9 +824,9 @@ export function TextLayerEditable({ block, layer, zoom, locale }: Props) {
       const d = dragRef.current;
       const l = layRef.current;
       if (!d || !l) return;
-      // سطر واحد تقديري: y مثبَّت على خط أساس السطر (لا معلومة عمودية في نموذج
-      // السطر الواحد — يمنع تثبيت hitTest الرأسي الطرفي من التدخل)
-      const hit = hitTest(l.outcome, localLayoutX(ev.clientX), l.baselineY);
+      // P16-نافذة تكميلية: خريطة المحرك متعددة الأسطر تختبر السطر بالـY الفعلي؛
+      // المسودة الأحادية تثبّت Y على خط أساس سطرها (السلوك الموثّق سابقاً)
+      const hit = hitTest(l.outcome, localLayoutX(ev.clientX), hitY(ev.clientY, l));
       const next = updateFromDrag(d.anchorHit, { blockId: block.id, offset: hit.offset, affinity: hit.affinity });
       setSelBoth(next);
       const { start, end } = logicalRange(next);
@@ -677,7 +849,7 @@ export function TextLayerEditable({ block, layer, zoom, locale }: Props) {
     e.stopPropagation(); // لا يصل لمعالج الطبقة (selectLayer) — الجريان لا ينفصل
     const l = layRef.current;
     if (!l) return;
-    const hit = hitTest(l.outcome, localLayoutX(e.clientX), l.baselineY);
+    const hit = hitTest(l.outcome, localLayoutX(e.clientX), hitY(e.clientY, l));
     const hr: HitResult = { blockId: block.id, offset: hit.offset, affinity: hit.affinity };
     dragRef.current = { anchorHit: hr };
     setSelBoth(collapseTo(block.id, hr.offset, hr.affinity));
@@ -742,6 +914,36 @@ export function TextLayerEditable({ block, layer, zoom, locale }: Props) {
       selRects = []; // دفاعي (شرخ عنقود نظري عبر runs): يُسقَط التراكب البصري فقط — لا تنهار الجلسة
       preeditRects = [];
     }
+  }
+
+  // ── P16-نافذة تكميلية: حالة المؤشر (مفاتيحا caret.position/emptyLine — V07-§1):
+  //  السطر المالك للإزاحة الحالية — ازدواج حدّ السطر (off = نهاية الأعلى =
+  //  بداية الأدنى) يحسمه affinity بنفس قاعدة caretRectAt (B01-§4: upstream→
+  //  الأعلى · downstream→الأدنى)؛ سطر فارغ ⟵ emptyLine. ──
+  let caretStatus: string | null = null;
+  if (editing && lay && lay.res.lines.length > 0) {
+    const linesArr = lay.res.lines;
+    const lastL = linesArr[linesArr.length - 1]!;
+    const coverEnd = lastL.logicalStart + lastL.text.length;
+    const off = Math.min(sel.extent.offset, coverEnd);
+    let li = -1;
+    for (let k = 0; k < linesArr.length; k++) {
+      const s = linesArr[k]!.logicalStart;
+      const e = s + linesArr[k]!.text.length;
+      if (off < s || off > e) continue;
+      if (li === -1) {
+        li = k;
+        continue;
+      }
+      li = sel.extent.affinity === 'upstream' ? li : k;
+      break;
+    }
+    if (li === -1) li = linesArr.length - 1; // هيّة مبتلعة — المالك الأخير (مرآة F01-b)
+    const ln = linesArr[li]!;
+    caretStatus =
+      ln.text.length === 0
+        ? t('editor.caret.emptyLine', locale)
+        : `${t('editor.caret.position', locale)} ${li + 1}:${off - ln.logicalStart}`;
   }
 
   // نفس حراسة EditorWorkspace القائمة (:183): طبقات بلا bbox (مثل clean) لا تُعرض —
@@ -882,6 +1084,44 @@ export function TextLayerEditable({ block, layer, zoom, locale }: Props) {
         >
           ⇄
         </button>
+      )}
+      {editing && typeof textLayoutFn === 'function' && (
+        // ── P16-نافذة تكميلية: شريط حالة القناة (استهلاك المفاتيح الثماني المحجوزة
+        // V07-§1) — جارٍ/قديم · فيض/توفو/نمط · موضع المؤشر. pointer-events:none
+        // (لا يزاحم textarea) · aria-live للقارئات · inline حصراً (styles.css لا
+        // يُحمَّل في jsdom — عرف الملف). ──
+        <div
+          className="engine-status"
+          role="status"
+          aria-live="polite"
+          aria-label={t('editor.overlay.title', locale)}
+          data-testid="engine-status"
+          style={{
+            position: 'absolute',
+            left: 0,
+            right: 0,
+            bottom: -22,
+            display: 'flex',
+            gap: 10,
+            pointerEvents: 'none',
+            zIndex: 10,
+            fontSize: 11,
+            color: 'var(--muted, #8a8a8a)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            direction: block.style.direction,
+          }}
+        >
+          {hints.inflight && (
+            <span data-testid="engine-phase">
+              {engine ? t('editor.overlay.stale', locale) : t('editor.overlay.computing', locale)}
+            </span>
+          )}
+          {hints.overflow && <span data-testid="engine-overflow">{t('editor.overflow.hint', locale)}</span>}
+          {hints.tofuCount > 0 && <span data-testid="engine-tofu">{t('editor.tofu.hint', locale)}</span>}
+          {hints.invalid && <span data-testid="engine-invalid">{t('editor.invalid.hint', locale)}</span>}
+          {caretStatus && <span data-testid="engine-caret">{caretStatus}</span>}
+        </div>
       )}
     </div>
   );
