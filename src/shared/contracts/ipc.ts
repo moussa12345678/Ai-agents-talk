@@ -82,6 +82,14 @@ export const IPC = {
   agentState: 'agent:state',
   exportRun: 'export:run',
   fontsDir: 'fonts:dir',
+  // P17-R1 (FR-T4-014 «تكامل العرض» · قرار D8): قناة رندر التأثيرات بمحرك
+  // الحقيقة — المفتاح الحرفي 'fx:v1' (إصدار الصيغة في اسم القناة: أي ترقية
+  // مستقبلية للحمولة تنزاح إلى fx:v2 ولا تُغيَّر تحت القدم بلا علم).
+  fxRender: 'fx:v1',
+  // P17-R1 (قرار D5): قناتا الخطوط — سرد المضمّنة (eager/كسول) + قراءة
+  // البايتات عند الطلب (SC 10.6MB لا يُحمّل إلا بطلب فعلي — read-on-demand).
+  fontsList: 'fonts:list',
+  fontsRead: 'fonts:read',
   eventJobProgress: 'event:job:progress',
   eventAgentState: 'event:agent:state',
   eventUsage: 'event:usage',
@@ -183,6 +191,101 @@ export interface TextLayoutResponse {
 }
 
 export type PipelineControlAction = 'pause' | 'resume' | 'cancel' | 'retry-step' | 'skip-step' | 're-run';
+
+// ─── P17-R1 (FR-T4-014 · قرار D3/D8): عقود قناة fx:v1 — رندر التأثيرات ───
+
+/** خيارات الرندر الاختيارية لقناة fx:v1 (P17-R1 · قرار D3): fillColor لون
+ *  التعبئة الاحتياطية (غيابه = #111111 — عقد renderEffectsSvg:108). */
+export interface FxRenderOptionsRequest {
+  fillColor?: string;
+}
+
+/** طلب fx:v1 (P17-R1 · FR-T4-014 · قرار D3): اتحاد بنمط TextLayoutRequest
+ *  (C06-§1.1)، التمييز البنيوي: 'blockId' in req ⇒ (أ)؛ وإلا (ب).
+ *  (أ) الثلاثي إلزامي — كومة التأثيرات من style الكتلة المخزنة نفسها (لا
+ *  تعبر IPC أصلاً — القناة تعيد قراءتها من قاعدة البيانات).
+ *  (ب) تنضيد حر يطابق توقيع المحرك + كومة خام غير موثوقة: effects هنا
+ *  unknown لا TextEffectStack (نمط الفرع المجمد) لأن القناة هي بوابة
+ *  validateEffectStackV2 — الرندرر يرسل مدخلات المستخدم قبل أي تحقق. */
+export type FxRenderRequest =
+  | ({ projectId: string; pageId: string; blockId: string } & FxRenderOptionsRequest) // (أ) كتلة مخزنة
+  | {
+      text: string;
+      style: (Omit<Partial<TypesetStyle>, 'effects'> & { effects?: unknown }) | undefined; // (ب) تنضيد حر
+      box: LayoutBox;
+    } & FxRenderOptionsRequest;
+
+/** مشكلة مصنّفة لقناة fx:v1 (P17-R1 · NFR-T4-004 — لا Error مقذوف أبداً):
+ *  code من مساحة أكواد المحرك/بوابة الكومة (TEXT_NOT_STRING · BOX_NOT_FINITE
+ *  · EFFECTS_KIND_UNKNOWN …) أو أكواد القناة نفسها (FX_REQUEST_INVALID). */
+export interface FxRenderIssue {
+  code: string;
+  field: string;
+}
+
+/** رد fx:v1 (P17-R1 · قرار D3): رندر كومة التأثيرات PNG خام فوق التنضيد
+ *  الحقيقي — الاستهلاك المرجعي: جسر المعاينة في الرندرر (بدل تقريب CSS وحده).
+ *  الفشل مصنّف في issues لا مقذوف؛ png/svg فارغان عند neutral أو الفشل. */
+export interface FxRenderResponse {
+  /** إصدار صيغة القناة (قرار D8 — مطابق لاسم القناة 'fx:v1') */
+  fxVersion: 'fx:v1';
+  /** إصدار المحرك (ENGINE_VERSION دائماً — إبطال كاش الرندر عند الرفع) */
+  engineVersion: string;
+  ok: boolean;
+  /** true ⇔ لا كومة قابلة للرسم (الجسر يتخطى الرسم) — ok يبقى true */
+  neutral: boolean;
+  /** بايتات PNG؛ طولها 0 عند neutral أو الفشل */
+  png: Uint8Array;
+  /** SVG التشخيصي (نفس ما نُقّط)؛ '' عند الفشل — وعند neutral لا رسم أصلاً */
+  svg: string;
+  /** أبعاد قماش الرندر (== w/h للصندوق المحلول، مقرَّبة، أرضية 1) */
+  width: number;
+  height: number;
+  /** الصندوق المحلول — (أ): الحلّال الموحد في فضاء الصفحة؛ (ب): {0,0,w,h} */
+  box: BBox;
+  /** الفشل المصنّف (NFR-T4-004) — فارغ عند النجاح */
+  issues: FxRenderIssue[];
+}
+
+// ─── P17-R1 (قرار D5): عقود قناتي fonts:list / fonts:read ───
+
+/** محور خط متغير — مضمَّن هنا (مطابق بنيوياً لVariableAxisInfo في السجل)
+ *  كي تبقى العقود المشتركة بلا استيراد من src/main (tsconfig.web لا يراه). */
+export interface FontVariableAxisInfo {
+  tag: string;
+  min: number;
+  default: number;
+  max: number;
+}
+
+/** مدخل سرد الخطوط لقناة fonts:list (P17-R1 · قرار D5): file هو اسم الملف
+ *  الأساس (basename — لا مسار مطلق يُسرَّب للرندرر)، وbytes حجم الملف على
+ *  القرص. المحاور اختيارية: المسار المتزامن لا يسبُرها (سبرها يحتاج WASM —
+ *  listFonts(shaper) القائمة)؛ الرندرر يعوّضها عند الحاجة من fonts:read. */
+export interface FontsListEntry {
+  family: string;
+  file: string;
+  source: 'bundled' | 'user';
+  bytes: number;
+  variableAxes?: FontVariableAxisInfo[];
+  /** true ⇔ عائلة مندفع (eager): تسجيل فوري في الرندرر عند الإقلاع —
+ *  حصراً للعائلتين العربيتين (قرار D5)؛ SC كسول عبر fonts:read عند الطلب. */
+  eager: boolean;
+}
+
+/** نتيجة fonts:read (P17-R1 · قرار D5): الاتحاد مصنّف — العائلة المجهولة
+ *  رفض معلَن بصوت لا تخمين (نمط resolve الصارم) ولا مسار من المستخدم
+ *  يعبر أصلاً (family ← ملف معروف من الفهرس — لا عبور مسارات بنيوياً). */
+export type FontsReadResult =
+  | {
+      ok: true;
+      family: string;
+      file: string;
+      source: 'bundled' | 'user';
+      bytes: Uint8Array;
+      variableAxes?: FontVariableAxisInfo[];
+    }
+  | { ok: false; code: 'FONT_FAMILY_UNKNOWN'; family: string; message: string };
 
 export interface PipelineRunRequest {
   projectId: string;

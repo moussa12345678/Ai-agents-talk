@@ -12,9 +12,12 @@
 //    كل إحلال يُعلَن لا يُسكت).
 //  · المحاور من face.getAxisInfos (على Face لا Font — تحقق P08-A01/P09-A01).
 //  · التسجيل عمليةَ main فقط؛ الواجهة تتلقى القوائم عبر IPC (PHASE 16/18).
-import { readdirSync, existsSync } from 'node:fs';
+import { readdirSync, existsSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ShapingService } from './shaping';
+// P17-R1 (قرار D5): عقود قناتي fonts:list/fonts:read — استيراد نوعي فقط
+// (نمط computeTextLayout.ts:29 — العقود المشتركة مصدر أشكال القنوات).
+import type { FontsListEntry, FontsReadResult } from '@shared/contracts/ipc';
 
 /** محور خط متغير (وحدات المحور) */
 export interface VariableAxisInfo {
@@ -49,6 +52,12 @@ const KNOWN_FAMILIES: Record<string, string> = {
   // في ADR-0017 (نمط ADR-0016-CP1: الترخيص يهبط مع أول خرق معلَن في CP2).
   'Noto Sans SC': 'NotoSansSC-Regular.ttf',
 };
+
+/** العائلات المندفعة (eager) — العائلتان العربيتين حصراً (P17-R1 · قرار D5):
+ *  Naskh 307,592B + SansArabic 844,676B (≈1.1MiB معاً) تُسجَّل فوراً في
+ *  الرندرر عند الإقلاع — بينما SC (10,595,936B ≈ 10.6MB) كسول: قراءة عند
+ *  الطلب عبر fonts:read فقط (read-on-demand — لا تحميل للذائة بلا مستدعٍ). */
+export const EAGER_FAMILIES: readonly string[] = ['Noto Naskh Arabic', 'Noto Sans Arabic'];
 
 /** مطابقة مطبَّعة: قص + توحيد حالة/فراغات */
 function normalize(s: string): string {
@@ -166,5 +175,62 @@ export class FontRegistry {
     return Object.values(axes)
       .map((a) => ({ tag: String(a.tag), min: a.min, default: a.default, max: a.max }))
       .sort((a, b) => a.tag.localeCompare(b.tag));
+  }
+
+  // ─── P17-R1 (قرار D5 — قناتا fonts:list / fonts:read): سرد متزامن + قراءة عند الطلب ───
+
+  /** سرد المضمّنة لقناة fonts:list (P17-R1): من KNOWN_FAMILIES مع الحجم من
+   *  fs.statSync وeager من EAGER_FAMILIES. file هو اسم الملف الأساس (لا مسار
+   *  مطلق — لا تسريب للرندرر). المحاور لا تُسبَر هنا حتماً: المسار متزامن بلا
+   *  WASM، والسبر الحقيقي مسار listFonts(shaper) القائم (لا يُمسّ — سلوكه
+   *  مقيّس في font-registry.test.ts). المستخدم الحقيقي: قائمة الخطوط في الرندرر. */
+  list(): FontsListEntry[] {
+    const out: FontsListEntry[] = [];
+    for (const [family, file] of Object.entries(KNOWN_FAMILIES)) {
+      if (!this.files.includes(file)) continue; // مسجّل بلا ملف — لا يُسرَد (نمط resolve الصارم)
+      let bytes = 0;
+      try {
+        bytes = statSync(join(this.fontsDir, file)).size;
+      } catch {
+        /* غائب لحظة السرد ⇒ 0 — سرد متزامن لا يقذف (NFR-T4-004) */
+      }
+      out.push({ family, file, source: 'bundled', bytes, eager: EAGER_FAMILIES.includes(family) });
+    }
+    return out;
+  }
+
+  /** قراءة بايتات خط عبر fonts:read (P17-R1): الحل عبر الفهرس المعروف حصراً —
+   *  العائلة ← ملف من KNOWN_FAMILIES/الفهرس المطبَّع، فلا مسار من المستخدم
+   *  يعبر أصلاً (لا عبور مسارات بنيوياً). الفشل مصنّف بصوت لا تخمين (نمط
+   *  resolve الصارم) — code الوحيد في العقد FONT_FAMILY_UNKNOWN يغطي حافة
+   *  «كان مسروداً فغاب» برسالة تشرح السبب الحقيقي. bytes هي Uint8Array
+   *  نظرة (view) فوق بايتات القرص (لا نسخة ثانية في الذاكرة). */
+  readByFamily(family: string): FontsReadResult {
+    const file = KNOWN_FAMILIES[family] ?? NORMALIZED_INDEX.get(normalize(family));
+    if (!file || !this.files.includes(file)) {
+      return {
+        ok: false,
+        code: 'FONT_FAMILY_UNKNOWN',
+        family: String(family),
+        message: `FONT_FAMILY_UNKNOWN:${String(family)} (المتاح: ${[...new Set(this.files.map((f) => KNOWN_FAMILIES[f] ?? f))].join('، ')})`,
+      };
+    }
+    try {
+      const buf = readFileSync(join(this.fontsDir, file));
+      return {
+        ok: true,
+        family: Object.entries(KNOWN_FAMILIES).find(([, f]) => f === file)?.[0] ?? String(family),
+        file,
+        source: 'bundled',
+        bytes: new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        code: 'FONT_FAMILY_UNKNOWN',
+        family: String(family),
+        message: `FONT_READ_FAILED:${String((err as Error)?.message ?? err)}`,
+      };
+    }
   }
 }

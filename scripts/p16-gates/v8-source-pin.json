@@ -3,11 +3,11 @@
   "tool": "scripts/p16-gates/v8-shift.ts",
   "repo": "sims/e06-sim (نسخة reflink من fresh-clone-p16)",
   "commit": "0db155201a87e06b1443d38e1fb898e9f926590e",
-  "note": "دبوس المصدر (الطبقة أ) لبوابة صفر-انزياح v8: بصمة sha256 فوق محتوى ملفات التجميد الـ19 (بترتيب اسمي مستقر، بقراءة شجرة العمل الحالية) — ملتقط على الشجرة البكر في جلسة P16-E06. الطبقة ب = هضم السلوك 4,003B/69efb49c… (hatchery/D05/v8-baseline.json). أي بايت يتحرك في أي ملف (حتى تعليق) يحرك الدبوس.",
+  "note": "دبوس المصدر (الطبقة أ) لبوابة صفر-انزياح v8: بصمة sha256 فوق محتوى ملفات التجميد الـ19 (بترتيب اسمي مستقر، بقراءة شجرة العمل الحالية). أُعيد قفله في جلسة P17-R1 (2026-11-07) بسلطة المالك (قرار D5: fontRegistry.ts — إضافتان محضتان list()/readByFamily() لقناتي fonts:list/fonts:read، صفر تعديل على المسارات السلوكية resolve/resolveOrDefault) — الطبقة ب (هضم السلوك 4,003B/69efb49c…) ظلت بالبت قبل إعادة القفل هذه. الملفات المتغيرة: src/main/services/typesetting/fontRegistry.ts.",
   "files": {
     "src/main/services/typesetting/bidi.ts": "b1905c3d3fb0",
     "src/main/services/typesetting/effects.ts": "a02012095c34",
-    "src/main/services/typesetting/fontRegistry.ts": "7959c5962901",
+    "src/main/services/typesetting/fontRegistry.ts": "29c2781e8897",
     "src/main/services/typesetting/kashida.ts": "9e4d3795ad5e",
     "src/main/services/typesetting/layout.ts": "0e6e50c4123d",
     "src/main/services/typesetting/linebreak.ts": "2a8fba11615c",
@@ -25,6 +25,8 @@
     "src/shared/typesetting/previewFontStack.ts": "587e5df2b9f1",
     "tests/fixtures/typography-corpus/corpus.json": "c8d504ff9c7e"
   },
-  "compositeSha256": "1c2af912dc9b6effbc5295ad6abcf1ebc529df459854a849ede52b91ed19452c",
-  "capturedAt": "2026-11-06T16:05:00.000Z"
+  "compositeSha256": "b271059fed5c7b769d4ed5efa7537eb4c9ef3ff13901a309389d58c2238d41d2",
+  "capturedAt": "2026-11-06T16:05:00.000Z",
+  "relockedAt": "2026-11-07T00:00:00.000Z",
+  "relockAuthorization": "P17-R1 · قرار المالك D5 (fonts channels) — موثق في docs/stage-04/agents/phase-17-reports.md"
 }

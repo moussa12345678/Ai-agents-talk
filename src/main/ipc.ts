@@ -14,7 +14,7 @@ import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import { openAppDb, newId } from './db/database';
 import { ProjectService } from './services/projects/projectService';
 import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
-import type { ImportRunRequest, FindReplaceRequest, BatchFormatRequest, TextLayoutRequest } from '@shared/contracts/ipc';
+import type { ImportRunRequest, FindReplaceRequest, BatchFormatRequest, TextLayoutRequest, FxRenderRequest } from '@shared/contracts/ipc';
 import * as engines from './services/editor/engineDispatch';
 import type { MaskStroke, RegionEditOp } from '@shared/editor/ballon';
 import { ProviderRegistry } from './services/ai/providerRegistry';
@@ -29,7 +29,11 @@ import { FontRegistry } from './services/typesetting/fontRegistry';
 // P16-E03 (FR-T4-013 · S4-005 شقه الثاني): المعالج المستخرج لقناة text:layout —
 // هابط من الحاضنة D05 (المُبرهن 57/57) بنمط engineDispatch: دالة نقية
 // قابلة للاختبار بلا إلكترون (C06-§6)؛ المحرك كخدمة عبر layout.ts:899.
-import { computeTextLayout } from './services/typesetting/computeTextLayout';
+import { computeTextLayout, resolveTextBox } from './services/typesetting/computeTextLayout';
+// P17-R1 (FR-T4-014 «تكامل العرض» · قرار D3/D6/D8): المعالج المستخرج لقناة
+// fx:v1 — رندر التأثيرات بمحرك الحقيقة (renderEffectsSvg+rasterizeEffects)
+// فوق computeTextLayout نفسه؛ نقيع بنمط E03 أعلاه (LRU داخلي بسقف 32 — D6).
+import { computeEffectsRender } from './services/typesetting/computeEffectsRender';
 import { parseAgentCommand } from './services/agent/router';
 import { ExportService } from './services/export/exportService';
 import { assertExportContainment, isPathInside } from './services/security/containment';
@@ -329,6 +333,29 @@ export class ZenithBackend {
         req,
       );
     });
+    // P17-R1 (FR-T4-014 «تكامل العرض» · قرار D3/D8): قناة fx:v1 — رندر كومة
+    // التأثيرات PNG خام من محرك الحقيقة (بدل تقريب CSS وحده في المعاينة)؛
+    // المعالج نقيع مستخرج بنمط text:layout أعلاه (ensureShaper أولاً — مثيل
+    // ShapingService/FontRegistry الوحيد · S4-016)، والفشل مصنّف في issues لا
+    // Error مقذوف (NFR-T4-004) — الكومة الخام تُبوَّب داخل المعالج (C02 §6-ج).
+    ipcMain.handle(IPC.fxRender, async (_e, req: FxRenderRequest) => {
+      await this.ensureShaper();
+      return computeEffectsRender(
+        { projects: this.projects, shaper: this.shaper!, fontRegistry: this.fontRegistry! },
+        req,
+      );
+    });
+    // P17-R1 (قرار D5): قناتا الخطوط — سرد المضمّنة (eager/كسول) وقراءة
+    // البايتات عند الطلب (SC 10.6MB لا يُحمّل إلا بطلب فعلي). السجل يُنشأ مع
+    // المشكّل (ensureShaper:177-184) فنضمن إنشاءه أولاً بنفس المذكرة.
+    ipcMain.handle(IPC.fontsList, async () => {
+      await this.ensureShaper();
+      return this.fontRegistry!.list();
+    });
+    ipcMain.handle(IPC.fontsRead, async (_e, family: string) => {
+      await this.ensureShaper();
+      return this.fontRegistry!.readByFamily(family);
+    });
     ipcMain.handle(IPC.maskApplyStrokes, (_e, req: { projectId: string; pageId: string; maskId: string; strokes: MaskStroke[]; width: number; height: number; combine?: 'replace' | 'merge' | 'subtract' }) => {
       const { paintedPx } = engines.applyMaskStrokes(
         this.projects, req.projectId, req.pageId, req.maskId, req.strokes, req.width, req.height, req.combine ?? 'merge', 'user',
@@ -535,11 +562,22 @@ export class ZenithBackend {
                 return !(region?.locked && region.procStatus === 'pending' && region.editStatus === 'new');
               })
               .map((b) => {
-                const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
+                // P17-R1 · الموجة 1: طيّ undefined إلى null بنمط computeTextLayout.ts:155
+                // (توقيع الحلّال الموحد TextRegion | null — find وحدها تعيد undefined).
+                const region = b.regionId ? (regions.find((r) => r.id === b.regionId) ?? null) : null;
                 return {
                   name: b.id,
                   text: b.text,
-                  box: region?.bbox ?? (b.layerId ? this.projects.getLayers(db, page.id).find((l) => l.id === b.layerId)?.bbox : null) ?? { x: 40, y: 40, w: 300, h: 120 },
+                  // P17-R1 · الموجة 1 (D2) — إعادة توجيه حلّال التصدير إلى الحلّال
+                  // الموحد resolveTextBox (computeTextLayout.ts:73): كان البديل
+                  // هنا {40,40,300,120} بينما الأنابيب/المعاينة على 40%w×20%h —
+                  // أسوأ انزياح F4 مقيساً ومقفولاً في golden-box-lock.test.ts
+                  // (37 حالة × SHA مزدوج). بحث الطبقة مرة واحدة كما كان.
+                  box: resolveTextBox(
+                    region,
+                    b.layerId ? this.projects.getLayers(db, page.id).find((l) => l.id === b.layerId) : undefined,
+                    page,
+                  ),
                   // P13-E06 (خيار-2): اشتقاق طازج للحشية المشتقة عند التصدير اليدوي —
                   // نفس عقد runtime.export (لا حفظ quad في style — منع الطيّ التراكمي
                   // H03/M10)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية — V10).

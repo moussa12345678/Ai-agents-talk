@@ -1,5 +1,5 @@
 // EditorWorkspace — Canvas + Zoom/Pan + طبقات + خصائص + اختصارات (PHASE 16)
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { t } from '@shared/i18n/index';
 import { LayersPanel } from '../editor/LayersPanel';
@@ -9,12 +9,44 @@ import { PropertiesPanel } from '../editor/PropertiesPanel';
 // عروض المعاينة (previewFontStack/effectsCss/textAlignOf/سياسة الأرقام والتقاطعات
 // الموضعية) انتقلت مع الكتلة إلى المكون نفسه — هوية البت محفوظة هناك حرفياً.
 import { TextLayerEditable } from '../editor/TextLayerEditable';
+// P17-R2 (FR-T4-014 «تكامل العرض»): جسر المعاينة المرحلي — طبقة fx:v1 واحدة فوق
+// تقريب CSS (FxPreviewLayer — الطبقة الشقيقة بلا مسّ للأصل) + تسجيل الخطوط
+// المندفعة (fontLoader — قرار D5) + بوابة الحياد النقية من العقد المشترك.
+import { FxPreviewLayer, type FxBridgeState } from '../editor/FxPreviewLayer';
+import { ensureBundledFonts } from '@renderer/fonts/fontLoader';
+import { isVisuallyNeutral } from '@shared/typesetting/effectsContract';
 
 export function EditorWorkspace() {
   const s = useStore();
-  const { locale, currentProject, pages, currentPageId, layers, textBlocks, zoom, setZoom, openPage, addTextLayer, nudgeSelected, deleteSelected, undo, redo, importImages } = s;
+  const { locale, currentProject, pages, currentPageId, layers, textBlocks, zoom, setZoom, openPage, addTextLayer, nudgeSelected, deleteSelected, undo, redo, importImages, selectedLayerId } = s;
   const scrollRef = useRef<HTMLDivElement>(null);
   const page = pages.find((p) => p.id === currentPageId) ?? null;
+
+  // P17-R2 (قرار D5): تسجيل الخطوط العربية المندفعة (eager) عند فتح المشروع —
+  // fire-and-forget: التدهور/الفشل مصنّف داخل الخدمة (حراس jsdom بلا رمي) فلا
+  // يوقف الواجهة ولا يظهر شيئاً في الشريط (fontsReady فقط عند تسجيل فعلي).
+  const [fontsReady, setFontsReady] = useState(false);
+  useEffect(() => {
+    if (!currentProject) return; // لا مشروع ⇒ لا تسجيل (لوحة المحرر وحدها هنا)
+    void ensureBundledFonts().then((r) => {
+      setFontsReady(r.registered.length > 0);
+    });
+  }, [currentProject]);
+
+  // P17-R2 (قرار D7 — الجسر المرحلي ب): الكتلة المحددة ذات كومة تأثيرات غير
+  // محايدة تحصل على طبقة معاينة المحرك — الحياد من البوابة النقية نفسها
+  // (isVisuallyNeutral — تعمل في الرندرر)؛ التحديد والحياد شرطا التركيب معاً.
+  const [fxBridge, setFxBridge] = useState<FxBridgeState>('idle');
+  const selectedFxBlock = useMemo(() => {
+    if (!selectedLayerId || !currentProject || !currentPageId) return null;
+    const block = textBlocks.find((b) => b.layerId === selectedLayerId);
+    if (!block) return null;
+    // effects ليست في TextStyle المعلن (تقاطع موضعي — نمط TextLayerEditable.tsx:72)
+    if (isVisuallyNeutral((block.style as { effects?: unknown }).effects)) return null;
+    return block;
+  }, [selectedLayerId, textBlocks, currentProject, currentPageId]);
+  const fxLayer = selectedFxBlock ? layers.find((l) => l.id === selectedFxBlock.layerId) : undefined;
+  const fxBox = fxLayer?.bbox ?? null;
 
   // اختصارات لوحة المفاتيح
   useEffect(() => {
@@ -85,6 +117,23 @@ export function EditorWorkspace() {
             {t('editor.fit', locale)}
           </button>
           <span className="badge gray">{Math.round(zoom * 100)}%</span>
+          {/* P17-R2 (قرار D7): حالة جسر المحرك + الخطوط — مفاتيح i18n المهبوطة من R1؛
+              ثلاثة مفاتيح فقط (fxBridgeActive/fxPreviewFallback/fontsReady) — الحد الأدنى غير الكاسب */}
+          {fxBridge === 'active' && (
+            <span className="badge gray" data-testid="fx-bridge-active">
+              {t('editor.fxBridgeActive', locale)}
+            </span>
+          )}
+          {fxBridge === 'fallback' && (
+            <span className="badge gray" data-testid="fx-bridge-fallback">
+              {t('editor.fxPreviewFallback', locale)}
+            </span>
+          )}
+          {fontsReady && (
+            <span className="badge gray" data-testid="fonts-status">
+              {t('editor.fontsReady', locale)}
+            </span>
+          )}
           <span style={{ flex: 1 }} />
           {/* P23/PL3-001: مسار استيراد الصور — كان بلا زر ولا قناة */}
           <button
@@ -167,6 +216,19 @@ export function EditorWorkspace() {
                   />
                 );
               })}
+              {/* P17-R2 (قرار D7): طبقة معاينة fx:v1 للكتلة المحددة ذات كومة غير
+                  محايدة — داخل .page-canvas نفسه (سياق المواضع ×zoom) فتغطي صورة
+                  المحرك فوق تقريب CSS بلا مسّ للأصل؛ pointer-events:none داخلها. */}
+              {selectedFxBlock && fxBox && currentProject && currentPageId && (
+                <FxPreviewLayer
+                  blockId={selectedFxBlock.id}
+                  fxRequest={{ projectId: currentProject.id, pageId: currentPageId, blockId: selectedFxBlock.id }}
+                  box={fxBox}
+                  zoom={zoom}
+                  visible={true}
+                  onResult={setFxBridge}
+                />
+              )}
             </div>
           ) : (
             <div className="empty">{t('editor.noProject', locale)}</div>

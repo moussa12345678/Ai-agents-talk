@@ -36,8 +36,22 @@ export const FROZEN_PATHS = [
   'src/shared/typesetting/',
 ] as const;
 
-/** الإضافة الوحيدة المسموح بها داخل typesetting (تكليف E06 — computeTextLayout). */
-export const FROZEN_ALLOWED_ADDITION = 'src/main/services/typesetting/computeTextLayout.ts';
+/** الإضافات المسموح بها وحدها داخل typesetting (نافذتا الهبوط الموثقتان):
+ *  P16-E06: computeTextLayout.ts (قناة text:layout) · P17-R1: computeEffectsRender.ts
+ *  (قناة fx:v1 — قرار المالك D3: ملف جديد بنمط computeTextLayout لا يكسر البصمات). */
+export const FROZEN_ALLOWED_ADDITIONS = [
+  'src/main/services/typesetting/computeTextLayout.ts',
+  'src/main/services/typesetting/computeEffectsRender.ts',
+] as const;
+
+/** التعديلات المسموح بها وحدها داخل typesetting (نافذة P17-R1 — قرار المالك D5:
+ *  fontRegistry.ts إضافتان محضتان list()/readByFamily() لقناتي fonts:list/fonts:read
+ *  بلا أي مساس بالمسارات السلوكية resolve/resolveOrDefault — السلوك المقفل بالبت
+ *  [هضم v8 الطبقة ب 69efb49c/4003B] وإعادة قفل دبس المصدر موثقة في
+ *  v8-source-pin.json بجدول relockAuthorization). */
+export const FROZEN_ALLOWED_MODIFICATIONS = [
+  'src/main/services/typesetting/fontRegistry.ts',
+] as const;
 
 /** ملفات DEPS-OK (C06-§4.1: انغلاق استيرادات المحرك — git pin حرفي). */
 export const DEPS_PIN_FILES = [

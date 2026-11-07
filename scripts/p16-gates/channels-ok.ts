@@ -36,13 +36,19 @@ header('P16-E06 · بوابة CHANNELS-OK — القنوات القائمة با
 /** القنوات المتوقعة من وسائط السطر (افتراضي: text:layout).
  *  الصيغة: أسماء سلكية مفصولة بفواصل (text:layout,effects:render) —
  *  مفتاح العضو يُشتق بقاعدة المستودع (text:layout ⇒ textLayout ·
- *  text:import-file ⇒ textImportFile · pipeline:run ⇒ pipelineRun). */
+ *  text:import-file ⇒ textImportFile · pipeline:run ⇒ pipelineRun).
+ *  P17-R1 (D8): صيغة الاسم المستعار «wire=key» للقنوات التي يخالف فيها
+ *  مفتاح العضو الاشتقاقَ الجَملي — fx:v1=fxRender (المفتاح الموحد fx:v1
+ *  مستقر سلكياً؛ اسم العضو تبع التسمية القائمة effectsValidate). */
 function expectedChannels(): { wire: string; key: string }[] {
   const argv = process.argv.slice(2);
   const idx = argv.indexOf('--channels');
   const raw = idx >= 0 && argv[idx + 1] ? argv[idx + 1] : 'text:layout';
   return raw.split(',').map((entry) => {
-    const wire = entry.trim();
+    const token = entry.trim();
+    const alias = token.indexOf('=');
+    if (alias > 0) return { wire: token.slice(0, alias), key: token.slice(alias + 1) };
+    const wire = token;
     const key = wire
       .split(/[:\-]/)
       .filter(Boolean)

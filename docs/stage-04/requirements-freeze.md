@@ -217,6 +217,11 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
     pins Δ=0 (C06/F06; was P11-A09 F4 — 25/181 false-overflow results). ✓ fit=save=export single
     coordinate source (bubble-fit padding injection — B03 §4 row 5 / F05). Preview/export single-truth
     remains Phase 16/17 (bridge B, ADR-0008) with declared deviations in ADR-0014 (H07).
+  - *P17 (2026-11-07):* **bridge B landed staged** — قناة `fx:v1` (fxRender: كتلة/تنضيد حر → PNG المحرك عبر
+    structured-clone) + قناتا `fonts:list`/`fonts:read` مع @font-face فوري للعربيّين وكسول لSC + CSP
+    `blob:` + تحييد body + FxPreviewLayer فوق تقريب CSS (fallback محافظ) + **توحيد حلّال الصناديق**
+    (موجة 0 قفل 37×2 SHA مزدوج · موجة 1 ipc.ts→resolveTextBox — انزياح F4 حتى +300% ارتفاعاً أُغلق) +
+    MV-01..20 بقفل مزدوج · بوابات 85/1166 (صفر انحدار) · ALL-GATES 6/6 (V8 الطبقة ب بالبت — ADR-0019).
 - **FR-T4-015 Export parity** — PNG/JPG/PSD/PDF/CBZ preserve glyph positions, line breaks, font size,
   direction, alignment, effects, clipping vs preview; parity proven by a comparison harness, not
   assertion.
