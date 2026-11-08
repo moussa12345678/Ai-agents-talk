@@ -1,49 +1,2726 @@
 {
-  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 39 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: UAX#9-lite (ADR-0006) + مواصفات PL3-092/093/094/095.",
-  "version": 2,
+  "$comment": "P23/PL3-105 — corpus الطباعة العربية الذهبي (إعادة بناء). 116 مدخلاً في 3 مستويات: bidi (T1) / تشكيل وقياس (T2) / تنضيد كامل (T3). حتمي بالكامل — يُشغّل مرتين ويقارن الملخص حرفياً. مرجع القواعد: bidi-js 1.1.0 (UAX#9 rev 13 — ADR-0009) + مواصفات PL3-092/093/094/095. PHASE 07: T1-13..18 تثبّت قواعد UAX#9 (S4-009). PHASE 11: T2-27..30 + T3-16..25 تثبّت كسر UAX#14 (@cto.af/linebreak — ZWSP مستهلكة عند الكسر، NBSP غراء، كنشوك، طوارئ العناقيد، زمر LB25، فواصل BK، شرطة HY)؛ T3-09/T3-10 أُعيد تأسيس صندوقيهما (40→12) لأن طوارئ العناقيد أصبحت تجعل كل غرافيم يلائم. PHASE 12 (v5 · P12-G04): T3-26..28 تثبّت هندسة padding (B03 — الشريط الكتابي ww/wh في اللف، وخط الأساس الأول pad.top+القيمة الحارسة، والعلم الصادق عند فيض heightPx على wh) وT3-29 حتمية الضبط justify مع خواتيم الفقرات بلا تمديد (C01/C05 · B05-D2) — القيم مقيسة أرضياً بمسباري probe-G04/probe-IMPL4b على المحرك/الخط المودَع. PHASE 13 (v6 · P13-G04): T3-30..35 تثبّت هندسة inscribed (C01-ق1 — مضلع المنطقة يُحوَّل حشيةً رباعية محسوبة داخل bbox والمحرك صفر تعديل): المعيّن 110×110 والسحابة 11 رأساً والقطع المضلّع 24 رأساً، وأرضية القراءة 10 بعلم صادق (FLOOR_REACHED — overflow+visualOverflow بلا كسر طارئ)، وهوية بلا مضلع (نداء P12 بالبت مع قيد التمايز)، والانهيار الشديد الضيق عبر البوابة القائمة PADDING_EXCEEDS_BOX (kind=invalid) — القيم مقيسة أرضياً بمسبار P13-G04 على المحرك/الخط المودَع (grid=4 مثبتة). PHASE 15 (v8 · P15-B02/D06 · FR-T4-011): T1-19..25 + T2-31..35 + T3-43..48 تثبّت النص المختلط — تلاصق AN↔EN (١٢٣456) ومرآته، CJK جزيرة LTR داخل RTL، عوازل U+2066-2069 صفرية التقدم، CJK بخط NotoSansSC (صفر توفو)، تشكيل per-run متعدد السكربتات، سياسة الأرقام الثلاث (preserve/arabic-indic/western) عند التنضيد فقط، كنشوك «»؛؟، عند حافة اللف، والعمودي المتجاهَل حتمياً (قرار C01-7 — orientation حقل مطعَّم ومستهلك صفراً). القيم مقيسة أرضياً بمسبار P15-D06 (49/49 · محرك بلا registry — سابقة T2-24)؛ T3-43 يمرر fallbacks صريحة لكن محرك الاختبار بلا تسجيل فيبقى الحارس غير متحسس للتوفو (توثيق: 1/cps=20320). تتمة PHASE 15 (قرار المنسق بعد تدقيق P15-F06): T3-49 الجامع للمكونات الستة (AR/EN/أرقام غربية/أرقام هندية/رموز/CJK في كتلة واحدة — 9 runs) وT3-50 العوازل عبر اللف (لا سطر يبدأ بمعزول إغلاق U+2069 ولا ينتهي بمعزول فتح U+2066) — كلاهما multiLineWrap معاد استخدامه (صفر معالجات جديدة)، قيمهما مقيسة على الحاضنة نفسها (P15-F06) وأعيد قياسها بمسبار P15-G03 قبل القفل. العد النهائي 25/35/50=110. (فقرة PHASE 14/v7 تسكن ترويسة الاختبار :27 — $comment قفز 13→15 بلا فقرة 14؛ توثيق P15-F06 §8-1.) — PHASE 20 (v9 · ADR-0022): +T3-51..56 مسار widthAtY (زوج الاسترداد المقيس 13→14 · حضيض صادق · مضلع غير منتظم · فقاعة ضيقة · كاناري هوية المسار القديم T3-55 ≡ T3-30 بالبت · سقف مسابر المسح 63≤64) — كل توقع مقيس بالمسبار الحي لا مقدَّر.",
+  "version": 9,
   "tier1Bidi": [
-    { "id": "T1-01", "text": "مرحبا بالعالم", "base": "rtl", "expectRuns": [["مرحبا بالعالم", "rtl"]] },
-    { "id": "T1-02", "text": "hello world", "base": "rtl", "expectRuns": [["hello world", "ltr"]] },
-    { "id": "T1-03", "text": "٣٫١٤", "base": "rtl", "expectRuns": [["٣٫١٤", "ltr"]], "defect": "PL3-092" },
-    { "id": "T1-04", "text": "١٬٢٣٤", "base": "rtl", "expectRuns": [["١٬٢٣٤", "ltr"]], "defect": "PL3-092" },
-    { "id": "T1-05", "text": "(mixed) نص", "base": "rtl", "expectRuns": [["(", "rtl"], ["mixed", "ltr"], [") نص", "rtl"]], "defect": "PL3-093" },
-    { "id": "T1-06", "text": "نص (mixed)", "base": "rtl", "expectRuns": [["نص (", "rtl"], ["mixed", "ltr"], [")", "rtl"]] },
-    { "id": "T1-07", "text": "الإجابة هي 42", "base": "rtl", "expectRuns": [["الإجابة هي ", "rtl"], ["42", "ltr"]] },
-    { "id": "T1-08", "text": "price: $5 فقط", "base": "rtl", "expectRuns": [["price: $5", "ltr"], [" فقط", "rtl"]] },
-    { "id": "T1-09", "text": "«اقتباس»", "base": "rtl", "expectRuns": [["«اقتباس»", "rtl"]] },
-    { "id": "T1-10", "text": "123ABC", "base": "rtl", "expectRuns": [["123ABC", "ltr"]] },
-    { "id": "T1-11", "text": "--- نص", "base": "rtl", "expectRuns": [["--- نص", "rtl"]] },
-    { "id": "T1-12", "text": "(نص)", "base": "rtl", "expectRuns": [["(نص)", "rtl"]] }
+    {
+      "id": "T1-01",
+      "text": "مرحبا بالعالم",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "مرحبا بالعالم",
+          "rtl"
+        ]
+      ]
+    },
+    {
+      "id": "T1-02",
+      "text": "hello world",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "hello world",
+          "ltr"
+        ]
+      ]
+    },
+    {
+      "id": "T1-03",
+      "text": "٣٫١٤",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "٣٫١٤",
+          "ltr"
+        ]
+      ],
+      "defect": "PL3-092"
+    },
+    {
+      "id": "T1-04",
+      "text": "١٬٢٣٤",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "١٬٢٣٤",
+          "ltr"
+        ]
+      ],
+      "defect": "PL3-092"
+    },
+    {
+      "id": "T1-05",
+      "text": "(mixed) نص",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "(",
+          "rtl"
+        ],
+        [
+          "mixed",
+          "ltr"
+        ],
+        [
+          ") نص",
+          "rtl"
+        ]
+      ],
+      "defect": "PL3-093"
+    },
+    {
+      "id": "T1-06",
+      "text": "نص (mixed)",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "نص (",
+          "rtl"
+        ],
+        [
+          "mixed",
+          "ltr"
+        ],
+        [
+          ")",
+          "rtl"
+        ]
+      ]
+    },
+    {
+      "id": "T1-07",
+      "text": "الإجابة هي 42",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "الإجابة هي ",
+          "rtl"
+        ],
+        [
+          "42",
+          "ltr"
+        ]
+      ]
+    },
+    {
+      "id": "T1-08",
+      "text": "price: $5 فقط",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "price: $5",
+          "ltr"
+        ],
+        [
+          " فقط",
+          "rtl"
+        ]
+      ]
+    },
+    {
+      "id": "T1-09",
+      "text": "«اقتباس»",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "«اقتباس»",
+          "rtl"
+        ]
+      ]
+    },
+    {
+      "id": "T1-10",
+      "text": "123ABC",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "123ABC",
+          "ltr"
+        ]
+      ]
+    },
+    {
+      "id": "T1-11",
+      "text": "--- نص",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "--- نص",
+          "rtl"
+        ]
+      ]
+    },
+    {
+      "id": "T1-12",
+      "text": "(نص)",
+      "base": "rtl",
+      "expectRuns": [
+        [
+          "(نص)",
+          "rtl"
+        ]
+      ]
+    },
+    {
+      "id": "T1-13",
+      "text": "السعر ١٢٣٫٤٥ / 123.45",
+      "base": "rtl",
+      "defect": "S4-009",
+      "expectRuns": [
+        [
+          "السعر ",
+          "rtl"
+        ],
+        [
+          "١٢٣٫٤٥",
+          "ltr"
+        ],
+        [
+          " / ",
+          "rtl"
+        ],
+        [
+          "123.45",
+          "ltr"
+        ]
+      ],
+      "expectStarts": [
+        0,
+        6,
+        12,
+        15
+      ]
+    },
+    {
+      "id": "T1-14",
+      "text": "٣،٥",
+      "base": "rtl",
+      "defect": "S4-009/PL3-097",
+      "expectRuns": [
+        [
+          "٣،٥",
+          "ltr"
+        ]
+      ],
+      "expectStarts": [
+        0
+      ]
+    },
+    {
+      "id": "T1-15",
+      "text": "مرحبا (عربي) world",
+      "base": "ltr",
+      "defect": "S4-009/N0",
+      "expectRuns": [
+        [
+          "مرحبا (عربي)",
+          "rtl"
+        ],
+        [
+          " world",
+          "ltr"
+        ]
+      ],
+      "expectStarts": [
+        0,
+        12
+      ]
+    },
+    {
+      "id": "T1-16",
+      "text": "⁦hi!!!⁩ نص",
+      "base": "rtl",
+      "defect": "S4-009/X-isolates",
+      "expectRuns": [
+        [
+          "⁦",
+          "rtl"
+        ],
+        [
+          "hi!!!",
+          "ltr"
+        ],
+        [
+          "⁩ نص",
+          "rtl"
+        ]
+      ],
+      "expectStarts": [
+        0,
+        1,
+        6
+      ]
+    },
+    {
+      "id": "T1-17",
+      "text": "😀abc",
+      "base": "rtl",
+      "defect": "S4-009/astral",
+      "expectRuns": [
+        [
+          "😀",
+          "rtl"
+        ],
+        [
+          "abc",
+          "ltr"
+        ]
+      ],
+      "expectStarts": [
+        0,
+        2
+      ]
+    },
+    {
+      "id": "T1-18",
+      "text": "خصم 100%",
+      "base": "rtl",
+      "defect": "S4-009/W2+W5",
+      "expectRuns": [
+        [
+          "خصم ",
+          "rtl"
+        ],
+        [
+          "100",
+          "ltr"
+        ],
+        [
+          "%",
+          "rtl"
+        ]
+      ],
+      "expectStarts": [
+        0,
+        4,
+        7
+      ]
+    },
+    {
+      "id": "T1-19",
+      "text": "١٢٣456",
+      "base": "rtl",
+      "defect": "FR-T4-011",
+      "expectRuns": [
+        [
+          "١٢٣456",
+          "ltr"
+        ]
+      ],
+      "expectStarts": [
+        0
+      ]
+    },
+    {
+      "id": "T1-20",
+      "text": "456١٢٣",
+      "base": "rtl",
+      "defect": "FR-T4-011",
+      "expectRuns": [
+        [
+          "456١٢٣",
+          "ltr"
+        ]
+      ],
+      "expectStarts": [
+        0
+      ]
+    },
+    {
+      "id": "T1-21",
+      "text": "١٢٣٫٤٥ / 123.45",
+      "base": "rtl",
+      "defect": "FR-T4-011",
+      "expectRuns": [
+        [
+          "١٢٣٫٤٥",
+          "ltr"
+        ],
+        [
+          " / ",
+          "rtl"
+        ],
+        [
+          "123.45",
+          "ltr"
+        ]
+      ],
+      "expectStarts": [
+        0,
+        6,
+        9
+      ]
+    },
+    {
+      "id": "T1-22",
+      "text": "عربي 你好世界 عربي",
+      "base": "rtl",
+      "defect": "FR-T4-011",
+      "expectRuns": [
+        [
+          "عربي ",
+          "rtl"
+        ],
+        [
+          "你好世界",
+          "ltr"
+        ],
+        [
+          " عربي",
+          "rtl"
+        ]
+      ],
+      "expectStarts": [
+        0,
+        5,
+        9
+      ]
+    },
+    {
+      "id": "T1-23",
+      "text": "راجع example.com للمزيد",
+      "base": "rtl",
+      "defect": "FR-T4-011",
+      "expectRuns": [
+        [
+          "راجع ",
+          "rtl"
+        ],
+        [
+          "example.com",
+          "ltr"
+        ],
+        [
+          " للمزيد",
+          "rtl"
+        ]
+      ],
+      "expectStarts": [
+        0,
+        5,
+        16
+      ]
+    },
+    {
+      "id": "T1-24",
+      "text": "١٢٣ ⁧٧٨٩ ⁦456⁩⁩",
+      "base": "rtl",
+      "defect": "FR-T4-011",
+      "expectRuns": [
+        [
+          "١٢٣",
+          "ltr"
+        ],
+        [
+          " ⁧",
+          "rtl"
+        ],
+        [
+          "٧٨٩",
+          "ltr"
+        ],
+        [
+          " ⁦",
+          "rtl"
+        ],
+        [
+          "456",
+          "ltr"
+        ],
+        [
+          "⁩⁩",
+          "rtl"
+        ]
+      ],
+      "expectStarts": [
+        0,
+        3,
+        5,
+        8,
+        10,
+        13
+      ]
+    },
+    {
+      "id": "T1-25",
+      "text": "قال: «مرحباً»، ثم سأل؛ هل أنت مستعد؟",
+      "base": "rtl",
+      "defect": "FR-T4-011",
+      "expectRuns": [
+        [
+          "قال: «مرحباً»، ثم سأل؛ هل أنت مستعد؟",
+          "rtl"
+        ]
+      ],
+      "expectStarts": [
+        0
+      ]
+    }
   ],
   "tier2Shaping": [
-    { "id": "T2-01", "kind": "basicArabic", "text": "سلام", "size": 24 },
-    { "id": "T2-02", "kind": "latinLtrClusters", "text": "abc", "size": 24 },
-    { "id": "T2-03", "kind": "mixedMeasureEqualsRunSum", "text": "نص abc نص", "size": 24, "dir": "rtl" },
-    { "id": "T2-04", "kind": "digitsAscendingClusters", "text": "٣٫١٤", "size": 24, "defect": "PL3-092" },
-    { "id": "T2-05", "kind": "spaceMonotonic", "text": "a b", "text2": "a  b", "size": 24 },
-    { "id": "T2-06", "kind": "singleChar", "text": "و", "size": 24 },
-    { "id": "T2-07", "kind": "longWordMonotonic", "text": "اااااااااااااااااااااااااا", "half": "ااااااااااااا", "size": 24 },
-    { "id": "T2-08", "kind": "determinism", "text": "تنضيد عربي واضح", "size": 32 },
-    { "id": "T2-09", "kind": "upperLatin", "text": "HELLO", "size": 24 },
-    { "id": "T2-10", "kind": "digitsAscendingClusters", "text": "٣٤", "size": 24, "defect": "R4-setDirection" },
-    { "id": "T2-11", "kind": "mixedMeasureEqualsRunSum", "text": "السعر 120 ريالاً فقط", "size": 24, "dir": "rtl" },
-    { "id": "T2-12", "kind": "bufferPool", "text": "مخزن واحد", "size": 24, "defect": "PL3-176" }
+    {
+      "id": "T2-01",
+      "kind": "basicArabic",
+      "text": "سلام",
+      "size": 24
+    },
+    {
+      "id": "T2-02",
+      "kind": "latinLtrClusters",
+      "text": "abc",
+      "size": 24
+    },
+    {
+      "id": "T2-03",
+      "kind": "mixedMeasureEqualsRunSum",
+      "text": "نص abc نص",
+      "size": 24,
+      "dir": "rtl"
+    },
+    {
+      "id": "T2-04",
+      "kind": "digitsAscendingClusters",
+      "text": "٣٫١٤",
+      "size": 24,
+      "defect": "PL3-092"
+    },
+    {
+      "id": "T2-05",
+      "kind": "spaceMonotonic",
+      "text": "a b",
+      "text2": "a  b",
+      "size": 24
+    },
+    {
+      "id": "T2-06",
+      "kind": "singleChar",
+      "text": "و",
+      "size": 24
+    },
+    {
+      "id": "T2-07",
+      "kind": "longWordMonotonic",
+      "text": "اااااااااااااااااااااااااا",
+      "half": "ااااااااااااا",
+      "size": 24
+    },
+    {
+      "id": "T2-08",
+      "kind": "determinism",
+      "text": "تنضيد عربي واضح",
+      "size": 32
+    },
+    {
+      "id": "T2-09",
+      "kind": "upperLatin",
+      "text": "HELLO",
+      "size": 24
+    },
+    {
+      "id": "T2-10",
+      "kind": "digitsAscendingClusters",
+      "text": "٣٤",
+      "size": 24,
+      "defect": "R4-setDirection"
+    },
+    {
+      "id": "T2-11",
+      "kind": "mixedMeasureEqualsRunSum",
+      "text": "السعر 120 ريالاً فقط",
+      "size": 24,
+      "dir": "rtl"
+    },
+    {
+      "id": "T2-12",
+      "kind": "bufferPool",
+      "text": "مخزن واحد",
+      "size": 24,
+      "defect": "PL3-176"
+    },
+    {
+      "id": "T2-13",
+      "kind": "lamAlefLigature",
+      "text": "لا",
+      "size": 24,
+      "defect": "S4-008"
+    },
+    {
+      "id": "T2-14",
+      "kind": "lamAlefLigature",
+      "text": "لأ",
+      "size": 24,
+      "defect": "S4-008"
+    },
+    {
+      "id": "T2-15",
+      "kind": "joiningForms",
+      "text": "محمد",
+      "size": 24,
+      "defect": "S4-008"
+    },
+    {
+      "id": "T2-16",
+      "kind": "marksZeroAdvance",
+      "text": "مُحَمَّد",
+      "text2": "محمد",
+      "size": 24,
+      "defect": "S4-008"
+    },
+    {
+      "id": "T2-17",
+      "kind": "marksZeroAdvance",
+      "text": "كتابًا",
+      "text2": "كتابا",
+      "size": 24,
+      "defect": "S4-008"
+    },
+    {
+      "id": "T2-18",
+      "kind": "mixedMeasureEqualsRunSum",
+      "text": "٣٫١٤ يساوي 3.14",
+      "size": 24,
+      "dir": "rtl",
+      "defect": "S4-009/PL3-092"
+    },
+    {
+      "id": "T2-19",
+      "kind": "lamAlefLigature",
+      "text": "لإ",
+      "size": 24,
+      "defect": "S4-008"
+    },
+    {
+      "id": "T2-20",
+      "kind": "lamAlefLigature",
+      "text": "لآ",
+      "size": 24,
+      "defect": "S4-008"
+    },
+    {
+      "id": "T2-21",
+      "kind": "featureToggleMark",
+      "text": "مُ",
+      "text2": "م",
+      "size": 24,
+      "features": {
+        "mark": 0
+      },
+      "defect": "FR-T4-005"
+    },
+    {
+      "id": "T2-22",
+      "kind": "featureToggleRlig",
+      "text": "لا",
+      "size": 24,
+      "features": {
+        "rlig": 0
+      },
+      "defect": "FR-T4-005"
+    },
+    {
+      "id": "T2-23",
+      "kind": "featureToggleKern",
+      "text": "AVATAR",
+      "size": 24,
+      "dir": "ltr",
+      "features": {
+        "kern": 0
+      },
+      "defect": "FR-T4-005"
+    },
+    {
+      "id": "T2-24",
+      "kind": "fallbackTofuReported",
+      "text": "مرحبا 日本語",
+      "size": 24,
+      "defect": "S4-004"
+    },
+    {
+      "id": "T2-25",
+      "kind": "fallbackChainCovers",
+      "text": "مرحبا Ŋ",
+      "size": 24,
+      "defect": "S4-004"
+    },
+    {
+      "id": "T2-26",
+      "kind": "fallbackNoFalsePositive",
+      "text": "مرحبا ŭ",
+      "size": 24,
+      "defect": "S4-004"
+    },
+    {
+      "id": "T2-27",
+      "kind": "zeroInkNoWidth",
+      "text": "سلام​",
+      "text2": "سلام",
+      "size": 24,
+      "defect": "P11 (S4-011)"
+    },
+    {
+      "id": "T2-28",
+      "kind": "zwjJoiningKept",
+      "text": "س‍س",
+      "text2": "سس",
+      "size": 24,
+      "defect": "P11 (LB8a)"
+    },
+    {
+      "id": "T2-29",
+      "kind": "zwspJoiningTransparent",
+      "text": "سلام​عليكم",
+      "text2": "سلامعليكم",
+      "size": 24,
+      "defect": "P11 (ZWSP)"
+    },
+    {
+      "id": "T2-30",
+      "kind": "nbspSpaceWidth",
+      "text": "٥ كجم",
+      "text2": "٥ كجم",
+      "size": 24,
+      "defect": "P11 (GLUE)"
+    },
+    {
+      "id": "T2-31",
+      "kind": "isolateZeroAdvance",
+      "text": "مرحبا⁦",
+      "text2": "مرحبا",
+      "size": 24,
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T2-32",
+      "kind": "cjkSansNoTofu",
+      "text": "你好世界",
+      "size": 24,
+      "fontPath": "resources/fonts/NotoSansSC-Regular.ttf",
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T2-33",
+      "kind": "mixedMultiScriptRunFonts",
+      "text": "عربي 你好 عربي",
+      "size": 24,
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T2-34",
+      "kind": "mixedMeasureEqualsRunSum",
+      "text": "نص abc 你好 نص",
+      "size": 24,
+      "dir": "rtl",
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T2-35",
+      "kind": "digitsAscendingClusters",
+      "text": "١٢٣456",
+      "size": 24,
+      "defect": "FR-T4-011"
+    }
   ],
   "tier3Layout": [
-    { "id": "T3-01", "kind": "shrinkToFit", "text": "جملة عربية قصيرة", "box": { "w": 180, "h": 120 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true } },
-    { "id": "T3-02", "kind": "shrinkToFit", "text": "هذه جملة عربية أطول تحتاج تقليل الحجم لتلائم حدود الفقاعة بدقة", "box": { "w": 180, "h": 120 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true } },
-    { "id": "T3-03", "kind": "shrinkToFit", "text": "نص مختلط mixed Arabic 123 نص", "box": { "w": 150, "h": 100 }, "style": { "fontSize": 28, "minFontSize": 8, "lineHeight": 1.6, "align": "start", "direction": "rtl", "autofit": true } },
-    { "id": "T3-04", "kind": "shrinkToFit", "text": "٣٫١٤١٥٩٢٦٥٣٥٨٩٧٩", "box": { "w": 90, "h": 90 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true }, "defect": "PL3-092+094" },
-    { "id": "T3-05", "kind": "shrinkToFit", "text": "supercalifragilisticexpialidocious", "box": { "w": 100, "h": 200 }, "style": { "fontSize": 33, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "ltr", "autofit": true }, "defect": "PL3-094" },
-    { "id": "T3-06", "kind": "noShrinkNeeded", "text": "نص", "box": { "w": 300, "h": 200 }, "style": { "fontSize": 20, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": true } },
-    { "id": "T3-07", "kind": "overflowFlagged", "text": "نص طويل جداً لن يدخل في هذا الصندوق الصغير أبداً", "box": { "w": 60, "h": 20 }, "style": { "fontSize": 24, "minFontSize": 24, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": false } },
-    { "id": "T3-08", "kind": "multiLineWrap", "text": "كلمة أولى كلمة ثانية كلمة ثالثة كلمة رابعة", "box": { "w": 140, "h": 300 }, "style": { "fontSize": 16, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": false } },
-    { "id": "T3-09", "kind": "rtlSpillLeft", "text": "نص عربي عريض يفيض", "box": { "w": 40, "h": 300 }, "style": { "fontSize": 24, "minFontSize": 24, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": false }, "defect": "PL3-094" },
-    { "id": "T3-10", "kind": "ltrEndSpillLeft", "text": "wide latin overflow text", "box": { "w": 40, "h": 300 }, "style": { "fontSize": 24, "minFontSize": 24, "lineHeight": 1.5, "align": "end", "direction": "ltr", "autofit": false } },
-    { "id": "T3-11", "kind": "svgClip", "text": "نص مقصوص", "box": { "w": 120, "h": 60 }, "style": { "fontSize": 16, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": true }, "defect": "PL3-094" },
-    { "id": "T3-12", "kind": "svgNoClipByDefault", "text": "نص حر", "box": { "w": 200, "h": 80 }, "style": { "fontSize": 16, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": true } },
-    { "id": "T3-13", "kind": "layoutDeterminism", "text": "حتمية التنضيد عبر التشغيلات", "box": { "w": 160, "h": 100 }, "style": { "fontSize": 22, "minFontSize": 8, "lineHeight": 1.5, "align": "center", "direction": "rtl", "autofit": true } },
-    { "id": "T3-14", "kind": "lineHeightRespected", "text": "سطر وحيد", "box": { "w": 300, "h": 200 }, "style": { "fontSize": 20, "minFontSize": 8, "lineHeight": 1.7, "align": "start", "direction": "rtl", "autofit": false } },
-    { "id": "T3-15", "kind": "mixedSegments", "text": "(mixed) نص", "box": { "w": 300, "h": 100 }, "style": { "fontSize": 20, "minFontSize": 8, "lineHeight": 1.5, "align": "start", "direction": "rtl", "autofit": false }, "defect": "PL3-093" }
+    {
+      "id": "T3-01",
+      "kind": "shrinkToFit",
+      "text": "جملة عربية قصيرة",
+      "box": {
+        "w": 180,
+        "h": 120
+      },
+      "style": {
+        "fontSize": 33,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      }
+    },
+    {
+      "id": "T3-02",
+      "kind": "shrinkToFit",
+      "text": "هذه جملة عربية أطول تحتاج تقليل الحجم لتلائم حدود الفقاعة بدقة",
+      "box": {
+        "w": 180,
+        "h": 120
+      },
+      "style": {
+        "fontSize": 33,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      }
+    },
+    {
+      "id": "T3-03",
+      "kind": "shrinkToFit",
+      "text": "نص مختلط mixed Arabic 123 نص",
+      "box": {
+        "w": 150,
+        "h": 100
+      },
+      "style": {
+        "fontSize": 28,
+        "minFontSize": 8,
+        "lineHeight": 1.6,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true
+      }
+    },
+    {
+      "id": "T3-04",
+      "kind": "shrinkToFit",
+      "text": "٣٫١٤١٥٩٢٦٥٣٥٨٩٧٩",
+      "box": {
+        "w": 90,
+        "h": 90
+      },
+      "style": {
+        "fontSize": 33,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      },
+      "defect": "PL3-092+094"
+    },
+    {
+      "id": "T3-05",
+      "kind": "shrinkToFit",
+      "text": "supercalifragilisticexpialidocious",
+      "box": {
+        "w": 100,
+        "h": 200
+      },
+      "style": {
+        "fontSize": 33,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "ltr",
+        "autofit": true
+      },
+      "defect": "PL3-094"
+    },
+    {
+      "id": "T3-06",
+      "kind": "noShrinkNeeded",
+      "text": "نص",
+      "box": {
+        "w": 300,
+        "h": 200
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true
+      }
+    },
+    {
+      "id": "T3-07",
+      "kind": "overflowFlagged",
+      "text": "نص طويل جداً لن يدخل في هذا الصندوق الصغير أبداً",
+      "box": {
+        "w": 60,
+        "h": 20
+      },
+      "style": {
+        "fontSize": 24,
+        "minFontSize": 24,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      }
+    },
+    {
+      "id": "T3-08",
+      "kind": "multiLineWrap",
+      "text": "كلمة أولى كلمة ثانية كلمة ثالثة كلمة رابعة",
+      "box": {
+        "w": 140,
+        "h": 300
+      },
+      "style": {
+        "fontSize": 16,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      }
+    },
+    {
+      "id": "T3-09",
+      "kind": "rtlSpillLeft",
+      "text": "نص عربي عريض يفيض",
+      "box": {
+        "w": 12,
+        "h": 300
+      },
+      "style": {
+        "fontSize": 24,
+        "minFontSize": 24,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "PL3-094"
+    },
+    {
+      "id": "T3-10",
+      "kind": "ltrEndSpillLeft",
+      "text": "wide latin overflow text",
+      "box": {
+        "w": 12,
+        "h": 300
+      },
+      "style": {
+        "fontSize": 24,
+        "minFontSize": 24,
+        "lineHeight": 1.5,
+        "align": "end",
+        "direction": "ltr",
+        "autofit": false
+      }
+    },
+    {
+      "id": "T3-11",
+      "kind": "svgClip",
+      "text": "نص مقصوص",
+      "box": {
+        "w": 120,
+        "h": 60
+      },
+      "style": {
+        "fontSize": 16,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true
+      },
+      "defect": "PL3-094"
+    },
+    {
+      "id": "T3-12",
+      "kind": "svgNoClipByDefault",
+      "text": "نص حر",
+      "box": {
+        "w": 200,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 16,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true
+      }
+    },
+    {
+      "id": "T3-13",
+      "kind": "layoutDeterminism",
+      "text": "حتمية التنضيد عبر التشغيلات",
+      "box": {
+        "w": 160,
+        "h": 100
+      },
+      "style": {
+        "fontSize": 22,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      }
+    },
+    {
+      "id": "T3-14",
+      "kind": "lineHeightRespected",
+      "text": "سطر وحيد",
+      "box": {
+        "w": 300,
+        "h": 200
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.7,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      }
+    },
+    {
+      "id": "T3-15",
+      "kind": "mixedSegments",
+      "text": "(mixed) نص",
+      "box": {
+        "w": 300,
+        "h": 100
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "PL3-093"
+    },
+    {
+      "id": "T3-16",
+      "kind": "zwspBreakConsumed",
+      "text": "سلام​عليكم",
+      "box": {
+        "w": 45,
+        "h": 70
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "P11 (ZWSP)"
+    },
+    {
+      "id": "T3-17",
+      "kind": "nbspGlue",
+      "text": "٥ كجم",
+      "box": {
+        "w": 40,
+        "h": 70
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "P11 (GLUE)"
+    },
+    {
+      "id": "T3-18",
+      "kind": "spaceBreaks",
+      "text": "٥ كجم",
+      "box": {
+        "w": 40,
+        "h": 70
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "P11"
+    },
+    {
+      "id": "T3-19",
+      "kind": "kinsokuNoLeadingPunct",
+      "text": "مرحبا يا صديقي، كيف حالك",
+      "box": {
+        "w": 116,
+        "h": 100
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "P11 (كنشوك)"
+    },
+    {
+      "id": "T3-20",
+      "kind": "emergencyGraphemeBreak",
+      "text": "ااااااااااااااا",
+      "box": {
+        "w": 40,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "P11 (طوارئ)"
+    },
+    {
+      "id": "T3-21",
+      "kind": "longWordNoBreakWide",
+      "text": "أااااااااااااااه",
+      "box": {
+        "w": 100,
+        "h": 60
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "P11"
+    },
+    {
+      "id": "T3-22",
+      "kind": "digitGroupGlue",
+      "text": "٣٫١٤",
+      "box": {
+        "w": 30,
+        "h": 40
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "P11 (LB25)"
+    },
+    {
+      "id": "T3-23",
+      "kind": "mandatorySeparator",
+      "text": "سطر أول سطر ثانٍ",
+      "box": {
+        "w": 80,
+        "h": 70
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "P11 (BK)"
+    },
+    {
+      "id": "T3-24",
+      "kind": "multiParagraphBlank",
+      "text": "أ\n\nب",
+      "box": {
+        "w": 100,
+        "h": 120
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "S4-011"
+    },
+    {
+      "id": "T3-25",
+      "kind": "hyphenBreakAfter",
+      "text": "مصر-السودان ثم",
+      "box": {
+        "w": 90,
+        "h": 70
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "P11 (HY)"
+    },
+    {
+      "id": "T3-26",
+      "kind": "paddingWrap",
+      "text": "سلام عليكم",
+      "box": {
+        "w": 90,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 5,
+          "right": 10,
+          "bottom": 5,
+          "left": 10
+        }
+      },
+      "defect": "S4-007"
+    },
+    {
+      "id": "T3-27",
+      "kind": "paddingBaseline",
+      "text": "نص",
+      "box": {
+        "w": 300,
+        "h": 200
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 12,
+          "right": 8,
+          "bottom": 6,
+          "left": 8
+        }
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38
+      },
+      "defect": "S4-007"
+    },
+    {
+      "id": "T3-28",
+      "kind": "paddingOverflowFlag",
+      "text": "نص طويل جداً لن يدخل في هذا الصندوق الصغير أبداً",
+      "box": {
+        "w": 220,
+        "h": 115
+      },
+      "style": {
+        "fontSize": 24,
+        "minFontSize": 24,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 6,
+          "right": 5,
+          "bottom": 6,
+          "left": 5
+        }
+      },
+      "defect": "S4-007"
+    },
+    {
+      "id": "T3-29",
+      "kind": "justifyDeterminism",
+      "text": "سلام عليكم",
+      "box": {
+        "w": 200,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "justify",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "defect": "S4-011"
+    },
+    {
+      "id": "T3-30",
+      "kind": "inscribedDiamond",
+      "text": "سلام عليكم ورحمة الله",
+      "box": {
+        "w": 220,
+        "h": 220
+      },
+      "polygon": [
+        [
+          110,
+          0
+        ],
+        [
+          220,
+          110
+        ],
+        [
+          110,
+          220
+        ],
+        [
+          0,
+          110
+        ]
+      ],
+      "region": {
+        "x": 0,
+        "y": 0
+      },
+      "shapePad": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 55,
+          "right": 55,
+          "bottom": 55,
+          "left": 55
+        }
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": [
+          "سلام عليكم",
+          "ورحمة الله"
+        ],
+        "widths": [
+          81,
+          74
+        ],
+        "heightPx": 60,
+        "overflow": false,
+        "baselineY0": 76.38
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-31",
+      "kind": "inscribedCloud",
+      "text": "قال الراوي إن الحكاية تبدأ هنا",
+      "box": {
+        "w": 196,
+        "h": 132
+      },
+      "polygon": [
+        [
+          28,
+          12
+        ],
+        [
+          92,
+          4
+        ],
+        [
+          152,
+          12
+        ],
+        [
+          196,
+          40
+        ],
+        [
+          206,
+          84
+        ],
+        [
+          188,
+          120
+        ],
+        [
+          140,
+          136
+        ],
+        [
+          76,
+          130
+        ],
+        [
+          24,
+          104
+        ],
+        [
+          10,
+          58
+        ],
+        [
+          34,
+          72
+        ]
+      ],
+      "region": {
+        "x": 10,
+        "y": 4
+      },
+      "shapePad": {
+        "top": 4,
+        "right": 4,
+        "bottom": 4,
+        "left": 4
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 18,
+          "right": 45.736,
+          "bottom": 29.472,
+          "left": 28
+        }
+      },
+      "expect": {
+        "fontSize": 20,
+        "lines": [
+          "قال الراوي إن",
+          "الحكاية تبدأ هنا"
+        ],
+        "widths": [
+          93,
+          108
+        ],
+        "heightPx": 60,
+        "overflow": false,
+        "baselineY0": 39.38
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-32",
+      "kind": "inscribedEllipse",
+      "text": "قالت الأميرة كلمتها الأخيرة",
+      "box": {
+        "w": 200,
+        "h": 120
+      },
+      "polygon": [
+        [
+          200,
+          60
+        ],
+        [
+          196.59,
+          75.53
+        ],
+        [
+          186.6,
+          90
+        ],
+        [
+          170.71,
+          102.43
+        ],
+        [
+          150,
+          111.96
+        ],
+        [
+          125.88,
+          117.96
+        ],
+        [
+          100,
+          120
+        ],
+        [
+          74.12,
+          117.96
+        ],
+        [
+          50,
+          111.96
+        ],
+        [
+          29.29,
+          102.43
+        ],
+        [
+          13.4,
+          90
+        ],
+        [
+          3.41,
+          75.53
+        ],
+        [
+          0,
+          60
+        ],
+        [
+          3.41,
+          44.47
+        ],
+        [
+          13.4,
+          30
+        ],
+        [
+          29.29,
+          17.57
+        ],
+        [
+          50,
+          8.04
+        ],
+        [
+          74.12,
+          2.04
+        ],
+        [
+          100,
+          0
+        ],
+        [
+          125.88,
+          2.04
+        ],
+        [
+          150,
+          8.04
+        ],
+        [
+          170.71,
+          17.57
+        ],
+        [
+          186.6,
+          30
+        ],
+        [
+          196.59,
+          44.47
+        ]
+      ],
+      "region": {
+        "x": 0,
+        "y": 0
+      },
+      "shapePad": {
+        "top": 4,
+        "right": 4,
+        "bottom": 4,
+        "left": 4
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 18,
+          "right": 37.924,
+          "bottom": 18,
+          "left": 37.924
+        }
+      },
+      "expect": {
+        "fontSize": 20,
+        "lines": [
+          "قالت الأميرة",
+          "كلمتها الأخيرة"
+        ],
+        "widths": [
+          84,
+          96
+        ],
+        "heightPx": 60,
+        "overflow": false,
+        "baselineY0": 39.38
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-33",
+      "kind": "inscribedFloorReached",
+      "text": "قال الفارس المسن إن الطريق إلى قمة الجبل طويل وشاق ومليء بالصخور والأشواك لكن العزيمة الصادقة والصبر الجميل أقوى من كل الصعاب التي تعترض المسيرة دائماً",
+      "box": {
+        "w": 100,
+        "h": 120
+      },
+      "polygon": [
+        [
+          0,
+          0
+        ],
+        [
+          100,
+          0
+        ],
+        [
+          100,
+          40
+        ],
+        [
+          50,
+          40
+        ],
+        [
+          50,
+          120
+        ],
+        [
+          0,
+          120
+        ]
+      ],
+      "region": {
+        "x": 0,
+        "y": 0
+      },
+      "shapePad": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 10,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true,
+        "padding": {
+          "top": 0,
+          "right": 50,
+          "bottom": 0,
+          "left": 0
+        }
+      },
+      "expect": {
+        "fontSize": 10,
+        "lineCount": 16,
+        "heightPx": 240,
+        "overflow": true,
+        "visualOverflow": true,
+        "emergencyBreaks": false
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-34",
+      "kind": "inscribedNoPolygonIdentity",
+      "text": "سلام عليكم ورحمة الله",
+      "box": {
+        "w": 220,
+        "h": 220
+      },
+      "polygon": null,
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": [
+          "سلام عليكم ورحمة الله"
+        ],
+        "widths": [
+          159
+        ],
+        "heightPx": 30,
+        "overflow": false,
+        "baselineY0": 21.38
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-35",
+      "kind": "inscribedCollapseInvalid",
+      "text": "سلام",
+      "box": {
+        "w": 8,
+        "h": 240
+      },
+      "polygon": [
+        [
+          8,
+          120
+        ],
+        [
+          7.86,
+          151.06
+        ],
+        [
+          7.46,
+          180
+        ],
+        [
+          6.83,
+          204.85
+        ],
+        [
+          6,
+          223.92
+        ],
+        [
+          5.04,
+          235.91
+        ],
+        [
+          4,
+          240
+        ],
+        [
+          2.96,
+          235.91
+        ],
+        [
+          2,
+          223.92
+        ],
+        [
+          1.17,
+          204.85
+        ],
+        [
+          0.54,
+          180
+        ],
+        [
+          0.14,
+          151.06
+        ],
+        [
+          0,
+          120
+        ],
+        [
+          0.14,
+          88.94
+        ],
+        [
+          0.54,
+          60
+        ],
+        [
+          1.17,
+          35.15
+        ],
+        [
+          2,
+          16.08
+        ],
+        [
+          2.96,
+          4.09
+        ],
+        [
+          4,
+          0
+        ],
+        [
+          5.04,
+          4.09
+        ],
+        [
+          6,
+          16.08
+        ],
+        [
+          6.83,
+          35.15
+        ],
+        [
+          7.46,
+          60
+        ],
+        [
+          7.86,
+          88.94
+        ]
+      ],
+      "region": {
+        "x": 0,
+        "y": 0
+      },
+      "shapePad": {
+        "top": 4,
+        "right": 4,
+        "bottom": 4,
+        "left": 4
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "expect": {
+        "collapsedPadding": {
+          "top": 120,
+          "right": 4,
+          "bottom": 120,
+          "left": 4
+        },
+        "kind": "invalid",
+        "issueCodes": [
+          "PADDING_EXCEEDS_BOX",
+          "PADDING_EXCEEDS_BOX"
+        ]
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-36",
+      "kind": "effectsShadowOutlinePair",
+      "text": "سَلَامٌ يَا صَدِيقِي",
+      "box": {
+        "w": 400,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 28,
+        "minFontSize": 10,
+        "lineHeight": 1.6,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "outline",
+            "color": "#ffffff",
+            "widthPx": 3
+          },
+          {
+            "kind": "shadow",
+            "color": "#00000066",
+            "offsetX": 3,
+            "offsetY": 4,
+            "blurPx": 6
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "fontSize": 28,
+        "lineCount": 1,
+        "heightPx": 44.8,
+        "renderHeight": 45,
+        "svgBytes": 70922,
+        "svgSha1": "ebeec54c4da5fcf58b88e7b0da1593475c516351",
+        "deterministic": true,
+        "pathCount": 44,
+        "filterCount": 1,
+        "textCount": 0,
+        "shadowTranslate": "translate(3 4)",
+        "paintOrder": "stroke fill",
+        "shadowBeforeOutline": true,
+        "orderInvariance": {
+          "bytesIdentical": true,
+          "styleHashOutlineFirst": "b643617b",
+          "styleHashShadowFirst": "b643617b"
+        }
+      },
+      "defect": "S4-010"
+    },
+    {
+      "id": "T3-37",
+      "kind": "effectsGradientHarakat",
+      "text": "يَا صَدِيقِي الْعَزِيزُ، لَا تَخْجَلْ مِنْ دُمُوعِكَ، فَالْقُلُوبُ الصَّغِيرَةُ تَخَافُ وَالْقُلُوبُ الْكَبِيرَةُ تُحِبُّ وَتَنْهَضُ مِنْ جَدِيدٍ",
+      "box": {
+        "w": 252,
+        "h": 220
+      },
+      "style": {
+        "fontSize": 28,
+        "minFontSize": 14,
+        "lineHeight": 1.6,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "gradient",
+            "from": "#8b0000",
+            "to": "#ff8c00",
+            "angleDeg": 90
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "fontSize": 27,
+        "lineCount": 5,
+        "heightPx": 216,
+        "widths": [
+          247,
+          191,
+          221,
+          229,
+          52
+        ],
+        "overflow": false,
+        "svgBytes": 277795,
+        "pathCount": 164,
+        "linearGradientCount": 164,
+        "gradientUnitsUserSpaceOnUseCount": 164,
+        "textCount": 0,
+        "rasterWarmOrangePx": 4531,
+        "rasterDarkRedPx": 1144,
+        "rasterWarmOrangePxMin": 4000,
+        "rasterDarkRedPxMin": 1000
+      },
+      "defect": "PL3-107"
+    },
+    {
+      "id": "T3-38",
+      "kind": "effectsHollowLamAlef",
+      "text": "لَا تَخْجُلْ مِنْ دُمُوعِكَ",
+      "box": {
+        "w": 96,
+        "h": 50
+      },
+      "style": {
+        "fontSize": 40,
+        "minFontSize": 20,
+        "lineHeight": 1,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "hollow",
+            "color": "#111111",
+            "widthPx": 4
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "fontSize": 40,
+        "lineCount": 5,
+        "heightPx": 200,
+        "overflow": true,
+        "visualOverflow": true,
+        "fillNone": true,
+        "strokeColor": "#111111",
+        "strokeWidthPx": 4,
+        "solidFillLayerCount": 0,
+        "pathCount": 29,
+        "inkPx": 5410,
+        "inkExpansionPx": {
+          "left": 2,
+          "right": 2,
+          "top": 2,
+          "bottom": 2
+        },
+        "inkExpansionModel": "widthPx/2 لكل جهة — مقيس 2/2/2/2 على قماش هامشه 60 يستوعب heightPx (تصحيح الحقيقة المؤسِّسة hollow≈0: التفريغ stroke يوسّع الحبر w/2 خارج الجليف — A04)"
+      },
+      "defect": "S4-010"
+    },
+    {
+      "id": "T3-39",
+      "kind": "effectsRotationOverflow",
+      "text": "بِسْمٌ",
+      "box": {
+        "w": 96,
+        "h": 50
+      },
+      "style": {
+        "fontSize": 40,
+        "minFontSize": 20,
+        "lineHeight": 1,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "shadow",
+            "color": "#000000",
+            "offsetX": 8,
+            "offsetY": 8,
+            "blurPx": 12
+          }
+        ],
+        "rotationDeg": 15,
+        "scale": 1
+      },
+      "expect": {
+        "fontSize": 40,
+        "lineCount": 1,
+        "heightPx": 40,
+        "overflow": false,
+        "visualOverflow": true,
+        "rotateTransform": "rotate(-15.000 48.00 25.00) translate(48 25) scale(1) translate(-48 -25)",
+        "rotatePivot": "box-center",
+        "aabb": {
+          "inkW": 67,
+          "inkH": 51,
+          "wAabb": 77.9,
+          "hAabb": 66.6
+        },
+        "rasterAabb": {
+          "w": 72,
+          "h": 49
+        },
+        "clippedPx": 424,
+        "clippedPct": 21.9,
+        "noRotationClippedPx": 658
+      },
+      "defect": "S4-010"
+    },
+    {
+      "id": "T3-40",
+      "kind": "effectsEmptyStackIdentity",
+      "text": "سَلَامٌ يَا صَدِيقِي",
+      "box": {
+        "w": 400,
+        "h": 80
+      },
+      "style": {
+        "fontSize": 28,
+        "minFontSize": 10,
+        "lineHeight": 1.6,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true
+      },
+      "effects": {
+        "effects": [],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "svgBytes": 77,
+        "svgLiteral": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"45\"><g></g></svg>",
+        "pathCount": 0,
+        "geometryIdentity": true,
+        "styleHashEmptyWired": "664f027f",
+        "styleHashAbsent": "c79bc61b",
+        "styleHashPostNormalizeUnified": "c79bc61b",
+        "exportLayerByteIdentity": true,
+        "exportLayerBytes": 1032
+      },
+      "defect": "S4-010"
+    },
+    {
+      "id": "T3-41",
+      "kind": "effectsExportFunnel",
+      "text": "قَالَ الرَّجُلُ: هَيَّا نَذْهَبْ إِلَى الْبَحْرِ الْعَظِيمِ!",
+      "box": {
+        "w": 300,
+        "h": 120
+      },
+      "region": {
+        "x": 40,
+        "y": 40
+      },
+      "page": {
+        "w": 400,
+        "h": 600
+      },
+      "style": {
+        "fontSize": 28,
+        "minFontSize": 12,
+        "lineHeight": 1.6,
+        "align": "center",
+        "direction": "rtl",
+        "autofit": true,
+        "color": "#01411C"
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "shadow",
+            "color": "#00000099",
+            "offsetX": 3,
+            "offsetY": 4,
+            "blurPx": 6
+          },
+          {
+            "kind": "outline",
+            "color": "#ffffff",
+            "widthPx": 3
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "pinNote": "أحمر عمداً حتى هبوط P0 (إصلاح PL3-094: نقل clip-path إلى <g> حاضنة — A06: 0→2,906 بكسل) + الجراحتين (ب: استدعاء محرك التأثيرات في rasterizeTextLayer) و(ج: تمرير style.color إلى fillColor) — دبيس قبول صف المصفوفة #13",
+        "alphaPx": 2906,
+        "inkBbox": [
+          [
+            68,
+            46
+          ],
+          [
+            311,
+            125
+          ]
+        ],
+        "changedPx": 5641,
+        "changedPct": 0.0235,
+        "outlinePx": 2564,
+        "shadowPx": 1117,
+        "greenPx": 1495,
+        "styleHashWithFx": "3a902434",
+        "styleHashWithoutFx": "7b5025fc",
+        "todayLayerByteIdentity": true,
+        "todayLayerBytes": 1032,
+        "todayAlphaPx": 0
+      },
+      "defect": "PL3-094"
+    },
+    {
+      "id": "T3-42",
+      "kind": "effectsValidateGate",
+      "text": "سلام",
+      "box": {
+        "w": 100,
+        "h": 40
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "effects": {
+        "effects": [
+          {
+            "kind": "outline",
+            "color": "#000000",
+            "widthPx": 0
+          }
+        ],
+        "rotationDeg": 0,
+        "scale": 1
+      },
+      "expect": {
+        "validateOk": false,
+        "validateErrors": [
+          "widthPx=0 خارج المدى [0.5, 64] في outline"
+        ],
+        "variantErrors": {
+          "hollowNegative": "widthPx=-2 خارج المدى [0.5, 64] في hollow",
+          "glowBlurZero": "blurPx=0 خارج المدى [1, 128] في glow",
+          "scaleZero": "scale=0 خارج المدى [0.1, 4] في الكومة"
+        },
+        "svgBytes": 77,
+        "svgLiteral": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"40\"><g></g></svg>",
+        "pathCount": 0,
+        "emptySvgFormula": "72 + digits(W) + digits(H)"
+      },
+      "defect": "PL3-108"
+    },
+    {
+      "id": "T3-43",
+      "kind": "multiLineWrap",
+      "text": "كلمة mixed 你Hello كلمة عربية طويلة جداً لتنكسر على عدة أسطر",
+      "box": {
+        "w": 120,
+        "h": 140
+      },
+      "style": {
+        "fontSize": 24,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "fallbacks": [
+          "Noto Sans SC"
+        ]
+      },
+      "expect": {
+        "firstBaselineOffset": 25.66,
+        "fontSize": 24,
+        "lines": [
+          "كلمة mixed",
+          "你Hello كلمة",
+          "عربية طويلة",
+          "جداً لتنكسر",
+          "على عدة",
+          "أسطر"
+        ],
+        "widths": [
+          115,
+          117,
+          106,
+          95,
+          72,
+          47
+        ],
+        "heightPx": 216,
+        "overflow": true,
+        "baselineY0": 25.66,
+        "lineCount": 6,
+        "visualOverflow": true
+      },
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T3-44",
+      "kind": "digitPolicy",
+      "text": "السعر ١٢٣٫٤٥ / 123.45",
+      "box": {
+        "w": 260,
+        "h": 60
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "digitPolicy": "preserve"
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": [
+          "السعر ١٢٣٫٤٥ / 123.45"
+        ],
+        "widths": [
+          164
+        ],
+        "heightPx": 30,
+        "overflow": false,
+        "baselineY0": 21.38
+      },
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T3-45",
+      "kind": "digitPolicy",
+      "text": "الإجابة 42 صحيحة",
+      "box": {
+        "w": 180,
+        "h": 60
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "digitPolicy": "arabic-indic"
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": [
+          "الإجابة ٤٢ صحيحة"
+        ],
+        "widths": [
+          131
+        ],
+        "heightPx": 30,
+        "overflow": false,
+        "baselineY0": 21.38
+      },
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T3-46",
+      "kind": "digitPolicy",
+      "text": "الإجابة ٤٢ صحيحة",
+      "box": {
+        "w": 180,
+        "h": 60
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "digitPolicy": "western"
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": [
+          "الإجابة 42 صحيحة"
+        ],
+        "widths": [
+          135
+        ],
+        "heightPx": 30,
+        "overflow": false,
+        "baselineY0": 21.38
+      },
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T3-47",
+      "kind": "kinsokuArabicQuoteEdge",
+      "text": "قال «نعم»؛ يا صديقي، كيف حالك؟",
+      "box": {
+        "w": 100,
+        "h": 120
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": [
+          "قال «نعم»؛ يا",
+          "صديقي، كيف",
+          "حالك؟"
+        ],
+        "widths": [
+          89,
+          93,
+          45
+        ],
+        "heightPx": 90,
+        "overflow": false,
+        "baselineY0": 21.38
+      },
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T3-48",
+      "kind": "verticalMixedColumn",
+      "text": "سلام hello 你好",
+      "box": {
+        "w": 60,
+        "h": 260
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "orientation": "vertical"
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": [
+          "سلام",
+          "hello",
+          "你好"
+        ],
+        "widths": [
+          35,
+          48,
+          26
+        ],
+        "heightPx": 90,
+        "overflow": false,
+        "baselineY0": 21.38
+      },
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T3-49",
+      "kind": "multiLineWrap",
+      "text": "السعر 42 و ١٢٣٫٥ ثم «你好» — كلمة mixed!",
+      "box": {
+        "w": 150,
+        "h": 160
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "fallbacks": [
+          "Noto Sans SC"
+        ]
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": [
+          "السعر 42 و ١٢٣٫٥ ثم",
+          "«你好» — كلمة",
+          "mixed!"
+        ],
+        "widths": [
+          143,
+          100,
+          64
+        ],
+        "heightPx": 90,
+        "overflow": false,
+        "baselineY0": 21.38
+      },
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T3-50",
+      "kind": "multiLineWrap",
+      "text": "كلمة ⁦abc⁩ كلمة عربية طويلة جداً لتنكسر على عدة أسطر",
+      "box": {
+        "w": 120,
+        "h": 140
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false
+      },
+      "expect": {
+        "firstBaselineOffset": 21.38,
+        "fontSize": 20,
+        "lines": [
+          "كلمة ⁦abc⁩ كلمة",
+          "عربية طويلة جداً",
+          "لتنكسر على عدة",
+          "أسطر"
+        ],
+        "widths": [
+          101,
+          117,
+          111,
+          39
+        ],
+        "heightPx": 120,
+        "overflow": false,
+        "baselineY0": 21.38
+      },
+      "defect": "FR-T4-011"
+    },
+    {
+      "id": "T3-51",
+      "kind": "widthAtYEllipseRecovery",
+      "text": "قال الرجل الكريم لأخيه الصغير إن الحياة جميلة حين نعطف على بعضنا",
+      "box": {
+        "w": 150,
+        "h": 100
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 10,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true,
+        "shapeProfile": {
+          "kind": "ellipse",
+          "a": 75,
+          "b": 50,
+          "cx": 75,
+          "cy": 50
+        }
+      },
+      "expect": {
+        "fsProfile": 14,
+        "fsQuad": 13,
+        "n": 3,
+        "widths": [
+          113,
+          138,
+          85
+        ],
+        "heightPx": 63,
+        "overflow": false,
+        "probes": 7
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-52",
+      "kind": "widthAtYFloorHonest",
+      "text": "قال الرجل الكريم لأخيه الصغير إن الحياة جميلة حين نعطف على بعضنا البعض ونساعد من يحتاج العون في كل زمان ومكان دون انتظار مقابل لأن الخير يعود دائماً إلى صاحبه وقلب طيب يفتح",
+      "box": {
+        "w": 150,
+        "h": 100
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 10,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true,
+        "shapeProfile": {
+          "kind": "ellipse",
+          "a": 75,
+          "b": 50,
+          "cx": 75,
+          "cy": 50
+        }
+      },
+      "expect": {
+        "fs": 10,
+        "n": 5,
+        "widths": [
+          140,
+          125,
+          132,
+          140,
+          118
+        ],
+        "heightPx": 75,
+        "overflow": true,
+        "probes": 11
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-53",
+      "kind": "widthAtYPolygonIrregular",
+      "text": "قالت الأميرة كلمتها الأخيرة ثم أطبقت عيناها بهدوء وهدوء أخير",
+      "box": {
+        "w": 200,
+        "h": 140
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 10,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true,
+        "shapeProfile": {
+          "kind": "polygon",
+          "pts": [
+            [
+              10,
+              70
+            ],
+            [
+              30,
+              22
+            ],
+            [
+              95,
+              5
+            ],
+            [
+              170,
+              18
+            ],
+            [
+              195,
+              60
+            ],
+            [
+              182,
+              118
+            ],
+            [
+              90,
+              135
+            ],
+            [
+              22,
+              112
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "fs": 20,
+        "n": 3,
+        "widths": [
+          129,
+          172,
+          127
+        ],
+        "heightPx": 90,
+        "overflow": false
+      },
+      "defect": "FR-T4-017"
+    },
+    {
+      "id": "T3-54",
+      "kind": "widthAtYNarrowBubble",
+      "text": "تجربة نص داخل فقاعة ضيقة جداً لقياس الملاءمة",
+      "box": {
+        "w": 80,
+        "h": 60
+      },
+      "style": {
+        "fontSize": 16,
+        "minFontSize": 10,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true,
+        "shapeProfile": {
+          "kind": "ellipse",
+          "a": 40,
+          "b": 30,
+          "cx": 40,
+          "cy": 30
+        }
+      },
+      "expect": {
+        "fs": 10,
+        "n": 3,
+        "widths": [
+          58,
+          59,
+          53
+        ],
+        "heightPx": 45,
+        "overflow": true,
+        "probes": 7
+      },
+      "defect": "FR-T4-017"
+    },
+    {
+      "id": "T3-55",
+      "kind": "widthAtYLegacyIdentity",
+      "text": "سلام عليكم ورحمة الله",
+      "box": {
+        "w": 220,
+        "h": 220
+      },
+      "polygon": [
+        [
+          110,
+          0
+        ],
+        [
+          220,
+          110
+        ],
+        [
+          110,
+          220
+        ],
+        [
+          0,
+          110
+        ]
+      ],
+      "region": {
+        "x": 0,
+        "y": 0
+      },
+      "shapePad": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "style": {
+        "fontSize": 20,
+        "minFontSize": 8,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": false,
+        "padding": {
+          "top": 55,
+          "right": 55,
+          "bottom": 55,
+          "left": 55
+        }
+      },
+      "expect": {
+        "fontSize": 20,
+        "lines": [
+          "سلام عليكم",
+          "ورحمة الله"
+        ],
+        "widths": [
+          81,
+          74
+        ],
+        "heightPx": 60,
+        "overflow": false,
+        "baselineY0": 76.38
+      },
+      "defect": "FR-T4-009"
+    },
+    {
+      "id": "T3-56",
+      "kind": "widthAtYScanProbes",
+      "text": "سلام عليكم ورحمة الله وبركاته",
+      "box": {
+        "w": 120,
+        "h": 90
+      },
+      "style": {
+        "fontSize": 512,
+        "minFontSize": 10,
+        "lineHeight": 1.5,
+        "align": "start",
+        "direction": "rtl",
+        "autofit": true,
+        "shapeProfile": {
+          "kind": "ellipse",
+          "a": 75,
+          "b": 50,
+          "cx": 75,
+          "cy": 50
+        }
+      },
+      "expect": {
+        "fs": 16,
+        "n": 2,
+        "probes": 63,
+        "overflow": false
+      },
+      "defect": "FR-T4-009"
+    }
   ]
 }

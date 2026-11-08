@@ -1,15 +1,63 @@
 // EditorWorkspace — Canvas + Zoom/Pan + طبقات + خصائص + اختصارات (PHASE 16)
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../state/store';
 import { t } from '@shared/i18n/index';
 import { LayersPanel } from '../editor/LayersPanel';
 import { PropertiesPanel } from '../editor/PropertiesPanel';
+// P16-E04 (FR-T4-013 · C05 §2-أ): سطح التحرير داخل الكانفس — يحل محل div.text-layer
+// المضمّن (:182-234 سابقاً) داخل حلقة visibleBlocks — هبوط حاضنة D07 بتبعيات رسمية.
+// عروض المعاينة (previewFontStack/effectsCss/textAlignOf/سياسة الأرقام والتقاطعات
+// الموضعية) انتقلت مع الكتلة إلى المكون نفسه — هوية البت محفوظة هناك حرفياً.
+import { TextLayerEditable } from '../editor/TextLayerEditable';
+// P17-R2 (FR-T4-014 «تكامل العرض»): جسر المعاينة المرحلي — طبقة fx:v1 واحدة فوق
+// تقريب CSS (FxPreviewLayer — الطبقة الشقيقة بلا مسّ للأصل) + تسجيل الخطوط
+// المندفعة (fontLoader — قرار D5) + بوابة الحياد النقية من العقد المشترك.
+import { FxPreviewLayer, type FxBridgeState } from '../editor/FxPreviewLayer';
+// P18-R3 (D6 · NEW-15-B06-03): لوحة البحث والاستبدال — أول مستدعٍ للواجهة
+// لقناتي text:find-replace/text:batch-format؛ مكوّن شقيق مستقل بنمط FxPreviewLayer.
+import { FindReplacePanel } from '../editor/FindReplacePanel';
+// P19-R3 (قائمة مراجعة المحرر — بند المصفوفة المؤجل من #11/#12/#13): تحذيرات
+// الأنابيب من job_events تصل مساحة التحرير عبر jobs:events — شقيق ثالث بنمط
+// FindReplacePanel (حالة محلية + منتقيات قراءة فقط + جسر Partial حارسي).
+import { ReviewListPanel } from '../editor/ReviewListPanel';
+import { ensureBundledFonts } from '@renderer/fonts/fontLoader';
+import { isVisuallyNeutral } from '@shared/typesetting/effectsContract';
 
 export function EditorWorkspace() {
   const s = useStore();
-  const { locale, currentProject, pages, currentPageId, layers, textBlocks, zoom, setZoom, openPage, addTextLayer, nudgeSelected, deleteSelected, undo, redo, importImages } = s;
+  const { locale, currentProject, pages, currentPageId, layers, textBlocks, zoom, setZoom, openPage, addTextLayer, nudgeSelected, deleteSelected, undo, redo, importImages, selectedLayerId } = s;
   const scrollRef = useRef<HTMLDivElement>(null);
   const page = pages.find((p) => p.id === currentPageId) ?? null;
+
+  // P17-R2 (قرار D5): تسجيل الخطوط العربية المندفعة (eager) عند فتح المشروع —
+  // fire-and-forget: التدهور/الفشل مصنّف داخل الخدمة (حراس jsdom بلا رمي) فلا
+  // يوقف الواجهة ولا يظهر شيئاً في الشريط (fontsReady فقط عند تسجيل فعلي).
+  const [fontsReady, setFontsReady] = useState(false);
+  useEffect(() => {
+    if (!currentProject) return; // لا مشروع ⇒ لا تسجيل (لوحة المحرر وحدها هنا)
+    void ensureBundledFonts().then((r) => {
+      setFontsReady(r.registered.length > 0);
+    });
+  }, [currentProject]);
+
+  // P17-R2 (قرار D7 — الجسر المرحلي ب): الكتلة المحددة ذات كومة تأثيرات غير
+  // محايدة تحصل على طبقة معاينة المحرك — الحياد من البوابة النقية نفسها
+  // (isVisuallyNeutral — تعمل في الرندرر)؛ التحديد والحياد شرطا التركيب معاً.
+  const [fxBridge, setFxBridge] = useState<FxBridgeState>('idle');
+  // P18-R3 (D6): تبديل لوحة البحث والاستبدال — حالة عرض محلية (بلا متجر)
+  const [showFindReplace, setShowFindReplace] = useState(false);
+  // P19-R3: تبديل قائمة مراجعة المحرر — حالة عرض محلية (بلا متجر) بنمط showFindReplace
+  const [showReviewList, setShowReviewList] = useState(false);
+  const selectedFxBlock = useMemo(() => {
+    if (!selectedLayerId || !currentProject || !currentPageId) return null;
+    const block = textBlocks.find((b) => b.layerId === selectedLayerId);
+    if (!block) return null;
+    // effects ليست في TextStyle المعلن (تقاطع موضعي — نمط TextLayerEditable.tsx:72)
+    if (isVisuallyNeutral((block.style as { effects?: unknown }).effects)) return null;
+    return block;
+  }, [selectedLayerId, textBlocks, currentProject, currentPageId]);
+  const fxLayer = selectedFxBlock ? layers.find((l) => l.id === selectedFxBlock.layerId) : undefined;
+  const fxBox = fxLayer?.bbox ?? null;
 
   // اختصارات لوحة المفاتيح
   useEffect(() => {
@@ -21,6 +69,12 @@ export function EditorWorkspace() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const typing = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+      // P16-C04 (§5-1 · توثيق الملكية — تعليق فقط، صفر تغيير سلوكي هنا): المتجر
+      // يملك التراجع/الإعادة على كل أسطح التحرير (كل الحقول مكوّنة من المتجر فـ
+      // store.undo() يحدّثها باتساق). فرع z أدناه يوجّه قبل حارس `typing` **بقرار
+      // معلَن** (نمط Editors الكبرى). أثناء جلسة السطح الكانفسي لا يصله Ctrl+Z
+      // أصلاً: TextLayerEditable يوقف الانتشار (stopPropagation) ويختم الجريان
+      // (closeEditRun) قبل undo ثم يعيد زرع مسودته من المتجر المرجوع.
       // P20/PL3-113: Ctrl+Shift+Z كان يُنفّذ تراجعاً بدل إعادة
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         e.preventDefault();
@@ -73,7 +127,32 @@ export function EditorWorkspace() {
           <button onClick={() => page && setZoom(Math.min(1, (scrollRef.current?.clientWidth ?? 800) / page.width))}>
             {t('editor.fit', locale)}
           </button>
+          {/* P18-R3 (D6): زر تبديل لوحة البحث والاستبدال */}
+          <button data-testid="find-replace-toggle" onClick={() => setShowFindReplace((v) => !v)}>
+            {t('editor.findReplace.toggle', locale)}
+          </button>
+          {/* P19-R3 (قائمة مراجعة المحرر): زر التبديل بجوار البحث والاستبدال — النمط نفسه */}
+          <button data-testid="review-list-toggle" onClick={() => setShowReviewList((v) => !v)}>
+            {t('editor.reviewList.toggle', locale)}
+          </button>
           <span className="badge gray">{Math.round(zoom * 100)}%</span>
+          {/* P17-R2 (قرار D7): حالة جسر المحرك + الخطوط — مفاتيح i18n المهبوطة من R1؛
+              ثلاثة مفاتيح فقط (fxBridgeActive/fxPreviewFallback/fontsReady) — الحد الأدنى غير الكاسب */}
+          {fxBridge === 'active' && (
+            <span className="badge gray" data-testid="fx-bridge-active">
+              {t('editor.fxBridgeActive', locale)}
+            </span>
+          )}
+          {fxBridge === 'fallback' && (
+            <span className="badge gray" data-testid="fx-bridge-fallback">
+              {t('editor.fxPreviewFallback', locale)}
+            </span>
+          )}
+          {fontsReady && (
+            <span className="badge gray" data-testid="fonts-status">
+              {t('editor.fontsReady', locale)}
+            </span>
+          )}
           <span style={{ flex: 1 }} />
           {/* P23/PL3-001: مسار استيراد الصور — كان بلا زر ولا قناة */}
           <button
@@ -119,6 +198,10 @@ export function EditorWorkspace() {
             + {t('editor.addTextLayer', locale)}
           </button>
         </div>
+        {/* P18-R3 (D6): اللوحة الشركية تحت شريط الأدوات مباشرة (نمط عرض FxPreviewLayer) */}
+        {showFindReplace && <FindReplacePanel onClose={() => setShowFindReplace(false)} />}
+        {/* P19-R3: قائمة المراجعة بجوار اللوحة الشريكة تحت الشريط مباشرة — النمط نفسه */}
+        {showReviewList && <ReviewListPanel onClose={() => setShowReviewList(false)} />}
         <div className="canvas-scroll" ref={scrollRef}>
           {page ? (
             <div
@@ -142,33 +225,33 @@ export function EditorWorkspace() {
               {visibleBlocks.map((b) => {
                 const layer = layers.find((l) => l.id === b.layerId);
                 if (!layer?.bbox) return null;
-                const selected = s.selectedLayerId === b.layerId;
+                // P16-E04 (C05 §2-أ — هبوط D07): السطح القابل للتحرير بدل div المضمّن —
+                // التفعيل dblclick فوق الكتلة (stopPropagation يغلق فجوة التفورق
+                // A05-§7 مع معالج الإنشاء أعلاه) · العرض/المعاينة كما كانت بالبت
+                // (نفس previewFontStack/effectsCss/textAlignOf/سياسة الأرقام داخل المكون).
                 return (
-                  <div
+                  <TextLayerEditable
                     key={b.id}
-                    className={`text-layer ${selected ? 'selected' : ''}`}
-                    style={{
-                      left: layer.bbox.x * zoom,
-                      top: layer.bbox.y * zoom,
-                      width: layer.bbox.w * zoom,
-                      minHeight: layer.bbox.h * zoom,
-                      direction: b.style.direction,
-                      fontFamily: b.style.fontFamily,
-                      fontSize: b.style.fontSize * zoom,
-                      lineHeight: b.style.lineHeight,
-                      textAlign: b.style.align === 'start' && b.style.direction === 'rtl' ? 'right' : b.style.align === 'end' ? 'left' : 'center',
-                      color: b.style.color,
-                      fontWeight: b.style.bold ? 700 : 400,
-                    }}
-                    onMouseDown={(e) => {
-                      e.stopPropagation();
-                      s.selectLayer(b.layerId);
-                    }}
-                  >
-                    {b.text || t('editor.textPlaceholder', locale)}
-                  </div>
+                    block={b}
+                    layer={layer}
+                    zoom={zoom}
+                    locale={locale}
+                  />
                 );
               })}
+              {/* P17-R2 (قرار D7): طبقة معاينة fx:v1 للكتلة المحددة ذات كومة غير
+                  محايدة — داخل .page-canvas نفسه (سياق المواضع ×zoom) فتغطي صورة
+                  المحرك فوق تقريب CSS بلا مسّ للأصل؛ pointer-events:none داخلها. */}
+              {selectedFxBlock && fxBox && currentProject && currentPageId && (
+                <FxPreviewLayer
+                  blockId={selectedFxBlock.id}
+                  fxRequest={{ projectId: currentProject.id, pageId: currentPageId, blockId: selectedFxBlock.id }}
+                  box={fxBox}
+                  zoom={zoom}
+                  visible={true}
+                  onResult={setFxBridge}
+                />
+              )}
             </div>
           ) : (
             <div className="empty">{t('editor.noProject', locale)}</div>

@@ -102,11 +102,20 @@ export interface TextStyle {
   fontSize: number;
   bold: boolean;
   italic: boolean;
-  align: 'start' | 'center' | 'end';
+  align: 'start' | 'center' | 'end' | 'justify';
   color: string;
   outlineColor: string | null;
   outlineWidth: number;
-  lineHeight: number;
+  /** ارتفاع السطر (PHASE 12 — قرار P12-B02/B07): رقمي = مضاعف em كما هو |
+   *  'normal' = امتداد hhea الكامل (asc + lineGap + |desc|)/upem للخط الأساسي المحلول
+   *  — استهلاك lineGap الوحيد المشروع (CSS normal). يُحل مرة في layout() عبر
+   *  resolveLineHeightEm قبل fits/lineH؛ البوابة الرقمية [0.5، 8] تبقى للرقمي فقط.
+   *  الافتراضي يبقى 1.6 (رقم ⊂ الاتحاد — صفر انزياح للبيانات القائمة). */
+  lineHeight: number | 'normal';
+  /** تباعد الحروف (PHASE 11 — S4-011): كسر em من fontSize (0 = عادي، السالب تتباعد).
+   *  يُستهلك عند حدود العناقيد المخطوطية فقط — الحركات لا تتباعد عن قواعدها،
+   *  ولام-ألف عنقود واحد. بلا حاشية بداية/نهاية سطر (CSS Text 3 §7.2).
+   *  البوابة: [LETTER_SPACING_MIN، LETTER_SPACING_MAX] = [−0.25، 4] em. */
   letterSpacing: number;
   direction: TextDirection;
   autofit: boolean;
@@ -320,6 +329,16 @@ export interface AgentState {
   paused: boolean;
   autonomy: AutonomyLevel;
 }
+
+/** أنواع علم مراجعة الفقاعة (PHASE 13 — C05/E05): توحّد دلالة الفشل عبر
+ *  قناتي الوكيل (reviewQueue التفاعلي) والأنابيب (jobEvent warn الدفعي —
+ *  قارئه في 19/20). البادئات النصية OVERFLOW_GEO:/OVERFLOW_INK:/
+ *  MINFONT_FLOOR:/SHAPE_INVALID: مستقرة بعقد للمرحلة 20 (B06). */
+// P15 (C01-9 · B04-ج): العضو السادس — توفو CJK بلا خط يغطيه (قناة الوكيل كانت
+// صامتة تماماً لres.tofu — B04: \.tofu لا يقابل zenithAgent إطلاقاً — وهي أخطر
+// موضع لأن P15 نفسه يرفع احتمال CJK). الأعضاء الخمسة القائمة بلا تحريك (اختبارات
+// agent.test.ts:352-355 تثبت 4 منها حرفياً).
+export type BubbleFlagCode = 'OVERFLOW_GEO' | 'OVERFLOW_INK' | 'FLOOR_REACHED' | 'SHAPE_INVALID' | 'EFFECTS_INVALID' | 'CJK_FONT_MISSING';
 
 export interface AgentDecision {
   id: string;

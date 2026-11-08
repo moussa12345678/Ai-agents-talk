@@ -7,12 +7,13 @@ import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import {
   analyzeFlatFill,
+  associateRegionsToBubbles,
   createMask,
+  extractBubbleRegion,
   magicWand,
   planInpaintTiles,
   stampStroke,
 } from '@main/services/editor/maskOps';
-import { extractBubbleRegion, associateRegionsToBubbles } from '@main/services/editor/regionOps';
 import type { SpeechBubble } from '@shared/domain/types';
 
 const DIR = join(process.cwd(), 'tests', 'fixtures', 'corpus');

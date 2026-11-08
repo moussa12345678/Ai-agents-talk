@@ -1,11 +1,15 @@
 // L2 · P16 — اختبارات محرك الأقنعة: فرشاة/مستطيل/مضلع/wand + عمليات + كشف مسطح + تقطيع
+// + هندسة الفقاعة (تغطية/إسناد/استخراج) — مُرحَّلة من regionOps المتقاعد (P12-C07)
 import { describe, expect, it } from 'vitest';
 import {
+  associateRegionsToBubbles,
   applyStrokes,
   analyzeFlatFill,
   combineMask,
   countMaskPixels,
+  coverageRatio,
   createMask,
+  extractBubbleRegion,
   invertMask,
   magicWand,
   morphBox,
@@ -16,6 +20,7 @@ import {
   stampStroke,
   maskToPng,
 } from '@main/services/editor/maskOps';
+import type { SpeechBubble, TextRegion } from '@shared/domain/types';
 
 describe('أدوات الرسم', () => {
   it('فرشاة دائرية وخيط متصل بلا ثغرات', () => {
@@ -170,5 +175,52 @@ describe('تسلسل PNG للأقنعة (استمرارية القناع بين 
     expect(meta.width).toBe(16);
     expect(meta.height).toBe(8);
     expect(png.byteLength).toBeGreaterThan(50);
+  });
+});
+
+describe('مُرحَّلة من regionOps (P12-C07)', () => {
+  const bubble: SpeechBubble = { id: 'b1', pageId: 'p1', kind: 'speech', polygon: [[10, 10], [110, 10], [110, 90], [10, 90]] };
+  it('نسبة التغطية داخل الفقاعة عالية وخارجها منعدمة', () => {
+    expect(coverageRatio({ x: 20, y: 20, w: 60, h: 40 }, bubble.polygon)).toBeCloseTo(1, 2);
+    expect(coverageRatio({ x: 200, y: 200, w: 50, h: 50 }, bubble.polygon)).toBe(0);
+  });
+  it('الإسناد: أفضل فقاعة فوق العتبة — والمنطقة المقفولة لا تُمس', () => {
+    const regions: Pick<TextRegion, 'id' | 'bbox' | 'bubbleId' | 'locked'>[] = [
+      { id: 'r1', bbox: { x: 20, y: 20, w: 60, h: 40 }, bubbleId: 'old', locked: false },
+      { id: 'r2', bbox: { x: 500, y: 500, w: 40, h: 40 }, bubbleId: null, locked: false },
+      { id: 'r3', bbox: { x: 20, y: 20, w: 60, h: 40 }, bubbleId: 'user-fixed', locked: true },
+    ];
+    const map = associateRegionsToBubbles(regions, [bubble], 0.4);
+    expect(map.get('r1')).toBe('b1');
+    expect(map.get('r2')).toBeNull();
+    expect(map.get('r3')).toBe('user-fixed'); // القفل فاز
+  });
+  it('جوف موحد حول البذرة → مستطيل الفقاعة', () => {
+    const w = 40;
+    const h = 40;
+    const rgba = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const inside = x >= 5 && x < 35 && y >= 8 && y < 32;
+        const v = inside ? 255 : 0;
+        const i = (y * w + x) * 4;
+        rgba[i] = v;
+        rgba[i + 1] = v;
+        rgba[i + 2] = v;
+        rgba[i + 3] = 255;
+      }
+    const poly = extractBubbleRegion({ width: w, height: h, rgba }, { x: 20, y: 20 }, 10);
+    expect(poly).not.toBeNull();
+    expect(poly![0]).toEqual([5, 8]);
+    expect(poly![2]).toEqual([34, 31]);
+  });
+  it('بذرة صغيرة الحيز تُرفض', () => {
+    const w = 10;
+    const h = 10;
+    const rgba = new Uint8Array(w * h * 4).fill(255);
+    const poly = extractBubbleRegion({ width: w, height: h, rgba }, { x: 5, y: 5 }, 10);
+    expect(poly).not.toBeNull(); // الصفحة كلها موحدة = منطقة كبيرة
+    const tiny = extractBubbleRegion({ width: 4, height: 4, rgba: new Uint8Array(4 * 4 * 4).fill(255) }, { x: 1, y: 1 }, 10);
+    expect(tiny).toBeNull(); // 16 بكسل فقط — أقل من عتبة الفقاعة
   });
 });

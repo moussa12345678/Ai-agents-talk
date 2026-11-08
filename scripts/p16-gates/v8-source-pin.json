@@ -1,0 +1,40 @@
+{
+  "gate": "v8-zero-shift-source-pin",
+  "tool": "scripts/p16-gates/v8-shift.ts",
+  "repo": "sims/e06-sim (نسخة reflink من fresh-clone-p16)",
+  "commit": "0db155201a87e06b1443d38e1fb898e9f926590e",
+  "note": "دبوس المصدر (الطبقة أ) لبوابة صفر-انزياح v8: بصمة sha256 فوق محتوى ملفات التجميد الـ19 (بترتيب اسمي مستقر، بقراءة شجرة العمل الحالية). أُعيد قفله في جلسة P17-R1 (2026-11-07) بسلطة المالك (قرار D5: fontRegistry.ts — إضافتان محضتان list()/readByFamily() لقناتي fonts:list/fonts:read، صفر تعديل على المسارات السلوكية resolve/resolveOrDefault) — الطبقة ب (هضم السلوك 4,003B/69efb49c…) ظلت بالبت قبل إعادة القفل هذه. الملفات المتغيرة: src/main/services/typesetting/fontRegistry.ts.",
+  "files": {
+    "src/main/services/typesetting/bidi.ts": "b1905c3d3fb0",
+    "src/main/services/typesetting/effects.ts": "a02012095c34",
+    "src/main/services/typesetting/fontRegistry.ts": "29c2781e8897",
+    "src/main/services/typesetting/kashida.ts": "9e4d3795ad5e",
+    "src/main/services/typesetting/layout.ts": "1bb1d22504a2",
+    "src/main/services/typesetting/linebreak.ts": "2a8fba11615c",
+    "src/main/services/typesetting/shaping.ts": "760d11ef2dc0",
+    "src/shared/domain/digits.ts": "bb0e83374d8d",
+    "src/shared/domain/types.ts": "8b3f8672ea6b",
+    "src/shared/domain/unicode.ts": "777e3c3406f7",
+    "src/shared/domain/validation.ts": "32acbf83f557",
+    "src/shared/editor/ballon.ts": "96544302aa8b",
+    "src/shared/typesetting/bubbleShape.ts": "364ce7b4f283",
+    "src/shared/typesetting/effectPad.ts": "84c0f6af51b2",
+    "src/shared/typesetting/effectsContract.ts": "c4a673c3da2a",
+    "src/shared/typesetting/effectsCss.ts": "c2c1e5561619",
+    "src/shared/typesetting/model.ts": "40cf0d296981",
+    "src/shared/typesetting/previewFontStack.ts": "587e5df2b9f1",
+    "tests/fixtures/typography-corpus/corpus.json": "f04454385d7c"
+  },
+  "compositeSha256": "baed2f09af9262441d4e317a4b8297d728f0193ae5c28c648e84b88f28a73461",
+  "capturedAt": "2026-11-06T16:05:00.000Z",
+  "relockedAt": "2026-11-08T00:00:00.000Z",
+  "relockAuthorization": "P21 · قرار المالك (ADR-0023 — glyph-cache:v1 + إخلاء RSS): shaping.ts حصراً (كاش مسارات الغليفات FIFO 4096 — 9f989d1033d4⇒760d11ef2dc0) + التقاط additionsPin الجديد (computeTextLayout/computeEffectsRender — إغلاق NEW-16-F05-01). برهان الحياد: الهضم السلوكي 4,286B/116d7650 صمد بالبت بالكاش المفعّل (طبقة ب خضراء قبل إعادة القفل) + الجناح الكامل 1315 اختباراً أخضر بلا تعديل اختبار واحد (K6 6e791344 + بصمات SVG الذهبية الـ16 تصمد). موثق في docs/architecture/adr/ADR-0023-glyph-cache-rss-eviction.md",
+  "additionsPin": {
+    "note": "الطبقة (ج) — دبس مصدر الإضافات بعد الأساس (NEW-16-F05-01 جزء 1 + دبس computeEffectsRender المؤجل من P17): أي انزياح سلوكي صامت في ملفي القناتين يكسر البوابة الآن (قائمة الملفات من FROZEN_ALLOWED_ADDITIONS — المصدر القانوني).",
+    "files": {
+      "src/main/services/typesetting/computeEffectsRender.ts": "2a336b2ec163",
+      "src/main/services/typesetting/computeTextLayout.ts": "8d6f14bdbf90"
+    },
+    "compositeSha256": "b5910d90909f429405a4daaf63607f3b7c4317ea3804312066180b5f9680c080"
+  }
+}

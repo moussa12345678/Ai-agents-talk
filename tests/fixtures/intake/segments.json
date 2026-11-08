@@ -1,0 +1,406 @@
+{
+  "valid": [
+    {
+      "id": "minimal-manual",
+      "segment": {
+        "id": "seg-manual-1",
+        "regionId": "reg-1",
+        "pageId": "page-1",
+        "type": "dialogue",
+        "text": "ما الذي حدث هنا؟",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.6,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 10
+        },
+        "source": null,
+        "alternatives": [],
+        "qa": "ready",
+        "origin": "manual"
+      }
+    },
+    {
+      "id": "full-ai-dialogue",
+      "segment": {
+        "id": "seg-ai-1",
+        "regionId": "reg-2",
+        "pageId": "page-1",
+        "type": "dialogue",
+        "text": "لن أهزمك هذه المرة… يا صديقي القديم!",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 16,
+          "bold": true,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": "#FFFFFF",
+          "outlineWidth": 2,
+          "lineHeight": 1.5,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 12
+        },
+        "source": { "text": "今度こそ負けない…旧友よ！", "language": "ja", "ocrResultId": "ocr-1" },
+        "styleId": "fluent-modern",
+        "alternatives": ["لن أخسر هذه المرة… يا صديقي العزيز!", "هذه المرة لن أُهزم… يا صديقي القديم!"],
+        "qa": "needs-review",
+        "origin": "ai",
+        "reviewReason": "طول الجملة قد يفيض عن الفقاعة"
+      }
+    },
+    {
+      "id": "signature-ltr",
+      "segment": {
+        "id": "seg-sig-1",
+        "regionId": "reg-3",
+        "pageId": "page-2",
+        "type": "signature",
+        "text": "Studio Kuma",
+        "direction": "ltr",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 12,
+          "bold": false,
+          "italic": true,
+          "align": "center",
+          "color": "#333333",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.4,
+          "letterSpacing": 0,
+          "direction": "ltr",
+          "autofit": false,
+          "minFontSize": 8
+        },
+        "source": { "text": "STUDIO KUMA", "language": "en", "ocrResultId": "ocr-2" },
+        "alternatives": [],
+        "qa": "approved",
+        "origin": "ai"
+      }
+    },
+    {
+      "id": "sfx-arabized",
+      "segment": {
+        "id": "seg-sfx-1",
+        "regionId": "reg-4",
+        "pageId": "page-2",
+        "type": "sfx",
+        "text": "دوووش!!",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 28,
+          "bold": true,
+          "italic": false,
+          "align": "center",
+          "color": "#000000",
+          "outlineColor": "#FFFFFF",
+          "outlineWidth": 3,
+          "lineHeight": 1.2,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": false,
+          "minFontSize": 16
+        },
+        "source": { "text": "ドォン", "language": "ja", "ocrResultId": "ocr-3" },
+        "alternatives": ["بوووم!!"],
+        "qa": "ready",
+        "origin": "ai"
+      }
+    },
+    {
+      "id": "editing-only",
+      "segment": {
+        "id": "seg-mode-a-1",
+        "regionId": "reg-5",
+        "pageId": "page-3",
+        "type": "narration",
+        "text": "وفي ذلك الزمن، كانت الجبال تحرس المدينة.",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 14,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.6,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 10
+        },
+        "source": null,
+        "alternatives": [],
+        "qa": "ready",
+        "origin": "manual"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "id": "empty-text",
+      "expectedCodes": ["TEXT_EMPTY"],
+      "segment": {
+        "id": "seg-bad-1",
+        "regionId": "reg-1",
+        "pageId": "page-1",
+        "type": "dialogue",
+        "text": "",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.6,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 10
+        },
+        "source": null,
+        "alternatives": [],
+        "qa": "ready",
+        "origin": "manual"
+      }
+    },
+    {
+      "id": "whitespace-text",
+      "expectedCodes": ["TEXT_WHITESPACE_ONLY"],
+      "segment": {
+        "id": "seg-bad-2",
+        "regionId": "reg-1",
+        "pageId": "page-1",
+        "type": "dialogue",
+        "text": "   \n\t  ",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.6,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 10
+        },
+        "source": null,
+        "alternatives": [],
+        "qa": "ready",
+        "origin": "manual"
+      }
+    },
+    {
+      "id": "bad-type-enum",
+      "expectedCodes": ["TYPE_INVALID"],
+      "segment": {
+        "id": "seg-bad-3",
+        "regionId": "reg-1",
+        "pageId": "page-1",
+        "type": "sound-effect",
+        "text": "نص",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.6,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 10
+        },
+        "source": null,
+        "alternatives": [],
+        "qa": "ready",
+        "origin": "manual"
+      }
+    },
+    {
+      "id": "qa-failed-gate",
+      "expectedCodes": ["QA_NOT_ALLOWED"],
+      "segment": {
+        "id": "seg-bad-4",
+        "regionId": "reg-1",
+        "pageId": "page-1",
+        "type": "dialogue",
+        "text": "نص فاشل",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.6,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 10
+        },
+        "source": null,
+        "alternatives": [],
+        "qa": "failed",
+        "origin": "manual"
+      }
+    },
+    {
+      "id": "ai-no-source",
+      "expectedCodes": ["AI_SOURCE_REQUIRED"],
+      "segment": {
+        "id": "seg-bad-5",
+        "regionId": "reg-1",
+        "pageId": "page-1",
+        "type": "dialogue",
+        "text": "نص بلا مصدر",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.6,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 10
+        },
+        "source": null,
+        "alternatives": [],
+        "qa": "ready",
+        "origin": "ai"
+      }
+    },
+    {
+      "id": "three-alternatives",
+      "expectedCodes": ["ALTERNATIVES_TOO_MANY"],
+      "segment": {
+        "id": "seg-bad-6",
+        "regionId": "reg-1",
+        "pageId": "page-1",
+        "type": "dialogue",
+        "text": "نص ببدائل كثيرة",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.6,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 10
+        },
+        "source": null,
+        "alternatives": ["أ", "ب", "ج"],
+        "qa": "ready",
+        "origin": "manual"
+      }
+    },
+    {
+      "id": "direction-mismatch",
+      "expectedCodes": ["STYLE_DIRECTION_MISMATCH"],
+      "segment": {
+        "id": "seg-bad-7",
+        "regionId": "reg-1",
+        "pageId": "page-1",
+        "type": "signature",
+        "text": "Sig",
+        "direction": "ltr",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 12,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.4,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": false,
+          "minFontSize": 8
+        },
+        "source": null,
+        "alternatives": [],
+        "qa": "ready",
+        "origin": "manual"
+      }
+    },
+    {
+      "id": "missing-ids",
+      "expectedCodes": ["ID_EMPTY", "REGION_ID_EMPTY", "PAGE_ID_EMPTY"],
+      "segment": {
+        "id": "",
+        "regionId": "",
+        "pageId": "",
+        "type": "dialogue",
+        "text": "نص",
+        "direction": "rtl",
+        "style": {
+          "fontFamily": "Noto Naskh Arabic",
+          "fontSize": 18,
+          "bold": false,
+          "italic": false,
+          "align": "center",
+          "color": "#111111",
+          "outlineColor": null,
+          "outlineWidth": 0,
+          "lineHeight": 1.6,
+          "letterSpacing": 0,
+          "direction": "rtl",
+          "autofit": true,
+          "minFontSize": 10
+        },
+        "source": null,
+        "alternatives": [],
+        "qa": "ready",
+        "origin": "manual"
+      }
+    }
+  ]
+}

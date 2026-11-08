@@ -28,9 +28,13 @@ import type {
   AutonomyLevel,
   StepState,
   JobRecord,
+  FontProfile,
 } from '@shared/domain/types';
+import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import { openProjectDb, jsonParse, newId } from '../../db/database';
 import { PROJECT_SCHEMA } from '../../db/schema';
+// P19 (قائمة مراجعة المحرر): سجل الحدث كما يقرؤه المحرر عبر jobs:events.
+import type { JobEventRecord } from '@shared/contracts/ipc';
 
 const SCHEMA = PROJECT_SCHEMA;
 const SNAPSHOT_A = 'state-a.json';
@@ -316,7 +320,10 @@ export class ProjectService {
       layerId: r.layer_id,
       regionId: r.region_id,
       text: r.text,
-      style: jsonParse(r.style, {} as any),
+      // STAGE 04 · PHASE 05 (P05-A05): دمج الافتراضيات عند القراءة — الصفوف القديمة
+      // كانت تصل المحرك بنمط فارغ/ناقص من jsonParse(r.style, {}) فيتفشى التحقيق؛
+      // الغائب يأخذ الافتراضي والحاضر يُحترم (لا إعادة كتابة هنا — القراءة فقط)
+      style: { ...DEFAULT_TEXT_STYLE, ...jsonParse(r.style, {} as any) },
       renderedAt: r.rendered_at,
     }));
   }
@@ -441,8 +448,22 @@ export class ProjectService {
        VALUES (@id, @pageId, @type, @bbox, @polygon, @direction, @script, @orientation,
          @language, @bubbleId, @confidence, @locked, @editStatus, @procStatus)
        ON CONFLICT(id) DO UPDATE SET type=@type, bbox=@bbox,
-         confidence=@confidence
-       -- عمداً: إعادة الاكتشاف لا تمسح locked/edit_status/proc_status/polygon (قرارات المستخدم ومضلعاته محفوظة — P23/PL3-119: كان polygon يُمسح NULL عند إعادة الكشف)`,
+         confidence=@confidence,
+         polygon=CASE
+           -- P13-E04 (CASE رباعي الفروع — إغلاق B01/PL3-119 بلا تجميد أبدي):
+           -- 1) قفل المستخدم صامد: لا دهس لمضلع منطقة مقفلة.
+           WHEN regions.locked=1 THEN regions.polygon
+           -- 2) مضلع جديد يعلو: الكشف (والتحرير النشط) يرسل polygon فيكتبه
+           --    ما لم يطابق القائم حرفياً (استثناء بلا أثر لتحديثات المقاطع الأخرى).
+           WHEN excluded.polygon IS NOT NULL AND (regions.polygon IS NULL OR excluded.polygon<>regions.polygon)
+             THEN excluded.polygon
+           -- 3) تقادم هندسي: تحر bbox (نقل/تحجيم المحرر — engineDispatch) بلا
+           --    مضلع جديد ⇒ الإصفار NULL (polygon بكسل مطلق يقادم خارج المكان —
+           --    S7): السقوط الكنسي إلى bbox فوراً، وكشف جديد يعيد الاشتقاق.
+           WHEN regions.bbox<>excluded.bbox THEN NULL
+           -- 4) لا دهس لما سواه: بقية التحديثات تحفظ المضلع القائم.
+           ELSE regions.polygon END
+       -- locked/edit_status/proc_status تبقى بيد المستخدم (P23/PL3-119)`,
     ).run({
       ...r,
       bbox: JSON.stringify(r.bbox),
@@ -511,6 +532,74 @@ export class ProjectService {
     }
   }
 
+  // ---- ملفات الخطوط (PHASE 10 — قبولية #9: font_profiles موصولة) ----
+
+  /** سرد ملفات الخطوط — projectId يُحقن عند القراءة (قاعدة لكل مشروع —
+   *  النمط المتبع في listHistory/listJobs: لا عمود project_id في المخطط). */
+  listFontProfiles(projectId: string): FontProfile[] {
+    const { db } = this.openProject(projectId);
+    try {
+      const rows = db.prepare(`SELECT * FROM font_profiles ORDER BY rowid ASC`).all() as any[];
+      return rows.map((r) => ({
+        id: r.id,
+        projectId,
+        name: r.name,
+        family: r.family,
+        size: r.size,
+        fallbackChain: jsonParse<string[]>(r.fallback_chain, []),
+      }));
+    } finally {
+      db.close();
+    }
+  }
+
+  /** نسخة بمرور قاعدة مفتوحة — لمسارات الوكيل/المسار الساخنة */
+  getFontProfiles(db: Database.Database, projectId: string): FontProfile[] {
+    const rows = db.prepare(`SELECT * FROM font_profiles ORDER BY rowid ASC`).all() as any[];
+    return rows.map((r) => ({
+      id: r.id,
+      projectId,
+      name: r.name,
+      family: r.family,
+      size: r.size,
+      fallbackChain: jsonParse<string[]>(r.fallback_chain, []),
+    }));
+  }
+
+  /** إنشاء/تحديث ملف خط — سلسلة الاحتياط JSON عند حدود TEXT (نمط layers.bbox) */
+  upsertFontProfile(
+    projectId: string,
+    p: { id?: string; name: string; family: string; size: number; fallbackChain?: string[] },
+  ): FontProfile {
+    const { db } = this.openProject(projectId);
+    try {
+      const id = p.id ?? newId('fp');
+      db.prepare(
+        `INSERT INTO font_profiles (id, name, family, size, fallback_chain)
+         VALUES (@id, @name, @family, @size, @fallbackChain)
+         ON CONFLICT(id) DO UPDATE SET name=@name, family=@family, size=@size, fallback_chain=@fallbackChain`,
+      ).run({
+        id,
+        name: p.name,
+        family: p.family,
+        size: p.size,
+        fallbackChain: JSON.stringify(p.fallbackChain ?? []),
+      });
+      return { id, projectId, name: p.name, family: p.family, size: p.size, fallbackChain: p.fallbackChain ?? [] };
+    } finally {
+      db.close();
+    }
+  }
+
+  deleteFontProfile(projectId: string, id: string): void {
+    const { db } = this.openProject(projectId);
+    try {
+      db.prepare(`DELETE FROM font_profiles WHERE id = ?`).run(id);
+    } finally {
+      db.close();
+    }
+  }
+
   // ---- الوظائف ----
 
   upsertJob(db: Database.Database, job: JobRecord): void {
@@ -560,6 +649,37 @@ export class ProjectService {
         error: r.error,
         startedAt: r.started_at,
         endedAt: r.ended_at,
+      }));
+    } finally {
+      db.close();
+    }
+  }
+
+  /** P19 (قائمة مراجعة المحرر — بند المصفوفة المؤجل من #11/#12/#13): أحداث
+   *  المهام للمشروع، أحدثها أولاً — مستهلك القناة jobs:events (ipc.ts) ويُغذي
+   *  ReviewListPanel. قاعدة البيانات هي المشروع (نمط listJobs — لا مرشّح
+   *  project_id)؛ JOIN jobs للسياق (pipeline/jobStatus) وLEFT يبقي الأحداث
+   *  اليتيمة (وظيفة حُذفت) بnull لا إسقاطاً. limit محصور [1,1000] · افتراضي 200
+   *  (حد قراءة واحد في استدعاء IPC — لا صفحات/مؤشرات: قائمة مراجعة لا دفتر
+   *  أحداث). data JSON مُفسَّر بfallback كائن فارغ (نمط listJobs). */
+  listJobEvents(projectId: string, opts: { limit?: number } = {}): JobEventRecord[] {
+    const { db } = this.openProject(projectId);
+    try {
+      const limit = Math.max(1, Math.min(opts.limit ?? 200, 1000));
+      const rows = db.prepare(
+        `SELECT e.id AS id, e.job_id AS jobId, e.ts AS ts, e.kind AS kind, e.data AS data,
+                j.pipeline AS pipeline, j.status AS jobStatus
+         FROM job_events e LEFT JOIN jobs j ON j.id = e.job_id
+         ORDER BY e.ts DESC LIMIT ?`,
+      ).all(limit) as any[];
+      return rows.map((r) => ({
+        id: r.id,
+        jobId: r.jobId,
+        ts: r.ts,
+        kind: r.kind,
+        data: jsonParse(r.data, {} as Record<string, unknown>),
+        pipeline: r.pipeline ?? null,
+        jobStatus: r.jobStatus ?? null,
       }));
     } finally {
       db.close();

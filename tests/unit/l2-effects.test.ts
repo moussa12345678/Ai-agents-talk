@@ -14,13 +14,15 @@ const layout: TextLayoutResult = {
   lines: [
     {
       glyphs: [
-        { x: 0, y: 20, gid: 1, cluster: 0, advance: 10 },
-        { x: 10, y: 20, gid: 2, cluster: 1, advance: 10 },
+        { x: 0, y: 20, gid: 1, absCluster: 0, advance: 10 },
+        { x: 10, y: 20, gid: 2, absCluster: 1, advance: 10 },
       ],
       segments: [{ text: 'سلام', x: 0, width: 20, dir: 'rtl' }],
       width: 20,
       baselineY: 20,
       fontSize: 16,
+      text: 'سلام',
+      logicalStart: 0,
     },
   ],
   fontSize: 16,

@@ -34,9 +34,14 @@ jobs:
       - name: Launch smoke test (prefers packaged win-unpacked exe)
         run: powershell -ExecutionPolicy Bypass -File scripts/windows-smoke-test.ps1 -SkipInstall -SkipTests
         continue-on-error: false
+      # P22/NEW-22-CI-01: رفع المصنوع أفضل-جهد — حصة تخزين المصنوعات على الحساب استُهلكت
+      # (خطأ العدّاء الموثق: "Artifact storage quota has been hit" — التشغيلات #40-#47) فأحمرّت
+      # الوظيفة كلها رغم خضرة الاختبارات+التعبئة+الدخان. جوهر البوابة (بناء+اختبارات+دخان
+      # على عدّاء ويندوز حقيقي) لا يشمل تسليم المصنوع — التنقية أو ترقية التخزين قرار المالك.
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: zenith-windows-unpacked
           path: release/win-unpacked
           if-no-files-found: warn
+        continue-on-error: true

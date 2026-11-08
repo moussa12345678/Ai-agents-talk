@@ -179,8 +179,12 @@ export interface BatchFormatPatch {
 }
 
 export interface BatchFormatPlan {
-  targets: { blockId: string; before: TextStyle }[];
-  /** النمط بعد التطبيق (موحد لكل المحدد) */
+  targets: { blockId: string; before: TextStyle; after: TextStyle }[];
+  /** النمط الموحّد لكل كتلة بعد التطبيق — المنصوص في الرقعة فقط يستبدل، غير المنصوص
+   *  (وأي حقول زائدة كـeffects من PHASE 14) يبقى من نمط الكتلة القائم.
+   *  [P0 إصلاح B03-B06]: القديم كان after = {...baseStyle, ...patch.style} جملة
+   *  واحدة لكل الكتل — فكان أمر الوكيل {style:{}} يمحو الكومة (مقيس: 14→13
+   *  مفتاحاً — «حذف صامت» ينقض «style persist» من FR-T4-016). */
   after: TextStyle;
   inverse: { blockId: string; before: TextStyle }[];
 }
@@ -194,9 +198,19 @@ export function planBatchFormat(
   patch: BatchFormatPatch,
   baseStyle: TextStyle,
 ): BatchFormatPlan {
-  const after: TextStyle = { ...baseStyle, ...patch.style };
-  const targets = blocks.map((b) => ({ blockId: b.id, before: { ...b.style } }));
-  return { targets, after, inverse: targets.map((t) => ({ blockId: t.blockId, before: { ...t.before } })) };
+  // P14-CP2 (إصلاح [P0] محو الكومة — B03/B06/E07): after لكل كتلة من نمطها
+  // القائم — {...baseStyle, ...b.style, ...patch.style}: القاعدة تملأ غائبات
+  // الحقول الأساسية، ونمط الكتلة يواصل حقه، والرقعة تستبدل ما سمّته فقط عمداً
+  // (عقد Partial<TextStyle> التصريحي :177). «توحيد كامل» متاح بتمرير TextStyle
+  // كاملاً في patch.style. مقيس A/B حياً (B06 §3): كتلة {Amiri, 24, effects}
+  // + رقعة {color} ⇒ القديم: افتراضيات+محو (14→13) · الجديد: 24/Amiri/effects
+  // بالبت/color ✓ — وكومة {style:{}} الوكيل ⇒ effects باقية (14→14).
+  const targets = blocks.map((b) => ({
+    blockId: b.id,
+    before: { ...b.style },
+    after: { ...baseStyle, ...b.style, ...patch.style } as TextStyle,
+  }));
+  return { targets, after: targets[0]?.after ?? { ...baseStyle }, inverse: targets.map((t) => ({ blockId: t.blockId, before: { ...t.before } })) };
 }
 
 // ---------- استيراد/تصدير النصوص ----------

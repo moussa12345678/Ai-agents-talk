@@ -1,8 +1,28 @@
 // preload.ts — جسر contextBridge آمن: يعرض ZenithApi فقط (لا nodeIntegration) — PHASE 12
 import { contextBridge, ipcRenderer } from 'electron';
-import { IPC, type ZenithApi } from '@shared/contracts/ipc';
+import {
+  IPC,
+  type ZenithApi,
+  type FxRenderRequest,
+  type FxRenderResponse,
+  type FontsListEntry,
+  type FontsReadResult,
+} from '@shared/contracts/ipc';
 
-const api: ZenithApi = {
+// P17-R2 (FR-T4-014 «تكامل العرض»): الأعضاء الثلاثة تُعرَّض كامتداد نوعي محلي —
+// العقود المشتركة هبطت مجمّدة من R1 بلا أعضاء الجسر (انحراف §8-7 في تقريره:
+// ملكية preload/ZenithApi للرندرر)، وقاعدة هذا التكليف صفر تغيير في src/shared
+// (العقود هبطت)، فالامتداد هنا يستهلك أنواع العقود نفسها المهبوطة حرفياً
+// (FxRenderRequest/FxRenderResponse/FontsListEntry/FontsReadResult) ولا يخترع
+// وجهاً جديداً. windowShim.ts يعلن الوجه المتطابق بنيوياً في الرندرر — التطابق
+// بين الوجهين يضمنه استيراد النوع نفسه من المصدر نفسه.
+type ZenithApiP17 = ZenithApi & {
+  fxRender(req: FxRenderRequest): Promise<FxRenderResponse>;
+  fontsList(): Promise<FontsListEntry[]>;
+  fontsRead(family: string): Promise<FontsReadResult>;
+};
+
+const api: ZenithApiP17 = {
   appInfo: () => ipcRenderer.invoke(IPC.appInfo),
   settingsGet: () => ipcRenderer.invoke(IPC.settingsGet),
   settingsSet: (patch) => ipcRenderer.invoke(IPC.settingsSet, patch),
@@ -25,6 +45,16 @@ const api: ZenithApi = {
   textBatchFormat: (req) => ipcRenderer.invoke(IPC.textBatchFormat, req),
   textExport: (projectId, pageId, format) => ipcRenderer.invoke(IPC.textExport, projectId, pageId, format),
   textImportFile: (projectId, pageId, content, format) => ipcRenderer.invoke(IPC.textImportFile, projectId, pageId, content, format),
+  // P16-E03 (FR-T4-013 · S4-005 شقه الثاني): جسر قناة استعلام التنضيد —
+  // الطلب الاتحادي يمر كما هو (التمييز البنيوي في المعالج — C06-§1.1).
+  textLayout: (req) => ipcRenderer.invoke(IPC.textLayout, req),
+  // P17-R2 (قرار D8): جسر قناة fx:v1 — الطلب الاتحادي يمر كما هو (نمط textLayout:
+  // التمييز البنيوي 'blockId' in req في المعالج، لا هنا).
+  fxRender: (req) => ipcRenderer.invoke(IPC.fxRender, req),
+  // P17-R2 (قرار D5): جسرا الخطوط — سرد المضمّنة (eager/كسول) + قراءة بايتات
+  // العائلة عند الطلب (SC 10.6MB لا يُحمّل إلا بطلب فعلي — read-on-demand).
+  fontsList: () => ipcRenderer.invoke(IPC.fontsList),
+  fontsRead: (family) => ipcRenderer.invoke(IPC.fontsRead, family),
   maskApplyStrokes: (req) => ipcRenderer.invoke(IPC.maskApplyStrokes, req),
   regionEdit: (req) => ipcRenderer.invoke(IPC.regionEdit, req),
   effectsValidate: (stack) => ipcRenderer.invoke(IPC.effectsValidate, stack),
@@ -47,6 +77,10 @@ const api: ZenithApi = {
   pipelineControl: (jobId, action, stepId) =>
     ipcRenderer.invoke(IPC.pipelineControl, jobId, action, stepId),
   jobsList: (projectId) => ipcRenderer.invoke(IPC.jobsList, projectId),
+  // P19 (قائمة مراجعة المحرر): أحداث المهام — عضو القناة jobs:events (الوجه
+  // يتدفق من ZenithApi في العقود المشتركة — لا امتداد محلي: القناة سُجِّلت
+  // مركزياً في contracts/ipc.ts لا من حاضنة وكيل مقيدة بقاعدة «صفر shared»).
+  jobsEvents: (projectId, opts) => ipcRenderer.invoke(IPC.jobsEvents, projectId, opts),
   agentCommand: (req) => ipcRenderer.invoke(IPC.agentCommand, req),
   agentControl: (action) => ipcRenderer.invoke(IPC.agentControl, action),
   agentState: () => ipcRenderer.invoke(IPC.agentState),

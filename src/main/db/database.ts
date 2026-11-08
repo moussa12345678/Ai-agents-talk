@@ -70,7 +70,33 @@ export function openProjectDb(file: string, schemaSql: string): Database.Databas
   db.pragma('journal_mode = WAL');
   // P20/PL3-091: ختم نسخة المخطط للقواعد الجديدة فقط — لا تخفيض لقواعد أحدث
   if ((db.pragma('user_version', { simple: true }) as number) === 0) db.pragma('user_version = 1');
+  runProjectMigrations(db);
   return db;
+}
+
+/**
+ * مُشغّل هجرات قاعدة المشروع (PHASE 10 — قبولية #9): تصاعدي عبر user_version.
+ * كل هجرة {to, sql} تُنفَّذ داخل معاملة مع ختم النسخة — لا downgrade أبداً
+ * (P20/PL3-091) والهجرات المنفَّذة تتخطى بالنسخة. قاعدة SQLite: ADD COLUMN
+ * NOT NULL يستلزم افتراضاً غير معدوم (يملأ الصفوف القائمة).
+ */
+const PROJECT_MIGRATIONS: Array<{ to: number; sql: string[] }> = [
+  // v2 (PHASE 10): لا أعمدة جديدة مطلوبة — font_profiles منذ الخط القاعدي بلا
+  // project_id (قاعدة لكل مشروع — الحقن عند القراءة كنمط listHistory). الهجرة
+  // الفارغة تُثبّت المُشغّل وتُختم النسخة كي تُبنى سلسلة الهجرات القادمة عليها.
+  { to: 2, sql: [] },
+];
+
+function runProjectMigrations(db: Database.Database): void {
+  let v = db.pragma('user_version', { simple: true }) as number;
+  for (const m of PROJECT_MIGRATIONS) {
+    if (v >= m.to) continue;
+    db.transaction(() => {
+      for (const stmt of m.sql) db.exec(stmt);
+      db.pragma(`user_version = ${m.to}`);
+    })();
+    v = m.to;
+  }
 }
 
 export function jsonParse<T>(s: string, fallback: T): T {
