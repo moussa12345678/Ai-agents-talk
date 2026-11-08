@@ -32,13 +32,12 @@ import {
   TREE_ROOT,
   check,
   committedRows,
-  gitExitOk,
   header,
   statusRows,
   verdict,
 } from './gate-lib';
 
-header('P16-E06/P18 · بوابة AGENT-OK — مسار الوكيل (دبوس + نافذة P18 الموثقة)');
+header('P16-E06/P18+P19 · بوابة AGENT-OK — مسار الوكيل (دبوس + نافذة P18 الموثقة)');
 
 /** نافذة P18: التعديلات المصرّح بها حصراً (سلطة ADR-0019 §5 + قرار D5) —
  *  أي ملف آخر في مسار الوكيل يبقى مقفولاً بالبت. */
@@ -72,20 +71,33 @@ if (wtViolations.length === 0)
       : `نافذة P18 (relockAuthorization): ${wt.join(' · ')} — مصرّح بتعديلها حصراً`,
   );
 
-// ─── (2) المد merged منذ الأساس (بعد استثناء نافذة P18) ───
-console.log('\n[2/3] المد merged — git diff --quiet 0db1552..HEAD (بعد استثناء النافذة):');
-const STRICT_PIN_PATHS = PIN_PATHS.filter(
-  (p) => !(AGENT_ALLOWED_MODIFICATIONS as readonly string[]).includes(p),
-);
-const diffQuiet = gitExitOk([
-  'diff', '--quiet', '0db155201a87e06b1443d38e1fb898e9f926590e..HEAD', '--', ...STRICT_PIN_PATHS,
-]);
+// ─── (2) المد merged منذ الأساس (نافذة P18 بمقارنة مستوى الملف) ───
+// P19 relock (تصحيح عيب كامن من P18): كان الاستثناء يقارن مسار الدليل
+// 'src/main/services/agent/' بمسار الملف 'zenithAgent.ts' فلا يستثني شيئاً —
+// البوابة اخضرّت قبل التزام P18 (فرق شجرة العمل يفحصه [1] بالسماح) ثم يحمرّ
+// أي استنساخ بكر لـb3b01a6 لأن الفرق صار مدمجاً والمرشّح لا يعمل. الآن:
+// صفوف name-status تحت مسار الوكيل كلها مقفولة عدا zenithAgent.ts حصراً
+// (نافذة P18 المدمجة في b3b01a6 بسلطة ADR-0019 §5 — موثقة ADR-0020 ·
+// تفويض هذا التصحيح في ADR-0021 §إعادة قفل البوابات).
+console.log('\n[2/3] المد merged — صفوف name-status تحت مسار الوكيل (نافذة P18 بمستوى الملف):');
+const MERGED_PIN_PATHS = [
+  'src/main/services/agent/',
+  'src/main/services/agents/',
+  'src/main/services/editor/engineDispatch.ts',
+];
+const mergedRows = committedRows(MERGED_PIN_PATHS);
+const mergedViolations = mergedRows.filter((r) => {
+  const path = r.split('\t').pop() ?? '';
+  return path !== 'src/main/services/agent/zenithAgent.ts';
+});
 check(
-  'الأمر الحرفي (نمط C07-§4-8 — router/engineDispatch حصراً بعد الاستثناء)',
-  diffQuiet,
-  diffQuiet ? 'صفر فروق مدمجة في المسار المقفول الصارم' : 'فروق مدمجة:',
+  'صفر فروق مدمجة عدا zenithAgent.ts (نافذة P18 — المدمجة في b3b01a6 بسلطة ADR-0019 §5)',
+  mergedViolations.length === 0,
+  mergedViolations.length === 0
+    ? `router/engineDispatch/أي إضافة أو حذف تحت agent/ بالبت · zenithAgent.ts وحده بالنافذة (${mergedRows.length} صف مصرّح مدمج)`
+    : 'فروق مدمجة غير مصرّح بها:',
 );
-if (!diffQuiet) for (const r of committedRows(STRICT_PIN_PATHS)) check(`مدمج: ${r}`, false);
+for (const r of mergedViolations) check(`مدمج: ${r}`, false);
 
 // ─── (3) zenithAgent.ts صراحةً — نافذة P18 ───
 console.log('\n[3/3] zenithAgent.ts — دليل مستقل (نافذة P18 الموثقة):');
@@ -96,7 +108,9 @@ const zenithAllowedWt = zenithWt.every(
 check(
   'zenithAgent.ts: تعديلات العمل كلها بنمط M (مصرّح نافذة P18) — لا إضافة/حذف/إعادة تسمية',
   zenithAllowedWt,
-  'سلطة ADR-0019 §5 + قرار D5 (wave-2 + عوازل) — relockAuthorization في phase-18reports',
+  // P19: المرجع الدائم في الشجرة (ADR-0020 §إعادة القفل) — كان
+  // phase-18reports (دليل عمل غير ملتزم — لا ينجو من الاستنساخ البكر).
+  'سلطة ADR-0019 §5 + قرار D5 (wave-2 + عوازل) — موثقة ADR-0020',
 );
 // الدليل الدلالي: جراحة نافذة P18 لا تغير سطح API للوكيل (توافق D04 قائم) —
 // الاستيرادان + الحلّال الموحد + إعلان reviewQueue بلا تغيير تواقيع.
@@ -106,5 +120,5 @@ check(
   'أُثبت بالتشغيل الكامل للجناح 90/1194 عند هبوط P18',
 );
 
-const ok = wtViolations.length === 0 && diffQuiet && zenithAllowedWt;
+const ok = wtViolations.length === 0 && mergedViolations.length === 0 && zenithAllowedWt;
 process.exitCode = verdict('AGENT-OK', ok, ok ? 'مسار الوكيل بالبت' : 'انظر الفروق أعلاه');

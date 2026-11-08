@@ -203,3 +203,17 @@ All other entries unchanged (OPEN, phases 14+ as scheduled). The B01 polygon fin
 
 - **موجتا الحلّال (wave-2)**: H05-M2 (انزياح layer.bbox للحلّال الموحد بلا كاشف قائم) أُغلقت نهاياً — runtime:535/:786 وzenithAgent:252 → resolveTextBox (ADR-0020)؛ **صفر تنويع حلّ صندوق خارج resolveTextBox في الشجرة كلها**.
 - All other entries unchanged (OPEN, phases 19+ as scheduled — parity-harness → 19 · visual regression/widthAtY → 20 · glyph-cache/dبس v8 لcomputeEffectsRender → 21).
+
+## المرحلة 19 (FR-T4-015 · تكافؤ التصدير — 2026-11-08)
+
+| المعرف | الشدة | الحالة | التفصيل |
+|---|---|---|---|
+| S4-014 | MEDIUM · OPEN | **CLOSED (19)** | هارنس التكافوف هبط: parity-harness.test.ts (14 it) — 293 موضع غليف × 8 حالات بتفكيك SVG التصدير ومطابقة كل موضع مع المحرك مباشرة (Δx الأقصى 0.0034px · Δy 0.005px — عتبة 3px مقيسة) + هوية قناة text:layout بالبت + حتمية القمع + fx:v1 ≡ القمع بايتاً ببايت [P19-R1] |
+| NEW-15-C01-02 | MEDIUM · OPEN | **CLOSED (19)** | التصدير اليدوي (ipc.ts) عبر effectAwareQuad (مرآة runtime.ts الحرفية ببوابة V2) بدل inscribedPadding الخام — القناتان بالتطابق على 32 تركيبة + كاناري هوية P13 بالبت + دبوس مصدر schema-mirror ضد الارتداد (export-channel-parity 12 it) [P19-R2 · الجراحة المركزية] |
+| بند قائمة المراجعة (#11/#12/#13) | مؤجل → 19 | **CLOSED (19)** | قناة jobs:events (JobEventRecord + قارئ listJobEvents بJOIN/limit) + ReviewListPanel في مساحة التحرير + دليل أنبوب حقيقي بلا AI (job-events-reader 9 + review-list 5) [P19-R3/R4] |
+| NEW-19-GATE-01 | NEW · MEDIUM | **CLOSED (19 — كُشف وصُلح في الطور نفسه)** | عيب كامن في بوابة agent-ok من P18: مرشّح النافذة يقارن مسار الدليل `agent/` بملف `zenithAgent.ts` فلا يستثني — البوابة اخضرّت قبل الالتزام (فرق شجرة العمل يفحصه [1] بالسماح) ثم **يحمرّ أي استنساخ بكر** لـb3b01a6؛ كُشف عند تشغيل البوابات الست فوق استنساخ P19 وصُلح بإعادة قفل موثقة (صفوف name-status بمستوى الملف + المرجع المتطاير phase-18reports ⇒ الدائم ADR-0020). **الدرس المنهجي: البوابات تُشغَّل فوق الاستنساخ البكر بعد الالتزام** [الوكيل الرئيسي · ADR-0021 §4] |
+| NEW-19-FK-01 | NEW · INFO | **موثق (لا إصلاح مطلوب)** | better-sqlite3 يفعّل foreign_keys افتراضياً (SQLITE_DEFAULT_FOREIGN_KEYS=1) — ON DELETE CASCADE حي على job_events: حذف الوظيفة يمحو أحداثها؛ «الأحداث اليتيمة» لا تنشأ إلا عبر اتصال FK-off أو أداة خارجية — LEFT JOIN في القارئ يبقى دفاعاً صحيحاً [P19-R4 اكتشاف] |
+| NEW-15-F03-01 | MEDIUM · OPEN | **OPEN (يظل مؤجلاً بقرار)** | شرط تفعيله «متى ما قُرئ region.script» لم يتحقق في P19 (القارئ الجديد يقرأ job_events/jobs حصراً) — يُحسم مع أول قارئ فعلي للحقل [قرار D7 · ADR-0021 §5] |
+
+- **إعادة قفل P19 الموثقة الوحيدة**: تصحيح NEW-19-GATE-01 أعلاه (بوابة agent-ok — scripts/ غير مدبوسة بأي بوابة؛ سابقة P17/P18 بتحرير البوابات بنوافذ موثقة). **صفر إعادة قفل لv8/المحرك/القنوات** — V8-ZERO-SHIFT بالطبقتين بالبت.
+- All other entries unchanged (OPEN, as scheduled — visual regression/widthAtY/QC الكاملة → 20 · glyph-cache/دبس v8 لcomputeEffectsRender → 21 · NEW-18-R4-01/02 مع نوافذ اللمس القادمة).

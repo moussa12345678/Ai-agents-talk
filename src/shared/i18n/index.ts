@@ -133,6 +133,21 @@ export const ar = {
   'editor.findReplace.batchResult': 'عدد الكتل المحدَّثة',
   'editor.findReplace.errors': 'أخطاء',
   'editor.findReplace.noChannel': 'القناة غير متاحة',
+  // ── P19-R3 (قائمة مراجعة المحرر — بند المصفوفة المؤجل من #11/#12/#13):
+  // تحذيرات الأنابيب من job_events تصل مساحة التحرير (12×2 — التكافؤ ar=en
+  // إلزامي). سلاسل مركّبة نصّياً في المكوّن بلا معامِلات تنسيق (t() بحث خالص). ──
+  'editor.reviewList.toggle': 'قائمة المراجعة',
+  'editor.reviewList.title': 'قائمة المراجعة',
+  'editor.reviewList.refresh': 'تحديث',
+  'editor.reviewList.empty': 'لا تحذيرات — كل شيء سليم',
+  'editor.reviewList.loading': 'جارٍ التحميل…',
+  'editor.reviewList.error': 'تعذّر التحميل',
+  'editor.reviewList.noChannel': 'القناة غير متاحة',
+  'editor.reviewList.kindWarn': 'تحذير',
+  'editor.reviewList.kindError': 'خطأ',
+  'editor.reviewList.kindLog': 'سجل',
+  'editor.reviewList.pipeline': 'الأنبوب',
+  'editor.reviewList.status': 'الحالة',
   'settings.title': 'الإعدادات',
   'settings.general': 'عام',
   'settings.autonomy': 'مستوى استقلالية الوكيل',
@@ -339,6 +354,21 @@ export const en: Record<MessageKey, string> = {
   'editor.findReplace.batchResult': 'Blocks updated',
   'editor.findReplace.errors': 'Errors',
   'editor.findReplace.noChannel': 'Channel unavailable',
+  // ── P19-R3 (editor review list — acceptance-matrix item deferred from
+  // #11/#12/#13): pipeline job-event warnings reach the editor workspace
+  // (12×2, ar parity above). Strings composed textually in the component.
+  'editor.reviewList.toggle': 'Review list',
+  'editor.reviewList.title': 'Review list',
+  'editor.reviewList.refresh': 'Refresh',
+  'editor.reviewList.empty': 'No warnings — all clear',
+  'editor.reviewList.loading': 'Loading…',
+  'editor.reviewList.error': 'Failed to load',
+  'editor.reviewList.noChannel': 'Channel unavailable',
+  'editor.reviewList.kindWarn': 'Warning',
+  'editor.reviewList.kindError': 'Error',
+  'editor.reviewList.kindLog': 'Log',
+  'editor.reviewList.pipeline': 'Pipeline',
+  'editor.reviewList.status': 'Status',
   'settings.title': 'Settings',
   'settings.general': 'General',
   'settings.autonomy': 'Agent autonomy level',

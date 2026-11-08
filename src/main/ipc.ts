@@ -8,7 +8,11 @@ import type { JobRecord } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-9 · S07): بوابة قيمة سياسة الأرقام — الوحدة النقية (CP0 · S01).
 import { isDigitPolicy } from '@shared/domain/digits';
-import { classifyRegionShape, inscribedPadding } from '@shared/typesetting/bubbleShape';
+import { classifyRegionShape } from '@shared/typesetting/bubbleShape';
+// P19 (إغلاق NEW-15-C01-02): التصدير اليدوي يمر عبر effectAwareQuad — مرآة
+// عقد runtime.export (لا inscribedPadding خام بعد اليوم: كومة غير محايدة كانت
+// تُقصّ حبر التأثيرات في export:run بينما الأنبوب يحفظه — «مشروع واحد، قصّان»).
+import { effectAwareQuad } from '@shared/typesetting/effectPad';
 // PHASE 14 (S24 · E04): بوابة قناة التأثيرات تستدعي المدقق النهائي من العقد المشترك.
 import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import { openAppDb, newId } from './db/database';
@@ -16,7 +20,7 @@ import { ProjectService } from './services/projects/projectService';
 import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
 import type { ImportRunRequest, FindReplaceRequest, BatchFormatRequest, TextLayoutRequest, FxRenderRequest } from '@shared/contracts/ipc';
 import * as engines from './services/editor/engineDispatch';
-import type { MaskStroke, RegionEditOp } from '@shared/editor/ballon';
+import type { MaskStroke, RegionEditOp, TextEffectStack } from '@shared/editor/ballon';
 import { ProviderRegistry } from './services/ai/providerRegistry';
 import { AiGateway, InMemoryUsageStore } from './services/ai/gateway';
 import type { SecretVault } from './services/ai/secureStore';
@@ -500,6 +504,14 @@ export class ZenithBackend {
       this.pipelineRuntime.control(jobId, action, stepId),
     );
     ipcMain.handle(IPC.jobsList, (_e, projectId: string) => this.pipelineRuntime.listJobs(projectId));
+    // P19 (قائمة مراجعة المحرر): أحداث المهام للقراءة في مساحة التحرير —
+    // القارئ مباشرة من ProjectService (لا حالة أنابيب بين) والفشل المصنّف
+    // يصل الرندرر كما في سائر القنوات (PROJECT_NOT_FOUND من openProject).
+    ipcMain.handle(
+      IPC.jobsEvents,
+      (_e, projectId: string, opts?: { limit?: number }) =>
+        this.projects.listJobEvents(projectId, opts ?? {}),
+    );
 
     // الوكيل
     ipcMain.handle(IPC.agentCommand, async (_e, req) => {
@@ -585,8 +597,19 @@ export class ZenithBackend {
                   // P13-E06 (خيار-2): اشتقاق طازج للحشية المشتقة عند التصدير اليدوي —
                   // نفس عقد runtime.export (لا حفظ quad في style — منع الطيّ التراكمي
                   // H03/M10)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية — V10).
+                  // P19 (إغلاق NEW-15-C01-02 · مرآة runtime.ts:803-817 حرفياً):
+                  // effectAwareQuad ببوابة validateEffectStackV2 — بلا كومة ∨ محايدة
+                  // ⇒ تعبير inscribedPadding القائم حرفياً (هوية P13 بالبت — الكومة
+                  // الفاسدة تسقط إلى undefined فيُحفظ سلوك الرسم بلا تأثيرات).
                   style: region && classifyRegionShape(region)
-                    ? ({ ...b.style, padding: inscribedPadding(classifyRegionShape(region)!, region.bbox, { userPad: (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 } }) } as typeof b.style)
+                    ? ({ ...b.style, padding: effectAwareQuad(
+                        classifyRegionShape(region)!, region.bbox,
+                        (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 },
+                        (b.style as { effects?: unknown }).effects != null
+                          && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
+                          ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                          : undefined,
+                      ) } as typeof b.style)
                     : b.style,
                 };
               }),

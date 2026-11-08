@@ -77,6 +77,10 @@ const api: ZenithApiP17 = {
   pipelineControl: (jobId, action, stepId) =>
     ipcRenderer.invoke(IPC.pipelineControl, jobId, action, stepId),
   jobsList: (projectId) => ipcRenderer.invoke(IPC.jobsList, projectId),
+  // P19 (قائمة مراجعة المحرر): أحداث المهام — عضو القناة jobs:events (الوجه
+  // يتدفق من ZenithApi في العقود المشتركة — لا امتداد محلي: القناة سُجِّلت
+  // مركزياً في contracts/ipc.ts لا من حاضنة وكيل مقيدة بقاعدة «صفر shared»).
+  jobsEvents: (projectId, opts) => ipcRenderer.invoke(IPC.jobsEvents, projectId, opts),
   agentCommand: (req) => ipcRenderer.invoke(IPC.agentCommand, req),
   agentControl: (action) => ipcRenderer.invoke(IPC.agentControl, action),
   agentState: () => ipcRenderer.invoke(IPC.agentState),

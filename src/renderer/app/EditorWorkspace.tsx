@@ -16,6 +16,10 @@ import { FxPreviewLayer, type FxBridgeState } from '../editor/FxPreviewLayer';
 // P18-R3 (D6 · NEW-15-B06-03): لوحة البحث والاستبدال — أول مستدعٍ للواجهة
 // لقناتي text:find-replace/text:batch-format؛ مكوّن شقيق مستقل بنمط FxPreviewLayer.
 import { FindReplacePanel } from '../editor/FindReplacePanel';
+// P19-R3 (قائمة مراجعة المحرر — بند المصفوفة المؤجل من #11/#12/#13): تحذيرات
+// الأنابيب من job_events تصل مساحة التحرير عبر jobs:events — شقيق ثالث بنمط
+// FindReplacePanel (حالة محلية + منتقيات قراءة فقط + جسر Partial حارسي).
+import { ReviewListPanel } from '../editor/ReviewListPanel';
 import { ensureBundledFonts } from '@renderer/fonts/fontLoader';
 import { isVisuallyNeutral } from '@shared/typesetting/effectsContract';
 
@@ -42,6 +46,8 @@ export function EditorWorkspace() {
   const [fxBridge, setFxBridge] = useState<FxBridgeState>('idle');
   // P18-R3 (D6): تبديل لوحة البحث والاستبدال — حالة عرض محلية (بلا متجر)
   const [showFindReplace, setShowFindReplace] = useState(false);
+  // P19-R3: تبديل قائمة مراجعة المحرر — حالة عرض محلية (بلا متجر) بنمط showFindReplace
+  const [showReviewList, setShowReviewList] = useState(false);
   const selectedFxBlock = useMemo(() => {
     if (!selectedLayerId || !currentProject || !currentPageId) return null;
     const block = textBlocks.find((b) => b.layerId === selectedLayerId);
@@ -125,6 +131,10 @@ export function EditorWorkspace() {
           <button data-testid="find-replace-toggle" onClick={() => setShowFindReplace((v) => !v)}>
             {t('editor.findReplace.toggle', locale)}
           </button>
+          {/* P19-R3 (قائمة مراجعة المحرر): زر التبديل بجوار البحث والاستبدال — النمط نفسه */}
+          <button data-testid="review-list-toggle" onClick={() => setShowReviewList((v) => !v)}>
+            {t('editor.reviewList.toggle', locale)}
+          </button>
           <span className="badge gray">{Math.round(zoom * 100)}%</span>
           {/* P17-R2 (قرار D7): حالة جسر المحرك + الخطوط — مفاتيح i18n المهبوطة من R1؛
               ثلاثة مفاتيح فقط (fxBridgeActive/fxPreviewFallback/fontsReady) — الحد الأدنى غير الكاسب */}
@@ -190,6 +200,8 @@ export function EditorWorkspace() {
         </div>
         {/* P18-R3 (D6): اللوحة الشركية تحت شريط الأدوات مباشرة (نمط عرض FxPreviewLayer) */}
         {showFindReplace && <FindReplacePanel onClose={() => setShowFindReplace(false)} />}
+        {/* P19-R3: قائمة المراجعة بجوار اللوحة الشريكة تحت الشريط مباشرة — النمط نفسه */}
+        {showReviewList && <ReviewListPanel onClose={() => setShowReviewList(false)} />}
         <div className="canvas-scroll" ref={scrollRef}>
           {page ? (
             <div

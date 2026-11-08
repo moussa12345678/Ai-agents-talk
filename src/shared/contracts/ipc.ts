@@ -18,6 +18,25 @@ import type {
   AutonomyLevel,
 } from '../domain/types';
 import type { ProviderInfo, UsageRecord, AiCapability } from './ai';
+
+// ─── P19 (قائمة مراجعة المحرر): حدث مهمة واحد كما يقرؤه المحرر ─── ─── ─── ───
+/** حدث من job_events بسياق وظيفته — بيان warn يحمل تحذيرات الأنابيب
+ *  الحرفية (OVERFLOW_GEO: · OVERFLOW_INK: · MINFONT_FLOOR: · SHAPE_INVALID: ·
+ *  EFFECTS_INVALID: · DIGIT_POLICY_APPLIED: … — قوالب p23-pipeline-regressions)
+ *  وdata هي {pageId?, warnings?/…} كما دُفعت وقت التنفيذ. الحقول المرافقة
+ *  (pipeline/jobStatus) من JOIN jobs — حدث يتيم (وظيفة محذوفة) يحمل null لا
+ *  إسقاطاً للصف. */
+export interface JobEventRecord {
+  id: string;
+  jobId: string;
+  ts: number;
+  kind: string;
+  data: Record<string, unknown>;
+  /** نوع الأنبوب الذي أنتج الحدث — null ⇔ وظيفة يتيمة/غير معروفة */
+  pipeline: string | null;
+  /** حالة الوظيفة المُنتِجة وقت القراءة — null ⇔ يتيمة */
+  jobStatus: string | null;
+}
 // P15 (C01-3 · B01-2): عقد سياسة الأرقام — الوحدة المجالية النقية (CP0 · S01).
 import type { DigitPolicy } from '../domain/digits';
 // P16-E03 (FR-T4-013 · S4-005 شقه الثاني): أنواع قناة text:layout المشتركة من
@@ -77,6 +96,10 @@ export const IPC = {
   pipelineRun: 'pipeline:run',
   pipelineControl: 'pipeline:control',
   jobsList: 'jobs:list',
+  // P19 (قائمة مراجعة المحرر — بند المصفوفة المؤجل من #11/#12/#13): قناة
+  // قراءة أحداث المهام — تحذيرات الأنابيب (job_events) تصل لمساحة التحرير
+  // بدل حصرها في قاعدة البيانات بلا مستهلك بشري.
+  jobsEvents: 'jobs:events',
   agentCommand: 'agent:command',
   agentControl: 'agent:control',
   agentState: 'agent:state',
@@ -352,6 +375,9 @@ export interface ZenithApi {
   pipelineRun(req: PipelineRunRequest): Promise<JobRecord>;
   pipelineControl(jobId: string, action: PipelineControlAction, stepId?: string): Promise<JobRecord>;
   jobsList(projectId: string): Promise<JobRecord[]>;
+  // P19 (قائمة مراجعة المحرر): أحداث المهام للمشروع — أحدثها أولاً؛ limit
+  // محصور [1,1000] بافتراضي 200 (القارئ في projectService.listJobEvents).
+  jobsEvents(projectId: string, opts?: { limit?: number }): Promise<JobEventRecord[]>;
   agentCommand(req: AgentCommandRequest): Promise<{ parsed: ParsedAgentCommand; jobId?: string }>;
   agentControl(action: 'pause' | 'resume' | 'stop'): Promise<AgentState>;
   agentState(): Promise<AgentState>;

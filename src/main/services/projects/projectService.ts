@@ -33,6 +33,8 @@ import type {
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import { openProjectDb, jsonParse, newId } from '../../db/database';
 import { PROJECT_SCHEMA } from '../../db/schema';
+// P19 (قائمة مراجعة المحرر): سجل الحدث كما يقرؤه المحرر عبر jobs:events.
+import type { JobEventRecord } from '@shared/contracts/ipc';
 
 const SCHEMA = PROJECT_SCHEMA;
 const SNAPSHOT_A = 'state-a.json';
@@ -647,6 +649,37 @@ export class ProjectService {
         error: r.error,
         startedAt: r.started_at,
         endedAt: r.ended_at,
+      }));
+    } finally {
+      db.close();
+    }
+  }
+
+  /** P19 (قائمة مراجعة المحرر — بند المصفوفة المؤجل من #11/#12/#13): أحداث
+   *  المهام للمشروع، أحدثها أولاً — مستهلك القناة jobs:events (ipc.ts) ويُغذي
+   *  ReviewListPanel. قاعدة البيانات هي المشروع (نمط listJobs — لا مرشّح
+   *  project_id)؛ JOIN jobs للسياق (pipeline/jobStatus) وLEFT يبقي الأحداث
+   *  اليتيمة (وظيفة حُذفت) بnull لا إسقاطاً. limit محصور [1,1000] · افتراضي 200
+   *  (حد قراءة واحد في استدعاء IPC — لا صفحات/مؤشرات: قائمة مراجعة لا دفتر
+   *  أحداث). data JSON مُفسَّر بfallback كائن فارغ (نمط listJobs). */
+  listJobEvents(projectId: string, opts: { limit?: number } = {}): JobEventRecord[] {
+    const { db } = this.openProject(projectId);
+    try {
+      const limit = Math.max(1, Math.min(opts.limit ?? 200, 1000));
+      const rows = db.prepare(
+        `SELECT e.id AS id, e.job_id AS jobId, e.ts AS ts, e.kind AS kind, e.data AS data,
+                j.pipeline AS pipeline, j.status AS jobStatus
+         FROM job_events e LEFT JOIN jobs j ON j.id = e.job_id
+         ORDER BY e.ts DESC LIMIT ?`,
+      ).all(limit) as any[];
+      return rows.map((r) => ({
+        id: r.id,
+        jobId: r.jobId,
+        ts: r.ts,
+        kind: r.kind,
+        data: jsonParse(r.data, {} as Record<string, unknown>),
+        pipeline: r.pipeline ?? null,
+        jobStatus: r.jobStatus ?? null,
       }));
     } finally {
       db.close();

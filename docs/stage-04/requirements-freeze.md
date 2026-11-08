@@ -231,6 +231,17 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
 - **FR-T4-015 Export parity** — PNG/JPG/PSD/PDF/CBZ preserve glyph positions, line breaks, font size,
   direction, alignment, effects, clipping vs preview; parity proven by a comparison harness, not
   assertion.
+  - *Status:* ✓ (harness evidence, Phase 19) **parity-harness.test.ts (14 it)**: 293 موضع غليف عبر 8
+    حالات (نسخ بحركات · مختلط عربي-لاتيني · CJK بالسلسلة · justify · أرقام هندية · autofit مقلّص ·
+    LTR · فقرات) — تفكيك SVG التصدير بالتعبير النمطي لمخرج layoutToSvg حرفياً ومطابقة كل موضع مع
+    المحرك مباشرة (**Δx الأقصى 0.0034px · Δy 0.005px** — تقريب toFixed(2) حصراً؛ عتبة Δ≤3px مقيسة
+    لا مفترضة — إغلاق S4-014)؛ توقيع قناة text:layout (جهة المعاينة) **هوية بالبت** مع نداء المحرك
+    المباشر ×8؛ حتمية قمع rasterizeTextLayer بايتاً ببايت (كومة محايدة ≡ غائبة 6,971B)؛
+    **fx:v1 ≡ قمع التصدير بايتاً ببايت** عند الهندسة المتطابقة (SVG ثم PNG) مع انحراف كانفس الواقعية
+    موثقاً مقيساً (إزاحة +40,+40 نقية · صفر بكسل معاينة بلا نظير تصدير)؛ وإغلاق NEW-15-C01-02:
+    التصدير اليدوي عبر effectAwareQuad (مرآة runtime) بدل inscribedPadding الخام — القناتان
+    بالتطابق على مصفوفة 32 تركيبة + دبوس مصدر ضد الارتداد (export-channel-parity 12 it — الحكم
+    النهائي في 22).
 - **FR-T4-016 Persistence** — logical Unicode text is the source of truth (never reversed strings, never
   glyph IDs); style/direction/font-profile/bubble-association persist; caches rebuildable with keys
   (text+font+settings+engine version); schema migrations never lose text or styles.
