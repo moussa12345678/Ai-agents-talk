@@ -2,7 +2,9 @@
 // لا يستورد electron — يُختبر مباشرة في Node، ويُستخدم من ipc.ts.
 import type { Database as SqliteDB } from 'better-sqlite3';
 import type { JobRecord, StepId } from '@shared/domain/types';
-import type { PipelineRunRequest } from '@shared/contracts/ipc';
+import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
+// P15 (C01-3أ · B01-7): عقد الإعدادات لعضو deps الاختياري (S08).
+import type { AppSettings, PipelineRunRequest } from '@shared/contracts/ipc';
 import { AiError } from '../ai/errors';
 import { decideInpaint, DEFAULT_INPAINT_BUDGET } from '../ai/inpaintPolicy';
 import { newId } from '../../db/database';
@@ -10,6 +12,27 @@ import type { AiGateway } from '../ai/gateway';
 import type { ProjectService } from '../projects/projectService';
 import type { ShapingService } from '../typesetting/shaping';
 import { TextLayoutEngine } from '../typesetting/layout';
+import { classifyRegionShape, MIN_READABLE_FONT_PX, validatePolygon } from '@shared/typesetting/bubbleShape';
+// PHASE 14 (S13 · C03 §4 · E01): إدراك كومة التأثيرات في اشتقاق الرباعية —
+// effectAwareQuad (حشية التأثير + التناظر المضاد T⁻¹ قبل inscribed) + بوابة العقد.
+// effectAwareProfile (P20) + الحشية الخام mergePad/effectPadOf — مسار widthAtY
+// (ADR-0022): الشكل بياناتً في shapeProfile والحشية user⊕effect؛ الحشية الرباعية
+// inscribed تبقى مسار بلا-شكل حصراً (توافقية رجعية بالبت).
+import { effectAwareProfile, effectPadOf, mergePad } from '@shared/typesetting/effectPad';
+import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
+import type { TextEffectStack } from '@shared/editor/ballon';
+import { FontRegistry } from '../typesetting/fontRegistry';
+import { deriveDetectionPolygon } from '../editor/maskOps';
+// P15 (C01-11 · B07): خريطة language→script الموحدة — توحيد السطرين المتطابقين (DRY — B05-خطر-5).
+import { scriptOf } from '@shared/domain/script';
+// P15 (C01-9 · B04-أ): اشتقاق علم تحويل الأرقام (قبل/بعد بالوحدة النقية) — لا WASM.
+import { applyDigitPolicy, digitSystemCounts, type DigitPolicy } from '@shared/domain/digits';
+// P18-R1 (wave-2 · D1/D5): الحلّال الموحد لصندوق النص (استيراد فقط — typesetting
+// مجمد) + بوابة توازن العوازل الاستشارية من domain/isolates.
+import { resolveTextBox } from '../typesetting/computeTextLayout';
+import { isolateBalance } from '@shared/domain/isolates';
+// P15 (F03-2/G04): fontTried يحمل مسارات مطلقة متغيرة بالآلة — basename للعرض.
+import { basename } from 'node:path';
 import { ExportService } from '../export/exportService';
 import { createJobRecord, Orchestrator } from './orchestrator';
 import { pipelineFor } from './definitions';
@@ -21,7 +44,15 @@ export class AwaitingUserError extends Error {
 export interface PipelineRuntimeDeps {
   projects: ProjectService;
   gateway: AiGateway;
-  shaper: ShapingService;
+  /** S4-016 (إغلاق PHASE 09): قابل للتأخير — يُحقن من ipc عبر ensureShaper
+   *  قبل أي تشغيل (لم يعد null-as-any يكذب على النظام النوعي). */
+  shaper: ShapingService | null;
+  /** PHASE 10 (S4-003): سجل الخطوط — حل fontFamily من طرف إلى طرف */
+  fontRegistry?: FontRegistry;
+  /** P15 (C01-3 · B01-7): قارئ إعدادات اختياري — سياسة الأرقام عند ختم الإنشاء
+   *  حصراً (المحرك يبقى أعمى عن AppSettings — نقاء ADR-0016). اختياري النوع كي
+   *  لا تتطلب الاختبارات المباشرة للأنبوب قاعدة إعدادات (نمط fontRegistry القائم). */
+  settings?: { get(): AppSettings };
   fontsDir: string;
   onEvent?: (job: JobRecord, kind: string, data: Record<string, unknown>) => void;
   persistEvent?: (projectId: string, jobId: string, kind: string, data: Record<string, unknown>) => void;
@@ -40,6 +71,13 @@ export class PipelineRuntime {
   lastJobId: string | null = null;
 
   constructor(private deps: PipelineRuntimeDeps) {}
+
+  /** S4-016 (إغلاق PHASE 09): حقن المشكّل المشترك — بدل كتابة deps الخاصة من ipc.
+   *  PHASE 10: والتسجيل معه (حل fontFamily في خطوة التنضيد). */
+  setShaper(shaper: ShapingService, fontRegistry?: FontRegistry): void {
+    this.deps.shaper = shaper;
+    if (fontRegistry) this.deps.fontRegistry = fontRegistry;
+  }
 
   listJobs(projectId: string): JobRecord[] {
     return this.deps.projects.listJobs(projectId);
@@ -172,6 +210,7 @@ export class PipelineRuntime {
     req: PipelineRunRequest,
   ): Promise<void> {
     const { projects, gateway, shaper, fontsDir } = this.deps;
+    const projectId = req.projectId;
     const step = ctx.stepId;
     const runId = `job:${ctx.jobId}`;
 
@@ -222,10 +261,15 @@ export class PipelineRuntime {
                 pageId,
                 type: r.type,
                 bbox,
-                polygon: null,
+                // PHASE 13 (D05/E04): مضلع اصطناعي 24 رأساً حول bbox ببكسل
+                // الصفحة — مصدر هندسة inscribed لاحقاً (كان null-write يهدر
+                // العمود منذ البداية — S4-007). إعادة الكشف تعلو بCASE-2
+                // والقفل صامد بCASE-1.
+                polygon: deriveDetectionPolygon(bbox),
                 // بيانات النص المصدر يابانية عادة — الاتجاه للسكربت الأصلي لا للترجمة
                 direction: r.language === 'ar' ? 'rtl' : 'ltr',
-                script: r.language === 'ar' ? 'arabic' : r.language === 'en' ? 'latin' : 'cjk',
+                // P15 (C01-11): scriptOf النقية — تصحح السماح المقلوب (mixed/unknown كانت تسقط cjk).
+                script: scriptOf(r.language),
                 orientation: r.orientation,
                 language: r.language,
                 bubbleId: null,
@@ -439,14 +483,28 @@ export class PipelineRuntime {
       }
       case 'typesetting': {
         await withDb(async (db, pageId) => {
-          const engine = new TextLayoutEngine(shaper, `${fontsDir}/NotoNaskhArabic-VF.ttf`);
+          // S4-016: رفض صريح لا TypeError غامض لو شُغّل المسار بلا مشكّل
+          if (!shaper) throw new Error('pipeline typesetting: shaper not injected');
+          // PHASE 10 (S4-003): التسجيل يحل fontFamily لكل كتلة داخل layout()
+          const registry = this.deps.fontRegistry ?? FontRegistry.create(fontsDir);
+          const engine = new TextLayoutEngine(shaper, registry.defaultFontPath(), registry);
           const page = projects.getPageById(db, pageId)!;
           const blocks = projects.getTextBlocks(db, pageId);
+          // PHASE 10 (قبولية #9): ملفات الخطوط موصولة — سلسلة احتياط كل كتلة
+          // من font_profiles (بمطابقة العائلة) تدخل النمط كـ fallbacks
+          const fontProfiles = projects.getFontProfiles(db, projectId);
+          const profileFor = (family: string) =>
+            fontProfiles.find((fp) => fp.family === family) ?? null;
           // إن وُجدت ترجمات مسودة بلا TextBlock → أنشئها (ربط الترجمة بالتنضيد)
           const translations = db
             .prepare(`SELECT * FROM translations WHERE status = 'draft' ORDER BY created_at`)
             .all() as any[];
           const existingRegionIds = new Set(blocks.map((b) => b.regionId));
+          // P15 (C01-3أ · B01-8): سياسة الأرقام من الإعدادات عند الإنشاء حصراً —
+          // عقد الأسبقية B01: حقل الكتلة يغلب عند التنضيد، ولا يُعاد ختم القديم
+          // أبداً بتغيير الإعداد. الختم شرطي إلزامي: تجسيد 'preserve' يحرّك styleHash
+          // بلا رسم مختلف (قياس B03 §2/C02 §12: 52cfbe4c مقابل c79bc61b).
+          const digitPolicy = this.deps.settings?.get().digitPolicy ?? 'preserve';
           for (const tr of translations) {
             if (existingRegionIds.has(tr.region_id)) continue;
             const region = projects.getRegions(db, pageId).find((r) => r.id === tr.region_id);
@@ -468,48 +526,209 @@ export class PipelineRuntime {
               layerId,
               regionId: tr.region_id,
               text: tr.arabic_text,
-              style: {
-                fontFamily: 'Noto Naskh Arabic',
-                fontSize: 18,
-                bold: false,
-                italic: false,
-                align: 'center',
-                color: '#111111',
-                outlineColor: null,
-                outlineWidth: 0,
-                lineHeight: 1.6,
-                letterSpacing: 0,
-                direction: 'rtl',
-                autofit: true,
-                minFontSize: 10,
-              },
+              // STAGE 04 · PHASE 05: مصدر وحيد للنمط الافتراضي — كان حرفياً مكرراً هنا (S4-003 جزئياً)
+              // P15 (C01-3أ): ختم شرطي — الانتشار الشرطي يحفظ «الغياب ≡ undefined بالبت».
+              style: { ...DEFAULT_TEXT_STYLE, ...(digitPolicy !== 'preserve' ? { digitPolicy } : {}) },
               renderedAt: null,
             });
             db.prepare(`UPDATE translations SET status = 'approved' WHERE id = ?`).run(tr.id);
           }
           // AutoFit على كل الكتل
           const allBlocks = projects.getTextBlocks(db, pageId);
+          const invalidWarnings: string[] = [];
+          const allRegions = projects.getRegions(db, pageId);
+          // P18-R1 (wave-2 · ADR-0019 §5): الطبقات مرة واحدة قبل الحلقة — يقرأها الحلّال الموحد
+          const allLayers = projects.getLayers(db, pageId);
           for (const b of allBlocks) {
-            const region = b.regionId ? projects.getRegions(db, pageId).find((r) => r.id === b.regionId) : null;
-            const box = region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 };
-            const res = await engine.layout(b.text, { w: box.w, h: box.h }, {
-              fontSize: b.style.fontSize,
-              minFontSize: b.style.minFontSize,
-              lineHeight: b.style.lineHeight,
-              align: b.style.align,
-              direction: b.style.direction,
-              autofit: b.style.autofit,
-            });
+            const region = b.regionId ? (allRegions.find((r) => r.id === b.regionId) ?? null) : null;
+            // P18-R1 (wave-2 · ADR-0019 §5): توحيد الحلّال — كتلة بلا region لها layer.bbox (إغلاق فجوة H05-M2)
+            const layer = b.layerId ? allLayers.find((l) => l.id === b.layerId) : undefined;
+            const box = resolveTextBox(region, layer, page);
+            // STAGE 04 · PHASE 05: النمط الكامل يمر للنموذج الموحد (لا انتقاء حقول)،
+            // والناتج LayoutOutcome مصنَّف: فارغ/غير صالح لا يعود «نجاحاً» صامتاً
+            // PHASE 10: سلسلة احتياط ملف الخط (إن وُجد لعائلة الكتلة) تدخل النمط
+            const fp = profileFor(b.style.fontFamily);
+            const styleWithFallbacks = fp?.fallbackChain?.length
+              ? { ...b.style, fallbacks: fp.fallbackChain }
+              : b.style;
+            // PHASE 13 (E03/C01-1): هندسة inscribed — مضلع المنطقة (المشتق عند
+            // الكشف — D05) يُحوّل حشيةً رباعية محسوبة تُدمج في النمط قبل layout
+            // (المحرك صفر تعديل — E01 57/57). بلا مضلع: النمط كما هو بالمرجع
+            // (هوية P12 بالبت). المضلع الفاسد يُعلن SHAPE_INVALID قبل layout ويُسقط
+            // bbox كنسياً (إعلان لا توقف — حتى كتلة فارغة النص تب announce — G03‌·5).
+            const polyCheck = region?.polygon ? validatePolygon(region.polygon) : null;
+            const badShape = region?.polygon != null && polyCheck != null && !polyCheck.ok;
+            const shape = region ? classifyRegionShape(region) : null;
+            const userPad: import('@shared/typesetting/model').Padding | undefined =
+              (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding;
+            // P14-CP4 (S13 · C03 §4 · E01 G0): الكومة تُقرأ خلف بوابة العقد — فاسدة
+            // ⇒ undefined + إعلان EFFECTS_INVALID (لا توقف) ⇒ الرباعية كـP13 بالبت.
+            const rawStack = (b.style as { effects?: unknown }).effects;
+            const stackVerdict = rawStack == null ? null : validateEffectStackV2(rawStack);
+            const stack = rawStack != null && stackVerdict?.ok ? (rawStack as TextEffectStack) : undefined;
+            // effectAwareQuad ⇒ P20/ADR-0022: مسار الشكل — الحشية الخام user⊕effect
+            // (mergePad: كومة صفرية ⇒ نفس كائن userPad بالمرجع) والشكل بياناتً في
+            // shapeProfile نسبياً للصندوق (effectAwareProfile بالتناظر المضاد عند
+            // الدوران/التحجيم — صندوق الحلّال ≡ region.bbox فالإزاحة صادقة). المحرك
+            // يلف بالبانديات السطرية الموسّطة ويسترد الأفق المقيس؛ خيوط التحذير
+            // أدناه تقرأ wh من الحشية نفسها التي رآها المحرك (لا تضليل). بلا شكل:
+            // النمط كما هو بالبت (توافقية رجعية).
+            const effPad: import('@shared/typesetting/model').Padding =
+              shape && region
+                ? mergePad(userPad ?? { top: 0, right: 0, bottom: 0, left: 0 }, effectPadOf(stack))
+                : userPad ?? { top: 0, right: 0, bottom: 0, left: 0 };
+            const style2 = shape && region
+              ? ({
+                  ...styleWithFallbacks,
+                  padding: effPad,
+                  shapeProfile: effectAwareProfile(shape, region.bbox, stack),
+                } as unknown as typeof styleWithFallbacks)
+              : styleWithFallbacks;
+            // P13-C03: أرضية القراءة 10 — النمط الافتراضي يحملها أصلاً (types.ts:367)
+            // فالحقن يرفع فقط الأنماط التي خفضها المستخدم دونها (يغلق فجوة
+            // fit@8/export@10 — S4-018 — من طرف الأنابيب).
+            const floor = Math.max(b.style.minFontSize ?? 0, MIN_READABLE_FONT_PX);
+            const res = await engine.layout(b.text, { w: box.w, h: box.h },
+              floor > (b.style.minFontSize ?? 0)
+                ? { ...style2, minFontSize: floor } as typeof style2
+                : style2);
+            // P18-R1 (wave-2 · D5): توازن العوازل — إعلان استشاري غير حاجب (X9a سلوك
+            // معرَّف لا خطأ) يلحق بمصفوفة التحذيرات القائمة — نفس قناة jobEvent 'warn'.
+            const bal = isolateBalance(typeof b.text === 'string' ? b.text : '');
+            if (!bal.balanced && bal.advisories) {
+              invalidWarnings.push(`عوازل اتجاه غير متوازنة (${b.id}): ${bal.advisories.map((a) => a.message).join('؛')}`);
+            }
+            if (badShape) {
+              invalidWarnings.push(
+                `SHAPE_INVALID:كتلة ${b.id}: مضلع الفقاعة غير صالح (${polyCheck!.ok === false ? polyCheck.reason : '؟'}) — استُخدم الصندوق المحيط بديلاً (${Math.round(box.w)}×${Math.round(box.h)}px)؛ راجع شكل الفقاعة لملاءمة أدق`,
+              );
+            }
+            // P14-CP4 (S14 · B04 قالب أ حرفياً · F01-G1): كومة فاسدة ⇒ سقوط كلي
+            // معلن بصيغة B04 المقفولة: (STACK_DROPPED — CODE:field=value) — لا رسم
+            // صامت خاطئ ولا توقف (رفض ⇒ رسم بلا تأثيرات).
+            if (rawStack != null && stackVerdict != null && !stackVerdict.ok) {
+              const first = stackVerdict.issues[0];
+              const reason = first
+                ? `${first.code}:${first.field}=${String(first.value)}`
+                : 'كومة غير صالحة';
+              invalidWarnings.push(
+                `EFFECTS_INVALID:كتلة ${b.id}: سقطت كومة التأثيرات كلياً (STACK_DROPPED — ${reason}) — رُسم النص بلا أي تأثير؛ راجع كومة التأثيرات في لوحة الخصائص`,
+              );
+            }
             // P23/PL3-077: بعد الانتظار نعيد قراءة الصف الحي وندمج ما تملكه الخطوة فقط
             // (fontSize/renderedAt) — كتابة اللاقطة الكاملة كانت تدهس نص المستخدم الذي
             // حرره أثناء انتظار التخطيط (مُثبت حياً P07-05)
             const live = projects.getTextBlocks(db, pageId).find((t) => t.id === b.id);
             if (!live) continue; // حذفها المستخدم أثناء الانتظار — لا نبعثها من جديد
+            if (res.kind === 'empty') {
+              // NEW-03-02 (إغلاق مبكر): فقاعة فارغة — لا تصغير autofit ولا كتابة حجم مصغّر
+              continue;
+            }
+            if (res.kind === 'invalid') {
+              // NEW-03-01/03: مدخل فاسد (هندسة NaN/قيم معدومة/محارف تحكم) — إعلان صريح
+              // لا جواب صامت خاطئ؛ تقرير تحذيري حتى خيوط QC الكاملة (PHASE 12/20)
+              invalidWarnings.push(
+                `كتلة ${b.id}: ${res.issues.map((i) => `${i.code}:${i.field}`).join(', ')}`,
+              );
+              continue;
+            }
+            // PHASE 10 (S4-004، شرط P10-A09): لا توفو صامتاً في المسار الإنتاجي —
+            // تقرير التوفو وتحذيرات الخط ترفع في قناة تحذيرات المهمة (خيوط QC
+            // الكاملة تبقى للمراحل 12/20 — هذا الإعلان الأولي الموثق)
+            if (res.tofu) {
+              invalidWarnings.push(
+                `كتلة ${b.id}: توفو ${res.tofu.count} (${res.tofu.codepoints.map((c) => 'U+' + c.toString(16).toUpperCase()).join(' ')})`,
+              );
+            }
+            // P15 (C01-9 · B04-ج · F03/G04): بوق السبب فوق بوق العرض — توفو CJK (Han
+            // U+4E00-9FFF + Kana U+3040-30FF حصراً؛ Hangul مستثنى بقرار مقصود:
+            // إنذار «أضف خط CJK» بعد إضافته كاذب — B04-خطر-3). مرة لكل كتلة بجوار
+            // سطر التوفو القائم (منوال تعايش GEO/INK) — لا إعادة كتابته. الرقمان
+            // منفصلان: cjkCount نقاط كود فريدة · tofuCount غليفات (F03-3)؛
+            // fontTried بbasename لا المسار المطلق (F03-2 — قابل للتثبيت عبر الآلات).
+            if (res.tofu) {
+              const cjk = res.tofu.codepoints.filter(
+                (c) => (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3040 && c <= 0x30ff),
+              );
+              if (cjk.length > 0) {
+                invalidWarnings.push(
+                  `CJK_FONT_MISSING:كتلة ${b.id}: ${cjk.length} محرفاً CJK بلا خط يغطيها (جرّب: ${res.tofu.fontTried.map((f) => basename(f)).join('، ')}) — ستُصدَّر ${res.tofu.count} مربع توفو؛ أضف عائلة CJK إلى سلسلة الاحتياط أو مجلد الخطوط`,
+                );
+              }
+            }
+            if (res.fontWarnings?.length) {
+              invalidWarnings.push(`كتلة ${b.id}: ${res.fontWarnings.join('؛ ')}`);
+            }
+            // P15 (C01-9 · B04-أ · F03/G04): شفافية تحويل الأرقام — قناة job_events
+            // 'warn' فقط (لا reviewQueue: إعداد صريح من المستخدم لا عيب مراجعة —
+            // إدخاله يكرر العلم لكل كتلة ويدفن أعلام FLOOR_REACHED). n>0 حصراً —
+            // كتلة بلا أرقام محوّلة = صمت. n = |Δwestern| حصراً (F03-1: جمع الحوضين
+            // يزدوج — «5→0» + «0→5» = 10 لمحوَّل فعليّ 5). الاشتقاق من حقل الكتلة
+            // (لا إعداد الإنشاء — عقد الأسبقية B01: ما رسمه المحرك فعلاً هو المُعلَن).
+            const policy = (b.style as { digitPolicy?: DigitPolicy }).digitPolicy ?? 'preserve';
+            if (policy !== 'preserve') {
+              const cntBefore = digitSystemCounts(b.text);
+              const cntAfter = digitSystemCounts(applyDigitPolicy(b.text, policy));
+              const n = Math.abs(cntBefore.western - cntAfter.western);
+              if (n > 0) {
+                const from = policy === 'arabic-indic' ? 'الغربية (0-9)' : 'الهندية (٠-٩)';
+                const to = policy === 'arabic-indic' ? 'الهندية (٠-٩)' : 'الغربية (0-9)';
+                invalidWarnings.push(
+                  `DIGIT_POLICY_APPLIED:كتلة ${b.id}: حوّل التنضيد ${n} رقماً (${from}→${to}) وفق digitPolicy=${policy} — النص المخزن لم يُمسّ؛ عطّل السياسة من لوحة الخصائص لعرض الأصل`,
+                );
+              }
+            }
+            // PHASE 13 (E03/B05): خيط الفيض — لا فيض صامت على أي مسار (قبول #12):
+            // OVERFLOW_GEO (هندسي — يقيس على الشريط المشتق/الافتراضي) ·
+            // OVERFLOW_INK (حبري — visualOverflow/inkBottomPx) · MINFONT_FLOOR
+            // (استنفاد الملاءمة عند الأرضية) — بادئات مستقرة بعقد للمرحلة 20.
+            const wh = box.h - effPad.top - effPad.bottom;
+            if (res.overflow) {
+              invalidWarnings.push(
+                `OVERFLOW_GEO:كتلة ${b.id}: النص يفيض هندسياً عن الفقاعة عند حجم ${res.fontSize}px — ارتفاع النص ${Math.ceil(res.heightPx)}px في شريط كتابي ${Math.round(wh)}px`,
+              );
+            }
+            if (res.visualOverflow === true && res.inkBottomPx !== undefined) {
+              invalidWarnings.push(
+                `OVERFLOW_INK:كتلة ${b.id}: حبر النص ينزل حتى ${res.inkBottomPx.toFixed(1)}px وقاع الشريط الكتابي ${Math.round(effPad.top + wh)}px — سيُقصّ عند التصدير`,
+              );
+            }
+            if (res.fontSize <= MIN_READABLE_FONT_PX && (res.overflow || res.visualOverflow === true)) {
+              invalidWarnings.push(
+                `MINFONT_FLOOR:كتلة ${b.id}: وصل النص إلى أرضية أصغر حجم مقروء (${res.fontSize}px) وما زال يفيض — ارتفاع ${Math.ceil(res.heightPx)}px في شريط ${Math.round(wh)}px${res.emergencyBreaks === true ? ' مع كسر طارئ للكلمات الطويلة' : ''} — يتطلب مراجعة بشرية`,
+              );
+            }
+            // P14-CP4 (S14 · C03 §الأرضية · A04 شرط 6): حشية التأثير تصطدم بأرضية
+            // القراءة — إعلان لا بتر صامت (علمان صادقان يجاوران FLOOR_REACHED).
+            if (stack != null && (res.overflow || res.visualOverflow === true)
+              && res.fontSize <= MIN_READABLE_FONT_PX) {
+              const fx = effectPadOf(stack);
+              if (fx.left > 0 || fx.right > 0 || fx.top > 0 || fx.bottom > 0) {
+                invalidWarnings.push(
+                  `EFFECTS_INVALID:كتلة ${b.id}: حشية التأثيرات (${Math.round(fx.top)}/${Math.round(fx.right)}/${Math.round(fx.bottom)}/${Math.round(fx.left)}px) اصطدمت بأرضية القراءة 10px — النص عند ${res.fontSize}px مع فيض؛ راجع سماكة التأثيرات أو حجم الفقاعة`,
+                );
+              }
+            }
+            // P14-CP4 (S14 · B04 قالب د · A05): الدوران يهرب من الفقاعة — الملاءمة
+            // تمت قبل الدوران (هروب مقيس: 15° ⇒ 6.8% من الحبر) — إعلان مراجعة.
+            if (stack != null && stack.rotationDeg % 360 !== 0 && (res.overflow || res.visualOverflow === true)) {
+              invalidWarnings.push(
+                `EFFECTS_INVALID:كتلة ${b.id}: الدوران ${stack.rotationDeg}° يُخرج الحبر من الفقاعة (ROT_ESCAPE — الملاءمة تمت قبل الدوران؛ قُصّ مقيس عند التصدير) — يتطلب مراجعة بشرية`,
+              );
+            }
             projects.upsertTextBlock(db, {
               ...live,
               style: { ...live.style, fontSize: res.fontSize },
               renderedAt: new Date().toISOString(),
             });
+          }
+          if (invalidWarnings.length > 0) {
+            const { db: pdb } = projects.openProject(req.projectId);
+            try {
+              projects.addJobEvent(pdb, ctx.jobId, 'warn', { pageId, warnings: invalidWarnings });
+            } finally {
+              pdb.close();
+            }
           }
           db.prepare(`UPDATE pages SET status = 'typeset' WHERE id = ?`).run(pageId);
         });
@@ -570,10 +789,13 @@ export class PipelineRuntime {
           // التصدير يجري مرة واحدة بعد كل الصفحات في Orchestrator؟ ننفذه لكل صفحة (ملف لكل صفحة)
           const { db } = projects.openProject(req.projectId);
           try {
+            if (!shaper) throw new Error('pipeline export: shaper not injected');
             const exportService = new ExportService(shaper, fontsDir);
             const page = projects.getPageById(db, ctx.pageId)!;
             const blocks = projects.getTextBlocks(db, ctx.pageId);
             const regions = projects.getRegions(db, ctx.pageId);
+            // P18-R1 (wave-2 · ADR-0019 §5): الطبقات بجوار جلب blocks/regions — للحلّال الموحد
+            const layers = projects.getLayers(db, ctx.pageId);
             const { readFileSync, existsSync } = await import('node:fs');
             const { join, dirname } = await import('node:path');
             const cleanPath = join(dirname(page.originalPath), '..', '..', 'work', 'clean', `${ctx.pageId}.png`);
@@ -584,12 +806,35 @@ export class PipelineRuntime {
               cleanBuffer: existsSync(cleanPath) ? readFileSync(cleanPath) : null,
               repairBuffers: [],
               textLayers: blocks.map((b) => {
-                const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
+                const region = b.regionId ? (regions.find((r) => r.id === b.regionId) ?? null) : null;
+                // P18-R1 (wave-2 · ADR-0019 §5): توحيد الحلّال — كتلة بلا region لها layer.bbox (إغلاق فجوة H05-M2)
+                const layer = b.layerId ? layers.find((l) => l.id === b.layerId) : undefined;
                 return {
                   name: b.id,
                   text: b.text,
-                  box: region?.bbox ?? { x: 40, y: 40, w: page.width * 0.4, h: page.height * 0.2 },
-                  style: b.style,
+                  box: resolveTextBox(region, layer, page),
+                  // P13-E06 (خيار-2) + P14-CP4 (S16 — مرآة E01 G3) + P20/ADR-0022:
+                  // اشتقاق طازج وقت التصدير — نفس القيم التي قاستها الملاءمة (نفس
+                  // المضلع + نفس الكومة ⇒ نفس البروفايل/الحشية ⇒ لا انزياح fit/export —
+                  // درس S4-018/P19): مسار الشكل = shapeProfile + الحشية الخام (مرآة
+                  // موقع الملاءمة حرفياً)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية).
+                  style: region && classifyRegionShape(region)
+                    ? ({ ...b.style, padding: mergePad(
+                        (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 },
+                        effectPadOf(
+                          (b.style as { effects?: unknown }).effects != null
+                            && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
+                              ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                              : undefined,
+                        ),
+                      ), shapeProfile: effectAwareProfile(
+                        classifyRegionShape(region)!, region.bbox,
+                        (b.style as { effects?: unknown }).effects != null
+                          && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
+                            ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                            : undefined,
+                      ) } as typeof b.style)
+                    : b.style,
                 };
               }),
             };

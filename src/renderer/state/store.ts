@@ -1,9 +1,15 @@
 // حالة الواجهة المركزية (zustand) + ناقل الأوامر CommandStack — PHASE 16/17
+// [P16-E04] لقطات P16-C04 §3 (S1-S12) من hatchery/D04/store.patched.ts (المُبرهنة
+// 181/13 — P16-D04.md؛ نفس لقطات E02 للجراحة المركزية) + حقول جلسة التحرير من
+// P16-C05 §2-أ (editingTextBlockId · beginTextEdit/endTextEdit — من store.hatchery D07).
+// القرار الموثق (C05 §1-ج/ح12 عبر D07): undo/redo لا يغلقان الجلسة قسراً — السطح
+// يختم (closeEditRun) ثم يعيد زرع المسودة؛ openPage/deleteSelected يغلقان قسراً.
 import { create } from 'zustand';
 import type { Layer, Page, TextBlock, TextRegion, Mask, ProjectMeta, Chapter, AgentState, JobRecord, AutonomyLevel } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 import type { AppSettings, PageState, ZenithApi } from '@shared/contracts/ipc';
 import { CommandStack } from '@shared/editor/commandStack';
+import { t } from '@shared/i18n/index';
 
 declare global {
   interface Window {
@@ -34,6 +40,9 @@ interface AppState {
   regions: TextRegion[];
   masks: Mask[];
   selectedLayerId: string | null;
+  // P16-C05 (§2-أ): جلسة التحرير داخل الكانفس — حالة UI صرف (كselectedLayerId/zoom:
+  // بلا أمر، بلا DB، بلا تاريخ). draft/selection/caret حالة محلية في المكون.
+  editingTextBlockId: string | null;
   zoom: number;
   job: JobRecord | null;
   agent: AgentState;
@@ -54,6 +63,7 @@ interface AppState {
   nudgeSelected(dx: number, dy: number): void;
   deleteSelected(): Promise<void>;
   selectLayer(id: string | null): void;
+  closeEditRun(): void; // P16-C04 (S3R · S7)
   toggleVisible(layerId: string): void;
   setZoom(z: number): void;
   importTexts(entries: { pageOrder: number; text: string }[]): Promise<void>;
@@ -62,26 +72,99 @@ interface AppState {
   undo(): void;
   redo(): void;
   applyCmd(kind: string, payload: unknown, inverse: unknown, label: string): void;
+  // P16-C05 (§2-أ): دورة جلسة التحرير داخل الكانفس (TextLayerEditable).
+  beginTextEdit(id: string): void;
+  endTextEdit(): void;
 }
 
 let cmdStack: CommandStack | null = null;
+// P16-C04 (S1 · S3R) + P16-CP1 (F02-a): تأجيل الحفظ — عقد موثق: نافذة الانهيار
+// ≤500ms (max-wait) + خمول 500ms (تراجعي) — قرار §3: طبقتان
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let persistDirty = false;
+// P16-CP1 (F02-a · P1): أول-وقت وسخ لسقف-انتظار (max-wait) فوق التراجعي — الكتابة
+// المتصلة (فجوات <500ms) كانت تمحو المؤقت وتسلحه إلى ما لا نهاية: 40 ضغطة @160ms
+// ⟵ صفر تدفق خلال 6.32s (مقيس F02/S3) فcrash يفقد الجريان كاملاً من القناتين.
+let persistFirstDirtyAt = 0;
+let lastEvictToastAt = 0;
+// P18-R2 (F02-01): رمز جيل متزايد لـopenPage — ضاغطة تفتح صفحة أحدث خلال
+// await pageGet تجعل رد الصفحة القديمة قديماً فيُتجاهل (لا يُدمج في الجريان
+// المفتوح للصفحة الجديدة ولا يطغى عليها بـset متأخر).
+let openPageSeq = 0;
+const PERSIST_DEBOUNCE_MS = 500;
 
 export const useStore = create<AppState>((set, get) => {
   const persistPage = async () => {
     const { currentPageId, layers, textBlocks, regions } = get();
     if (!currentPageId) return;
+    persistDirty = false; // التدفق يلغي المعلّق
+    persistFirstDirtyAt = 0; // P16-CP1 (F02-a): نافذة max-wait جديدة تبدأ مع أول جدولة قادمة
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
     await api().pageUpdateState(currentPageId, { layers, textBlocks, regions } as Partial<PageState>);
+  };
+  /** P16-C04 (S2): منتجو التيار (updateTextBlock — النص والنمط معاً، كلاهما text:update)
+   *  يؤجلون 500ms تراجعياً. الفواصل ونقاط التفتيش تدفّق فوراً. الأفعال المنفصلة
+   *  (add/delete/nudge/toggle/undo/redo) تبقى فورية — قاعدة الموقع لا النوع. */
+  const schedulePersist = () => {
+    persistDirty = true;
+    // P16-CP1 (F02-a · max-wait): الجدولة بعد ≥500ms من أول-وقت الوسخ تدفّق فوراً —
+    // لا تمحو المؤقت وتؤجل للأبد؛ التدفق يصفّر أول-وقت فتبدأ نافذة جديدة (العقد
+    // الموثق أعلى الملف). الفواصل/نقاط التفتيش تبقى فورية كما هي.
+    const now = Date.now();
+    if (persistFirstDirtyAt === 0) persistFirstDirtyAt = now;
+    if (now - persistFirstDirtyAt >= PERSIST_DEBOUNCE_MS) {
+      void persistPage(); // تدفق فوري — نافذة الانهيار أُغلقت عند ≤500ms
+      return;
+    }
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      if (persistDirty) void persistPage();
+    }, PERSIST_DEBOUNCE_MS);
   };
 
   const makeStack = () =>
-    new CommandStack({
-      apply: () => {
-        /* يطبق المتصل التغيير قبل/أثناء execute — هنا للإشعار فقط */
+    new CommandStack(
+      {
+        apply: () => {
+          /* يطبق المتصل التغيير قبل/أثناء execute — هنا للإشعار فقط */
+        },
+        applyInverse: () => {
+          /* كذلك */
+        },
       },
-      applyInverse: () => {
-        /* كذلك */
+      200, // السقف الآن على الأوامر المدموجة (وحدات جلسات) — C04 §4
+      {
+        // P16-C04 (S3): صف تاريخ واحد لكل أمر عند ختمه (جريان مدموج أو جلسة-من-1) —
+        // يحل محل historyPush داخل applyCmd (عامل 6× مقيس في A07 §4)
+        onRunClose: (sealed) => {
+          const { currentProject, currentPageId } = get();
+          if (!currentProject) return;
+          void api().historyPush({
+            projectId: currentProject.id,
+            pageId: currentPageId,
+            kind: sealed.kind,
+            payload: sealed.payload,
+            inverse: sealed.inverse,
+            label: sealed.label,
+            actor: sealed.actor,
+            providerId: sealed.providerId,
+          });
+        },
+        // P16-C04: الطرد معلَن — toast للمستخدم + warn للمطور (خنق 5s ضد عاصفة الطرد)
+        onEvict: (evicted) => {
+          console.warn('[CommandStack] سقف التراجع (200) — طرد أقدم أمر:', evicted.kind, evicted.label);
+          const now = Date.now();
+          if (now - lastEvictToastAt > 5000) {
+            lastEvictToastAt = now;
+            get().toast('info', t('editor.historyEvicted', get().locale));
+          }
+        },
       },
-    });
+    );
 
   return {
     ready: false,
@@ -92,6 +175,9 @@ export const useStore = create<AppState>((set, get) => {
       maxRequestsPerRun: null,
       defaultMode: 'editing',
       devMockProvider: true,
+      // P15 (C01-3 · B01-13): literal الإعدادات — اتحاد AppSettings المغلق يجرد
+      // نقاط الختم بالمترجم (كسر ترجمة إيجابي مقصود؛ يُحل مع موك app.test.tsx بنفس الالتزام).
+      digitPolicy: 'preserve',
     },
     locale: 'ar',
     tab: 'home',
@@ -105,6 +191,8 @@ export const useStore = create<AppState>((set, get) => {
     regions: [],
     masks: [],
     selectedLayerId: null,
+    // P16-C05 (§2-أ):
+    editingTextBlockId: null,
     zoom: 0.6,
     job: null,
     agent: {
@@ -130,12 +218,26 @@ export const useStore = create<AppState>((set, get) => {
     redoLen: 0,
 
     async init() {
+      // P18-R2 (F02-05): ختم مكدس الجلسة السابقة قبل استبداله — init ثانٍ (StrictMode
+      // أو إعادة دخول) كان يتم المكدس القديم بلا ختم فلا يُكتب صف الجريان المفتوح أبداً.
+      cmdStack?.closeRun();
       const settings = await api().settingsGet();
       cmdStack = makeStack();
+      // عزل الاختبارات (نمط D07): مؤقتات التأجيل تُصفّر مع كل init — لا تسريب
+      // عدّادات بين حالات jsdom التي تزرع المتجر مباشرة بلا init.
+      if (persistTimer) clearTimeout(persistTimer);
+      persistTimer = null;
+      persistDirty = false;
+      persistFirstDirtyAt = 0; // P16-CP1 (F02-a): عزل الاختبارات — نافذة نظيفة مع كل init
       const projects = await api().projectsList();
       set({ ready: true, settings, locale: settings.locale, projects });
       api().on('job:progress', (job) => set({ job }));
       api().on('agent:state', (agent) => set({ agent }));
+      // P16-C04: أفضل جهد لإقفال نافذة ≤500ms عند إغفاء/إغلاق النافذة (crash نفسه لا يمر هنا)
+      window.addEventListener('beforeunload', () => { if (persistDirty) void persistPage(); });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && persistDirty) void persistPage();
+      });
     },
 
     setTab(tab) {
@@ -175,10 +277,35 @@ export const useStore = create<AppState>((set, get) => {
     },
 
     async openPage(pageId) {
+      // P16-C05 (§2-ج): إغلاق قسري — الجلسة تُبطل قبل تبديل الصفحة
+      get().endTextEdit();
+      // P16-C04 (S4): تدفق معلّق الصفحة الحالية قبل الاستبدال (اللقطة تُقرأ تزامنياً قبل set)
+      await persistPage();
+      // P18-R2 (F02-01): رمز جيل — كل openPage يرفع العدّاد؛ الرد الذي يعود وقد
+      // فُتحت صفحة أحدث (seq !== openPageSeq) يُتجاهل صامتاً (return).
+      const seq = ++openPageSeq;
       const st: PageState = await api().pageGet(pageId);
+      if (seq !== openPageSeq) return; // P18-R2 (F02-01): فُتحت صفحة أحدث — رد قديم يُتجاهل
       // مراجعة R2: سجل التراجع خاص بالصفحة — لا يعبر الصفحات
+      // (clear يختم أولاً: صف الجريان المفتوح يُكتب على الصفحة القديمة قبل المسح — C10)
       cmdStack?.clear();
-      set({ currentPageId: pageId, layers: st.layers, textBlocks: st.textBlocks, regions: st.regions, masks: st.masks, selectedLayerId: null, historyLen: 0, redoLen: 0 });
+      // P18-R2 (D4): استعادة سجل التراجع من history — التراجع يعمل عبر الجلسات
+      // (historyList قائمة: أقدم-أولاً بسقف 500 — ipc.ts:438/listHistory:508).
+      // أفضل-جهد: فشل الجلب لا يمنع فتح الصفحة (مكدس فارغ كما كان).
+      const proj = get().currentProject;
+      if (proj && cmdStack) {
+        try {
+          const rows = (await api().historyList(proj.id)).filter((h) => h.pageId === pageId);
+          // إعادة فحص الجيل بعد await الثانية (امتداد F02-01): استعادة متأخرة لصفحة
+          // أقدم لا تطغى على مكدس الصفحة الأحدث ولا على حالتها.
+          if (seq !== openPageSeq) return;
+          cmdStack.restore(rows.map((h) => ({
+            kind: h.kind, payload: h.payload, inverse: h.inverse, label: h.label,
+            actor: h.actor, providerId: h.providerId, ts: h.ts ?? Date.now(),
+          })));
+        } catch { /* history أفضل-جهد — لا يمنع فتح الصفحة */ }
+      }
+      set({ currentPageId: pageId, layers: st.layers, textBlocks: st.textBlocks, regions: st.regions, masks: st.masks, selectedLayerId: null, historyLen: cmdStack?.undoCount ?? 0, redoLen: 0 });
     },
 
     async addTextLayer(x = 60, y = 60) {
@@ -197,12 +324,18 @@ export const useStore = create<AppState>((set, get) => {
         origin: 'user',
         bbox: { x, y, w: Math.min(360, page.width * 0.35), h: 130 },
       };
+      // P15 (C01-3أ · B06-ختم#3): سياسة المستخدم عند الإنشاء — من متجر الإعدادات
+      // (get() داخل منشئ المتجر؛ النوع non-optional بعد S05 فال?? تحوط للموكات الجزئية).
+      const policy = get().settings.digitPolicy ?? 'preserve';
       const tb: TextBlock = {
         id: `tb:${id}`,
         layerId: id,
         regionId: null,
         text: '',
-        style: { ...DEFAULT_TEXT_STYLE },
+        // P15 (C01-3أ · B06-ختم#3): ختم كتل المستخدم عند الإنشاء — المصدر متجر
+        // الإعدادات عبر get() المتاح في النطاق (لا useStore.getState الخارجي).
+        // شرطي كنظيريه S09/S10؛ يصل DB عبر applyPageState (projectService.ts:399).
+        style: { ...DEFAULT_TEXT_STYLE, ...(policy !== 'preserve' ? { digitPolicy: policy } : {}) },
         renderedAt: null,
       };
       const before = { layers, textBlocks };
@@ -229,7 +362,7 @@ export const useStore = create<AppState>((set, get) => {
       next[idx] = { ...before, ...patch } as TextBlock;
       set({ textBlocks: next });
       get().applyCmd('text:update', { id, patch }, { id, patch: before }, label);
-      void persistPage();
+      schedulePersist(); // P16-C04 (S5): منتج التيار يؤجل — لا void persistPage()
     },
 
     nudgeSelected(dx, dy) {
@@ -252,6 +385,9 @@ export const useStore = create<AppState>((set, get) => {
     async deleteSelected() {
       const { selectedLayerId, layers, textBlocks } = get();
       if (!selectedLayerId) return;
+      // P16-C05 (§2-ج): إغلاق قسري — حذف الطبقة المحرَّرة يبطل الجلسة أولاً
+      get().endTextEdit();
+      await persistPage();
       const layer = layers.find((l) => l.id === selectedLayerId)!;
       const tb = textBlocks.find((t) => t.layerId === selectedLayerId);
       const before = { layers, textBlocks };
@@ -265,7 +401,34 @@ export const useStore = create<AppState>((set, get) => {
     },
 
     selectLayer(id) {
+      // P16-C04 (S6 · S3R): النقر فاصل الجلسة — ختم + تدفق المعلّق فقط
+      // (نقرة بلا تحرير = صفر كتابة)
+      cmdStack?.closeRun();
+      if (persistDirty || persistTimer) void persistPage();
       set({ selectedLayerId: id });
+    },
+
+    /** P16-C04 (S7 · S3R): ختم الجلسة عند blur — يوصل في textarea الكانفسي
+     *  (TextLayerEditable) — عقد §5 (السطح الكاتب الوحيد). */
+    closeEditRun() {
+      const sealed = cmdStack?.closeRun();
+      if (sealed || persistDirty || persistTimer) void persistPage();
+    },
+
+    // ── P16-C05 (§2-أ): جلسة التحرير داخل الكانفس ──
+    /** تفعيل الجلسة — من dblclick فوق الكتلة (أو زر «تحرير في اللوحة»).
+     *  تبديل كتلة ⇒ ختم جريان الأولى (فاصل الظاهر C04 §1) قبل الفتح. */
+    beginTextEdit(id) {
+      const cur = get().editingTextBlockId;
+      if (cur === id) return;
+      if (cur !== null) get().closeEditRun();
+      set({ editingTextBlockId: id });
+    },
+
+    /** إنهاء الجلسة (حالة عرض فقط — لا أمر ولا DB ولا تاريخ) */
+    endTextEdit() {
+      if (get().editingTextBlockId === null) return;
+      set({ editingTextBlockId: null });
     },
 
     toggleVisible(layerId) {
@@ -304,7 +467,7 @@ export const useStore = create<AppState>((set, get) => {
           okCount > 0 ? `استُوردت ${okCount} صفحة` : null,
           report.duplicates.length > 0 ? `${report.duplicates.length} مكررة` : null,
           report.missing.length > 0 ? `مفقود محتمل: ${report.missing.join(',')}` : null,
-          report.rejected.length > 0 ? `${report.rejected.length} مرفوضة (${report.rejected[0]?.reason ?? ''})` : null,
+          report.rejected.length > 0 ? `${report.rejected.length} مرفوض (${report.rejected[0]?.reason ?? ''})` : null,
         ].filter(Boolean);
         get().toast(okCount > 0 ? 'ok' : 'error', parts.join(' · ') || 'لا نتائج');
         // إعادة تحميل المشروع (صفحات جديدة)
@@ -343,42 +506,33 @@ export const useStore = create<AppState>((set, get) => {
       }
     },
 
+    // [P16-E04 — القرار الموثق أعلى الملف]: undo/redo لا يغلقان الجلسة قسراً —
+    // مسار Ctrl+Z داخل الجلسة (C05 §1-ج): السطح يختم (closeEditRun) ثم يستدعي undo
+    // ثم يعيد زرع المسودة (اشتراكه في نص المتجر). النواة نفسها تختم الجريان داخل
+    // undo() (C04 C6). حماية الانفصال من اشتراك السطح — TextLayerEditable.
     undo() {
       const cmd = cmdStack?.undo();
       if (!cmd) return;
       // تنفيذ عكسي فعلي حسب نوع الأمر (نفس منطق المتجر)
       applyInverse(set, get, cmd.kind, cmd.inverse);
-      set({ historyLen: cmdStack?.undoCount ?? 0, redoLen: cmdStack?.canRedo ? 1 : 0 });
-      void persistPage();
+      set({ historyLen: cmdStack?.undoCount ?? 0, redoLen: cmdStack?.redoCount ?? 0 }); // S8: العد الفعلي
+      void persistPage(); // قفزة حالة = نقطة تفتيش فورية
     },
 
     redo() {
       const cmd = cmdStack?.redo();
       if (!cmd) return;
       applyForward(set, get, cmd.kind, cmd.payload);
-      set({ historyLen: cmdStack?.undoCount ?? 0, redoLen: cmdStack?.canRedo ? 1 : 0 });
+      set({ historyLen: cmdStack?.undoCount ?? 0, redoLen: cmdStack?.redoCount ?? 0 }); // S9
       void persistPage();
     },
 
     applyCmd(kind, payload, inverse, label) {
-      const cmd = cmdStack?.execute(kind, payload, inverse, label);
-      set({ historyLen: cmdStack?.undoCount ?? 0, redoLen: cmdStack?.canRedo ? 1 : 0 });
-      // مراجعة R2: تثبيت السجل في قاعدة المشروع (يبقى بعد الإغلاق)
-      if (cmd) {
-        const { currentProject, currentPageId } = get();
-        if (currentProject) {
-          void api().historyPush({
-            projectId: currentProject.id,
-            pageId: currentPageId,
-            kind: cmd.kind,
-            payload: cmd.payload,
-            inverse: cmd.inverse,
-            label: cmd.label,
-            actor: cmd.actor,
-            providerId: cmd.providerId,
-          });
-        }
-      }
+      // P16-C04 (S10 · S3R · B03 §5): المفتاح يُشتق هنا — النواة عمياء والسياسة هنا.
+      // جريان الكتابة فقط: text:update · نفس الكتلة · patch.text حصراً.
+      cmdStack?.execute(kind, payload, inverse, label, { coalesceKey: coalesceKeyOf(kind, payload) });
+      set({ historyLen: cmdStack?.undoCount ?? 0, redoLen: cmdStack?.redoCount ?? 0 });
+      // مراجعة R2: تثبيت السجل — انتقل إلى onRunClose (S3): صف واحد عند ختم الجلسة
     },
   };
 });
@@ -431,6 +585,18 @@ function applyForward(set: Set, get: Get, kind: string, payload: any): void {
       textBlocks: get().textBlocks.filter((t) => t.layerId !== payload.id),
     });
   }
+}
+
+/** P16-C04 (S11 · S3R · عقد B03 §5): مفتاح الدمج = text:update + الكتلة نفسها +
+ * patch مفتاحه الوحيد 'text'. ما عداه (style/bbox/أنواع أخرى) بلا مفتاح ⇒ جلسة-من-1.
+ * (زر الاتجاه: patch.style ⇒ لا يندمج — أمر مستقل لكل تبديلة — B07-§4-3.) */
+function coalesceKeyOf(kind: string, payload: unknown): string | undefined {
+  if (kind !== 'text:update') return undefined;
+  const p = payload as { id?: unknown; patch?: Record<string, unknown> } | null;
+  if (!p || typeof p.id !== 'string' || p.id === '' || !p.patch) return undefined;
+  const keys = Object.keys(p.patch);
+  if (keys.length !== 1 || keys[0] !== 'text') return undefined;
+  return `text:update|${p.id}|text`;
 }
 
 export type { AppState, AutonomyLevel };

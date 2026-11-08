@@ -19,7 +19,8 @@ html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: 'Noto Naskh Arabic', 'Segoe UI', Tahoma, sans-serif;
+  /* P17-R2 · قرار D5/C — تحييد الالتقاط: العائلة تُسجَّل @font-face للكانفس فلا تلتقطها واجهة المستخدم */
+  font-family: 'Segoe UI', Tahoma, sans-serif;
 }
 
 button {
@@ -112,6 +113,31 @@ textarea { resize: vertical; }
   cursor: text;
 }
 .text-layer.selected { border-color: var(--accent); background: rgba(224, 168, 60, 0.06); }
+/* P16-E04 (C05 §1-ج/§4 — سطح التحرير داخل الكانفس): الاستثناء المعلن الوحيد —
+   الطبقة المحرَّرة فوق جاراتها (textarea الشفافة inset:0 داخلها) + تراكب المؤشر
+   والتحديد والبريدِيت (pointer-events:none) + زر الاتجاه فوق الكتلة المفعلة. */
+.text-layer.editing { z-index: 10; }
+.caret-rect {
+  pointer-events: none;
+  background: var(--accent, #e0a83c); /* لون صريح — A05-§6-4: لا وراثة قد تُبتلع */
+  animation: caret-blink 1.06s steps(2, start) infinite; /* 1.06s — عرف المحررات (C05 §4-1) */
+}
+.caret-rect.caret-steady { animation: none; } /* بلا وميض أثناء preedit (C05 §6-3) */
+.sel-rect { pointer-events: none; background: rgba(224, 168, 60, 0.25); } /* عائلة .selected (C05 §4-2) */
+.preedit-underline { pointer-events: none; border-bottom: 2px dotted var(--accent, #e0a83c); } /* أسفل خط الأساس — عرف IME (C05 §6-2) */
+.dir-toggle {
+  position: absolute;
+  top: -30px;
+  inset-inline-end: 0;
+  z-index: 10;
+  padding: 2px 8px;
+}
+.edit-surface { /* textarea الشفافة — نمط Monaco (C05 §1-أ): كل الجوهر inline في المكون لقابلية jsdom */
+  color: transparent;
+  caret-color: transparent;
+  background: transparent;
+}
+@keyframes caret-blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
 .side-panel {
   width: 300px;
   border-inline-start: 1px solid var(--border);
@@ -132,6 +158,15 @@ textarea { resize: vertical; }
 
 .prop-row { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
 .prop-row label { color: var(--text-dim); font-size: 0.85rem; }
+
+/* P18-R3 (D6 · NEW-15-B06-03): لوحة البحث والاستبدال — تحت شريط أدوات الكانفس */
+.find-replace-panel { background: var(--bg-panel); border-bottom: 1px solid var(--border); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.find-replace-panel h4 { margin: 0; color: var(--text-dim); font-size: 0.9rem; }
+.find-replace-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.find-replace-row label { color: var(--text-dim); font-size: 0.85rem; display: flex; gap: 4px; align-items: center; }
+.find-replace-row input[type="checkbox"] { margin: 0; }
+.find-replace-result { font-size: 0.9rem; color: var(--text-dim); }
+.find-replace-result.error { color: var(--danger); }
 
 /* Settings */
 .settings { max-width: 780px; }

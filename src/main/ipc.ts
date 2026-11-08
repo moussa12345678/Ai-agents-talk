@@ -6,12 +6,21 @@ import Database from 'better-sqlite3';
 import { IPC } from '@shared/contracts/ipc';
 import type { JobRecord } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
+// P15 (C01-9 · S07): بوابة قيمة سياسة الأرقام — الوحدة النقية (CP0 · S01).
+import { isDigitPolicy } from '@shared/domain/digits';
+import { classifyRegionShape } from '@shared/typesetting/bubbleShape';
+// P19 (إغلاق NEW-15-C01-02): التصدير اليدوي يمر عبر effectAwareQuad — مرآة
+// عقد runtime.export (لا inscribedPadding خام بعد اليوم: كومة غير محايدة كانت
+// تُقصّ حبر التأثيرات في export:run بينما الأنبوب يحفظه — «مشروع واحد، قصّان»).
+import { effectAwareProfile, effectPadOf, mergePad } from '@shared/typesetting/effectPad';
+// PHASE 14 (S24 · E04): بوابة قناة التأثيرات تستدعي المدقق النهائي من العقد المشترك.
+import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import { openAppDb, newId } from './db/database';
 import { ProjectService } from './services/projects/projectService';
 import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
-import type { ImportRunRequest, FindReplaceRequest, BatchFormatRequest } from '@shared/contracts/ipc';
+import type { ImportRunRequest, FindReplaceRequest, BatchFormatRequest, TextLayoutRequest, FxRenderRequest } from '@shared/contracts/ipc';
 import * as engines from './services/editor/engineDispatch';
-import type { MaskStroke, RegionEditOp } from '@shared/editor/ballon';
+import type { MaskStroke, RegionEditOp, TextEffectStack } from '@shared/editor/ballon';
 import { ProviderRegistry } from './services/ai/providerRegistry';
 import { AiGateway, InMemoryUsageStore } from './services/ai/gateway';
 import type { SecretVault } from './services/ai/secureStore';
@@ -20,10 +29,20 @@ import { SettingsService } from './services/settings/settingsService';
 import { ShapingService } from './services/typesetting/shaping';
 import { PipelineRuntime } from './services/pipeline/runtime';
 import { ZenithAgent } from './services/agent/zenithAgent';
+import { FontRegistry } from './services/typesetting/fontRegistry';
+// P16-E03 (FR-T4-013 · S4-005 شقه الثاني): المعالج المستخرج لقناة text:layout —
+// هابط من الحاضنة D05 (المُبرهن 57/57) بنمط engineDispatch: دالة نقية
+// قابلة للاختبار بلا إلكترون (C06-§6)؛ المحرك كخدمة عبر layout.ts:899.
+import { computeTextLayout, resolveTextBox } from './services/typesetting/computeTextLayout';
+// P17-R1 (FR-T4-014 «تكامل العرض» · قرار D3/D6/D8): المعالج المستخرج لقناة
+// fx:v1 — رندر التأثيرات بمحرك الحقيقة (renderEffectsSvg+rasterizeEffects)
+// فوق computeTextLayout نفسه؛ نقيع بنمط E03 أعلاه (LRU داخلي بسقف 32 — D6).
+import { computeEffectsRender } from './services/typesetting/computeEffectsRender';
 import { parseAgentCommand } from './services/agent/router';
 import { ExportService } from './services/export/exportService';
 import { assertExportContainment, isPathInside } from './services/security/containment';
-import { redact } from './services/ai/errors';
+// P15 (C01-9): AiError لبوابة قيمة سياسة الأرقام — رفض مصنَّف بصوت (S07).
+import { AiError, redact } from './services/ai/errors';
 import type { UsageRecord } from '@shared/contracts/ai';
 
 /** مخزن مفاتيح عبر safeStorage (DPAPI على Windows) — النموذج المعتمد من تدقيق KŌMA Electron (A5) */
@@ -139,7 +158,10 @@ export class ZenithBackend {
     this.pipelineRuntime = new PipelineRuntime({
       projects: this.projects,
       gateway: this.gateway,
-      shaper: null as any,
+      // P15 (C01-3أ · B01-7 · C01-18): قارئ الإعدادات — متاح تزامنياً عند البناء
+      // (settingsService أُنشئ عند :97) فحقن المنشئ يكفي؛ setShaper القائم (:427/:440) لا يُمس.
+      settings: this.settings,
+      shaper: null,
       fontsDir,
       onEvent: (job, kind) => {
         if (kind === 'progress' || kind === 'job-completed' || kind === 'job-failed' || kind === 'job-paused') {
@@ -147,16 +169,26 @@ export class ZenithBackend {
         }
       },
     });
+    // S4-016 (إغلاق PHASE 09): مثيل ShapingService واحد مشترك — ipc والمسار
+    // والوكيل (كان الوكيل ينشئ نسخته الخاصة: تحميل خط مزدوج في كومة WASM)
     this.agent = new ZenithAgent(this.projects, this.gateway, this.pipelineRuntime, fontsDir, (s) => {
       this.win?.webContents.send(IPC.eventAgentState, s);
-    });
+    }, () => this.ensureShaper());
   }
 
   fontsDir: string;
 
+  /** P09-A09 D2: مذكرة وعد — نداءان متزامنان لا ينشئان نسختين من الخط في WASM */
+  private shaperPromise: Promise<ShapingService> | null = null;
+  /** PHASE 10 (S4-003): سجل الخطوط — يُنشأ مرة مع المشكّل */
+  private fontRegistry: FontRegistry | null = null;
   async ensureShaper(): Promise<ShapingService> {
-    if (!this.shaper) this.shaper = await ShapingService.create(join(this.fontsDir, 'NotoNaskhArabic-VF.ttf'));
-    return this.shaper;
+    if (!this.shaperPromise) {
+      this.fontRegistry = FontRegistry.create(this.fontsDir);
+      this.shaperPromise = ShapingService.create(this.fontRegistry.defaultFontPath());
+      this.shaper = await this.shaperPromise;
+    }
+    return this.shaperPromise;
   }
 
   attachWindow(win: BrowserWindow): void {
@@ -182,6 +214,15 @@ export class ZenithBackend {
       }
       if ('maxRequestsPerRun' in safe && safe.maxRequestsPerRun !== null && !Number.isFinite(Number(safe.maxRequestsPerRun))) {
         safe.maxRequestsPerRun = null;
+      }
+      // P15 (C01-9 · B01-5 · B04-ب(2) — تعارض #7 محسوم دمجاً): بوابة قيمة سياسة
+      // الأرقام — رفض صوت للرقعة كاملة (لا تطهير صامت بنمط budgetUsd أعلاه —
+      // تضارب مقصود موثق: قيمة enum فاسدة «نجاح منحرف» صنف NEW-03-03). الرسالة
+      // قالب B04-ب(2) الحرفي بالقيمة والقائمة المسموحة؛ الشكل AiError من B01-5.
+      // (لا يُضاف عضو إلى اتحاد AiErrorCode — خارج جدول C01 §5؛ userMessage
+      // يعرضها بصيغة الكود:الرسالة، ومفتاح error.digitPolicy (S18) للعرض المنقول.)
+      if ('digitPolicy' in safe && !isDigitPolicy(safe.digitPolicy)) {
+        throw new AiError('AI_PROVIDER_ERROR', `DIGIT_POLICY_INVALID: قيمة سياسة الأرقام غير صالحة (${String(safe.digitPolicy)}) — المسموح: preserve | arabic-indic | western`, false);
       }
       const next = this.settings.set(safe);
       this.gateway.setConfig({ budgetUsd: next.budgetUsd, maxRequestsPerRun: next.maxRequestsPerRun });
@@ -281,6 +322,44 @@ export class ZenithBackend {
     ipcMain.handle(IPC.textImportFile, (_e, projectId: string, pageId: string, content: string, format: 'txt' | 'json') =>
       engines.importPageTexts(this.projects, projectId, pageId, content, format, 'user'),
     );
+    // P16-E03 (FR-T4-013 · S4-005 شقه الثاني · C06-§1.4): قناة استعلام التنضيد
+    // text:layout — أول قناة تعيد هندسة المحرك للرندرر (كانت «no layout-query
+    // IPC» — A04-§2). المعالج دالة نقية مستخرجة (computeTextLayout) تُختبر
+    // مباشرة بلا إلكترون؛ ensureShaper أولًا (نمط pipelineRun:446 — مثيل
+    // ShapingService الوحيد + FontRegistry · S4-016)، وكل المنطق في المعالج:
+    // الحلّال الموحد + تجميع النمط بنمط الأنابيب + اشتقاق source — الفشل
+    // مصنّف في LayoutOutcome لا Error مقذوف (NFR-T4-004) عدا PROJECT/PAGE/
+    // BLOCK_NOT_FOUND بنمط pageGet:274.
+    ipcMain.handle(IPC.textLayout, async (_e, req: TextLayoutRequest) => {
+      await this.ensureShaper();
+      return computeTextLayout(
+        { projects: this.projects, shaper: this.shaper!, fontRegistry: this.fontRegistry! },
+        req,
+      );
+    });
+    // P17-R1 (FR-T4-014 «تكامل العرض» · قرار D3/D8): قناة fx:v1 — رندر كومة
+    // التأثيرات PNG خام من محرك الحقيقة (بدل تقريب CSS وحده في المعاينة)؛
+    // المعالج نقيع مستخرج بنمط text:layout أعلاه (ensureShaper أولاً — مثيل
+    // ShapingService/FontRegistry الوحيد · S4-016)، والفشل مصنّف في issues لا
+    // Error مقذوف (NFR-T4-004) — الكومة الخام تُبوَّب داخل المعالج (C02 §6-ج).
+    ipcMain.handle(IPC.fxRender, async (_e, req: FxRenderRequest) => {
+      await this.ensureShaper();
+      return computeEffectsRender(
+        { projects: this.projects, shaper: this.shaper!, fontRegistry: this.fontRegistry! },
+        req,
+      );
+    });
+    // P17-R1 (قرار D5): قناتا الخطوط — سرد المضمّنة (eager/كسول) وقراءة
+    // البايتات عند الطلب (SC 10.6MB لا يُحمّل إلا بطلب فعلي). السجل يُنشأ مع
+    // المشكّل (ensureShaper:177-184) فنضمن إنشاءه أولاً بنفس المذكرة.
+    ipcMain.handle(IPC.fontsList, async () => {
+      await this.ensureShaper();
+      return this.fontRegistry!.list();
+    });
+    ipcMain.handle(IPC.fontsRead, async (_e, family: string) => {
+      await this.ensureShaper();
+      return this.fontRegistry!.readByFamily(family);
+    });
     ipcMain.handle(IPC.maskApplyStrokes, (_e, req: { projectId: string; pageId: string; maskId: string; strokes: MaskStroke[]; width: number; height: number; combine?: 'replace' | 'merge' | 'subtract' }) => {
       const { paintedPx } = engines.applyMaskStrokes(
         this.projects, req.projectId, req.pageId, req.maskId, req.strokes, req.width, req.height, req.combine ?? 'merge', 'user',
@@ -290,8 +369,14 @@ export class ZenithBackend {
     ipcMain.handle(IPC.regionEdit, (_e, req: { projectId: string; pageId: string; op: RegionEditOp }) =>
       engines.applyRegionEdit(this.projects, req.projectId, req.pageId, req.op, 'user'),
     );
-    ipcMain.handle(IPC.effectsValidate, (_e, stack: { effects: unknown[] }) =>
-      engines.validateEffects(stack as never),
+    // P14-CP4 (S24 · E04 · C02 §6-ب): بوابة قناة التأثيرات المصعّدة — تستدعي
+    // المدقق النهائي مباشرة (validateEffectStackV2 من العقد المشترك) لا الغلاف:
+    // كليّة/مصنّفة/لا تقذف — effects=null ⇒ جواب مصنّف ok=false/STACK_NOT_ARRAY
+    // (كان TypeError خاماً — A02 ق1 · مقيس 29/29). الشكل {ok, errors} محفوظ بالبت
+    // للقناة القائمة + حقل issues الزائد يعبر IPC (توافق PropertiesPanel — أول
+    // مستدعٍ إنتاجي لها بعد CP3). `as never` مات — المدخل unknown أصلاً.
+    ipcMain.handle(IPC.effectsValidate, (_e, stack: unknown) =>
+      validateEffectStackV2(stack),
     );
     ipcMain.handle(IPC.contextEstimateTokens, (_e, text: string) => engines.estimateContextTokens(text));
 
@@ -319,6 +404,9 @@ export class ZenithBackend {
       const { db } = this.projects.openProject(proj.id);
       try {
         let applied = 0;
+        // P15 (C01-3أ · B06-ختم#2): ختم استيراد النصوص الشرطي — المصدر قارئ
+        // الإعدادات المتاح في الصنف نفسه (ipc.ts:138 — نفس صنف بوابة الإنفاق).
+        const digitPolicy = this.settings.get().digitPolicy ?? 'preserve';
         for (const e of payload.entries) {
           const page = (db.prepare(`SELECT * FROM pages WHERE chapter_id = ? ORDER BY sort_order`).all(payload.chapterId) as any[])
             .find((p) => p.sort_order === e.pageOrder - 1 || p.sort_order === e.pageOrder);
@@ -340,7 +428,8 @@ export class ZenithBackend {
             layerId,
             regionId: null,
             text: e.text,
-            style: { ...DEFAULT_TEXT_STYLE },
+            // P15 (C01-3أ · B06 §1): انتشار شرطي — الشكل الأمثل المقيس (الغياب ≡ preserve بالبت).
+            style: { ...DEFAULT_TEXT_STYLE, ...(digitPolicy !== 'preserve' ? { digitPolicy } : {}) },
             renderedAt: null,
           });
           applied++;
@@ -373,7 +462,11 @@ export class ZenithBackend {
       }
     });
     ipcMain.handle(IPC.historyApply, () => {
-      /* التراجع/الإعادة يجريان في Renderer عبر CommandStack ثم يُحفظ أثرهما هنا */
+      /* P18-R2 (قرار D4 — C01-DECISIONS): التراجع بين الجلسات يتم في الـRenderer عبر
+         استعادة المكدس من history:list عند openPage ثم undo الاعتيادي (CommandStack
+         يطبّق inverse على الحالة الحية ويُحفظ أثرها عبر pageUpdateState) — هذه القناة
+         تبقى للسجل التوثيقي فقط: لا مسار تطبيق مزدوج في main يكرر applyForward/
+         applyInverse (no-op مقصود، بلا تغيير سلوك). */
     });
 
     // المزودون
@@ -404,22 +497,28 @@ export class ZenithBackend {
 
     // المسارات
     ipcMain.handle(IPC.pipelineRun, async (_e, req) => {
-      await this.ensureShaper();
-      (this.pipelineRuntime as any).deps.shaper = this.shaper;
+      this.pipelineRuntime.setShaper(await this.ensureShaper(), this.fontRegistry ?? undefined);
       return this.pipelineRuntime.run(req);
     });
     ipcMain.handle(IPC.pipelineControl, (_e, jobId, action, stepId) =>
       this.pipelineRuntime.control(jobId, action, stepId),
     );
     ipcMain.handle(IPC.jobsList, (_e, projectId: string) => this.pipelineRuntime.listJobs(projectId));
+    // P19 (قائمة مراجعة المحرر): أحداث المهام للقراءة في مساحة التحرير —
+    // القارئ مباشرة من ProjectService (لا حالة أنابيب بين) والفشل المصنّف
+    // يصل الرندرر كما في سائر القنوات (PROJECT_NOT_FOUND من openProject).
+    ipcMain.handle(
+      IPC.jobsEvents,
+      (_e, projectId: string, opts?: { limit?: number }) =>
+        this.projects.listJobEvents(projectId, opts ?? {}),
+    );
 
     // الوكيل
     ipcMain.handle(IPC.agentCommand, async (_e, req) => {
       const parsed = parseAgentCommand(req.command);
       log('agent command', { intent: parsed.intent, scope: parsed.scope });
       // مراجعة R2: مسارات الوكيل تحتاج المشكّل أيضاً (لا pipelineRun وحده)
-      await this.ensureShaper();
-      (this.pipelineRuntime as any).deps.shaper = this.shaper;
+      this.pipelineRuntime.setShaper(await this.ensureShaper(), this.fontRegistry ?? undefined);
       const res = await this.agent.executeCommand(parsed, {
         projectId: req.projectId,
         chapterId: req.chapterId,
@@ -479,12 +578,51 @@ export class ZenithBackend {
                 return !(region?.locked && region.procStatus === 'pending' && region.editStatus === 'new');
               })
               .map((b) => {
-                const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
+                // P17-R1 · الموجة 1: طيّ undefined إلى null بنمط computeTextLayout.ts:155
+                // (توقيع الحلّال الموحد TextRegion | null — find وحدها تعيد undefined).
+                const region = b.regionId ? (regions.find((r) => r.id === b.regionId) ?? null) : null;
                 return {
                   name: b.id,
                   text: b.text,
-                  box: region?.bbox ?? (b.layerId ? this.projects.getLayers(db, page.id).find((l) => l.id === b.layerId)?.bbox : null) ?? { x: 40, y: 40, w: 300, h: 120 },
-                  style: b.style,
+                  // P17-R1 · الموجة 1 (D2) — إعادة توجيه حلّال التصدير إلى الحلّال
+                  // الموحد resolveTextBox (computeTextLayout.ts:73): كان البديل
+                  // هنا {40,40,300,120} بينما الأنابيب/المعاينة على 40%w×20%h —
+                  // أسوأ انزياح F4 مقيساً ومقفولاً في golden-box-lock.test.ts
+                  // (37 حالة × SHA مزدوج). بحث الطبقة مرة واحدة كما كان.
+                  box: resolveTextBox(
+                    region,
+                    b.layerId ? this.projects.getLayers(db, page.id).find((l) => l.id === b.layerId) : undefined,
+                    page,
+                  ),
+                  // P13-E06 (خيار-2): اشتقاق طازج للحشية المشتقة عند التصدير اليدوي —
+                  // نفس عقد runtime.export (لا حفظ quad في style — منع الطيّ التراكمي
+                  // H03/M10)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية — V10).
+                  // P20/ADR-0022 (مرآة موقع التصدير في runtime.ts حرفياً — درس
+                  // P19: fit≡export عبر التعبير نفسه): مسار الشكل = shapeProfile
+                  // (effectAwareProfile بالتناظر المضاد) + الحشية الخام user⊕effect؛
+                  // بلا مضلع: النمط كما هو بالبت (توافقية رجعية — V10). لا حفظ quad
+                  // في style (منع الطيّ التراكمي H03/M10 — عقد P13-E06 قائم).
+                  style: region && classifyRegionShape(region)
+                    ? ({
+                        ...b.style,
+                        padding: mergePad(
+                          (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 },
+                          effectPadOf(
+                            (b.style as { effects?: unknown }).effects != null
+                              && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
+                              ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                              : undefined,
+                          ),
+                        ),
+                        shapeProfile: effectAwareProfile(
+                          classifyRegionShape(region)!, region.bbox,
+                          (b.style as { effects?: unknown }).effects != null
+                            && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
+                            ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                            : undefined,
+                        ),
+                      } as typeof b.style)
+                    : b.style,
                 };
               }),
           });

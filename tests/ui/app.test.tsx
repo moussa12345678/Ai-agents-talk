@@ -14,6 +14,9 @@ const settings = {
   maxRequestsPerRun: null,
   defaultMode: 'editing' as const,
   devMockProvider: true,
+  // P15 (B01-خطر-3 · C05-S11): AppSettings اتحاد مغلق — المترجم يجرد الموك كما
+  // المتجر الحقيقي (كسر ترجمة إيجابي مقصود؛ نفس الالتزام الذي يحل store.ts:88-95).
+  digitPolicy: 'preserve' as const,
 };
 
 const noop = () => {};
@@ -34,6 +37,8 @@ const noop = () => {};
   pageGet: async () => ({ page: {}, layers: [], textBlocks: [], regions: [], masks: [] }),
   pageUpdateState: async () => {},
   textImport: async () => ({ applied: 0 }),
+  // P14-E05 (C04 §8-ب3): القناة صارت مستدعاة من PropertiesPanel (أول مستدعٍ إنتاجي)
+  effectsValidate: async () => ({ ok: true, errors: [] }),
   historyList: async () => [],
   historyApply: async () => {},
   providersList: async () => [],

@@ -2,7 +2,8 @@ name: Windows Build & Smoke
 on:
   push:
     # P20/PL3-056: كان الفرع العام pre-layer-3/** والـ PRs خارج التغطية — دُمج PR#1 بلا أي فحص Windows
-    branches: [main, 'layer-**', 'pre-layer-3/**']
+    # Stage-4/P02-A04: أضيف stage-4/** — بدونها لا يعمل Windows CI على دفعات المرحلة الرابعة إطلاقاً
+    branches: [main, 'layer-**', 'pre-layer-3/**', 'stage-4/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -32,9 +33,14 @@ jobs:
       - name: Launch smoke test (prefers packaged win-unpacked exe)
         run: powershell -ExecutionPolicy Bypass -File scripts/windows-smoke-test.ps1 -SkipInstall -SkipTests
         continue-on-error: false
+      # P22/NEW-22-CI-01: رفع المصنوع أفضل-جهد — حصة تخزين المصنوعات على الحساب استُهلكت
+      # (خطأ العدّاء الموثق: "Artifact storage quota has been hit" — التشغيلات #40-#47) فأحمرّت
+      # الوظيفة كلها رغم خضرة الاختبارات+التعبئة+الدخان. جوهر البوابة (بناء+اختبارات+دخان
+      # على عدّاء ويندوز حقيقي) لا يشمل تسليم المصنوع — التنقية أو ترقية التخزين قرار المالك.
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: zenith-windows-unpacked
           path: release/win-unpacked
           if-no-files-found: warn
+        continue-on-error: true

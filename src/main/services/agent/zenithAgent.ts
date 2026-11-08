@@ -12,10 +12,24 @@ import type { ParsedAgentCommand } from '@shared/contracts/ipc';
 import type { AiGateway } from '../ai/gateway';
 import { AiError } from '../ai/errors';
 import { ShapingService } from '../typesetting/shaping';
+import { FontRegistry } from '../typesetting/fontRegistry';
 import { TextLayoutEngine } from '../typesetting/layout';
+import { classifyRegionShape, MIN_READABLE_FONT_PX } from '@shared/typesetting/bubbleShape';
+// PHASE 14 (S17 · E02): إدراك الكومة في الملاءمة — بوابة العقد + effectAwareQuad.
+import { effectAwareProfile, effectPadOf, mergePad } from '@shared/typesetting/effectPad';
+import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
+import type { TextEffectStack } from '@shared/editor/ballon';
 import type { ProjectService } from '../projects/projectService';
 import * as engines from '../editor/engineDispatch';
-import { fitTextToBubble } from '../editor/regionOps';
+import { deriveDetectionPolygon } from '../editor/maskOps';
+// P15 (C01-11 · B07): خريطة language→script الموحدة — توحيد السطرين المتطابقين (DRY — B05-خطر-5).
+import { scriptOf } from '@shared/domain/script';
+// P18-R1 (wave-2 · D1/D5): الحلّال الموحد لصندوق النص (استيراد فقط — typesetting
+// مجمد) + بوابة توازن العوازل الاستشارية من domain/isolates.
+import { resolveTextBox } from '../typesetting/computeTextLayout';
+import { isolateBalance } from '@shared/domain/isolates';
+// P15 (F03-2/G04): fontTried يحمل مسارات مطلقة متغيرة بالآلة — basename للعرض.
+import { basename } from 'node:path';
 import { newId } from '../../db/database';
 
 export const MAX_OP_RETRIES = 2;
@@ -35,6 +49,8 @@ export class ZenithAgent {
   private state: AgentState = idleState();
   private currentJobId: string | null = null;
   private shaper: ShapingService | null = null;
+  /** PHASE 10 (S4-003): سجل الخطوط — يُنشأ كسولاً مع المحرك */
+  private fontRegistry: FontRegistry | null = null;
 
   constructor(
     private projects: ProjectService,
@@ -42,10 +58,21 @@ export class ZenithAgent {
     private pipelines: PipelineRunner,
     private fontsDir: string,
     private onStateChange: (s: AgentState) => void = () => {},
+    /** S4-016 (إغلاق PHASE 09): مصدر المشكّل المشترك (ipc) — الغائب = إنشاء
+     *  خاص (توافق رجعياً للاختبارات المباشرة). */
+    private ensureShaper?: () => Promise<ShapingService>,
   ) {}
 
   getState(): AgentState {
     return { ...this.state };
+  }
+
+  /** S4-016: مشكّل واحد مشترك عبر الحقن إن توفر — وإلا إنشاء خاص (اختبارات).
+   *  PHASE 10: إنشاء خاص يمر عبر التسجيل (المسار الافتراضي من سجله). */
+  private async acquireShaper(): Promise<ShapingService> {
+    return this.ensureShaper
+      ? this.ensureShaper()
+      : ShapingService.create((this.fontRegistry ??= FontRegistry.create(this.fontsDir)).defaultFontPath());
   }
 
   setAutonomy(level: AutonomyLevel): AgentState {
@@ -166,9 +193,12 @@ export class ZenithAgent {
                     pageId,
                     type: r.type,
                     bbox,
-                    polygon: null,
+                    // PHASE 13 (D05/E04): مضلع اصطناعي 24 رأساً حول bbox — نفس
+                    // عقد runtime.detect (مولد موحد في maskOps — J01).
+                    polygon: deriveDetectionPolygon(bbox),
                     direction: r.language === 'ar' ? 'rtl' : 'ltr',
-                    script: r.language === 'ar' ? 'arabic' : r.language === 'en' ? 'latin' : 'cjk',
+                    // P15 (C01-11): scriptOf النقية — نفس مصدر الحقيقة الواحد للأنبوب والوكيل.
+                    script: scriptOf(r.language),
                     orientation: r.orientation,
                     language: r.language,
                     bubbleId: null,
@@ -211,29 +241,47 @@ export class ZenithAgent {
       case 'fix-formatting': {
         this.patch({ running: true, task: 'typesetting', phase: 'EXECUTE' });
         try {
-          if (!this.shaper) this.shaper = await ShapingService.create(`${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
-          const engine = new TextLayoutEngine(this.shaper, `${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
+          if (!this.shaper) this.shaper = await this.acquireShaper();
+          // PHASE 10 (S4-003): التسجيل يحل fontFamily لكل كتلة داخل layout()
+          const registry = this.fontRegistry ??= FontRegistry.create(this.fontsDir);
+          const engine = new TextLayoutEngine(this.shaper, registry.defaultFontPath(), registry);
           const pages = this.scopePages(projectId, ctx, parsed.scope);
           for (const pageId of pages) {
             const { db } = this.projects.openProject(projectId);
             try {
               const blocks = this.projects.getTextBlocks(db, pageId);
               const page = this.projects.getPageById(db, pageId);
+              // P18-R1 (wave-2): الطبقات مرة لكل صفحة بجوار جلب blocks/page — للحلّال الموحد
+              const layers = this.projects.getLayers(db, pageId);
               for (const b of blocks) {
                 const region = b.regionId ? this.getRegion(db, b.regionId) : null;
-                const box = region?.bbox ?? { x: 40, y: 40, w: (page?.width ?? 800) * 0.4, h: (page?.height ?? 1200) * 0.2 };
-                const res = await engine.layout(b.text, { w: box.w, h: box.h }, {
-                  fontSize: b.style.fontSize,
-                  minFontSize: b.style.minFontSize,
-                  lineHeight: b.style.lineHeight,
-                  align: b.style.align,
-                  direction: b.style.direction,
-                  autofit: b.style.autofit,
-                });
+                // P18-R1 (wave-2 · ADR-0019 §5): توحيد الحلّال — كتلة بلا region لها layer.bbox
+                // (إغلاق فجوة H05-M2)؛ بدائل null-page القائمة 800/1200 محفوظة بالبت
+                const layer = b.layerId ? layers.find((l) => l.id === b.layerId) : undefined;
+                const box = resolveTextBox(region, layer, page ?? { width: 800, height: 1200 });
+                // STAGE 04 · PHASE 05: النموذج الموحد — الناتج مصنَّف (ok/empty/invalid)
+                const res = await engine.layout(b.text, { w: box.w, h: box.h }, b.style);
+                if (res.kind === 'empty') continue; // NEW-03-02: فقاعة فارغة — لا تصغير ولا حفظ
+                if (res.kind === 'invalid') {
+                  // NEW-03-01/03: مدخل فاسد — صف مراجعة صريح لا جواب صامت
+                  this.patch({
+                    reviewQueue: [...this.state.reviewQueue, {
+                      pageId,
+                      reason: `كتلة نص بمدخلات غير صالحة (${res.issues.map((i) => i.code).join(', ')})`,
+                    }],
+                  });
+                  continue;
+                }
                 const style = { ...b.style, fontSize: res.fontSize };
                 this.projects.upsertTextBlock(db, { ...b, style, renderedAt: new Date().toISOString() });
                 if (res.overflow) {
                   this.patch({ reviewQueue: [...this.state.reviewQueue, { pageId, reason: 'نص يفيض عن الفقاعة حتى بأصغر حجم' }] });
+                }
+                // P18-R1 (wave-2 · D5): توازن العوازل — صف مراجعة استشاري غير حاجب
+                // بنمط علم الفيض القائم (X9a سلوك معرَّف لا رفض)
+                const bal = isolateBalance(typeof b.text === 'string' ? b.text : '');
+                if (!bal.balanced && bal.advisories) {
+                  this.patch({ reviewQueue: [...this.state.reviewQueue, { pageId, reason: bal.advisories.map((a) => a.message).join('؛') }] });
                 }
               }
               this.patch({ currentPageId: pageId, completedOps: this.state.completedOps + 1, phase: 'VERIFY' });
@@ -320,7 +368,7 @@ export class ZenithAgent {
       }
       case 'bubble-fit': {
         if (!ctx.pageId) return { note: 'حدد صفحة ومنطقة أولاً.' };
-        if (!this.shaper) this.shaper = await ShapingService.create(`${this.fontsDir}/NotoNaskhArabic-VF.ttf`);
+        if (!this.shaper) this.shaper = await this.acquireShaper();
         const { db } = this.projects.openProject(projectId);
         try {
           const blocks = this.projects.getTextBlocks(db, ctx.pageId);
@@ -329,16 +377,117 @@ export class ZenithAgent {
           const region = regions.find((r) => r.id === regionId);
           const block = blocks.find((b) => b.regionId === regionId) ?? blocks[0];
           if (!region || !block) return { note: 'لا نص/منطقة للملاءمة.' };
-          const polygon = region.polygon && region.polygon.length >= 3
-            ? region.polygon
-            : [[region.bbox.x, region.bbox.y], [region.bbox.x + region.bbox.w, region.bbox.y], [region.bbox.x + region.bbox.w, region.bbox.y + region.bbox.h], [region.bbox.x, region.bbox.y + region.bbox.h]];
-          const fit = await fitTextToBubble(async (text: string, fontSize: number) => {
-            const run = await this.shaper!.shape(text, { sizePx: fontSize, direction: 'rtl' });
-            return { width: run.width, height: fontSize * 1.6 };
-          }, { text: block.text, box: region.bbox, minFontSize: 8, maxFontSize: block.style.fontSize, direction: 'rtl', margin: 4 });
-          void polygon;
+          // PHASE 11 — تقارب مسار الوكيل على المحرك الواحد (PL3-095/P09-A09-D3):
+          // كانت الملاءمة تقيس بمخزن واحد اتجاه 'rtl' صلب بلا نمط الكتلة (عائلة/
+          // ميزات/محاور/سلسلة احتياط) وبـ lineHeight 1.6 صلبة وبانهيار الفقرات —
+          // كل مسارات الانحراف الأربعة. الآن: engine.layout بالنمط الكامل.
+          // PHASE 12 (P12-F05/B03 §4-5): إحلال margin اليدوي بpadding عبر النمط —
+          // يغلق «انحراف الإحداثين» (ملاءمة على inner مقابل تصدير على bbox الكامل):
+          // ww/wh من المحرك نفسه، وpadding يُثبَّت في صف الكتلة فيتطابق الحفظ/التصدير.
+          const registry = this.fontRegistry ??= FontRegistry.create(this.fontsDir);
+          const engine = new TextLayoutEngine(this.shaper, registry.defaultFontPath(), registry);
+          // PHASE 13 (C01-1/E02): المنطقة القابلة للكتابة من هندسة inscribed —
+          // المضلع (المشتق عند الكشف — D05) يُحوّل حشيةً رباعية محسوبة داخل
+          // bbox فيُمرر للمحرك كpadding (صفر تعديل محرك — برهان E01 57/57).
+          // بلا مضلع: هوية P12 بالبت (userPad الافتراضي كما هو — كناري agent:272).
+          // الفاسد يُعلن SHAPE_INVALID ويسقط bbox كنسياً (إعلان لا توقف — F06).
+          const userPad: import('@shared/typesetting/model').Padding =
+            (block.style as { padding?: import('@shared/typesetting/model').Padding }).padding ??
+            { top: 4, right: 4, bottom: 4, left: 4 };
+          const shape = classifyRegionShape(region);
+          const badShape = region.polygon !== null && shape === null;
+          // P14-CP4 (S17 · C03 §4 · E02): إدراك الكومة في اشتقاق الرباعية — بوابة
+          // العقد ثم effectAwareQuad (بلا كومة ∨ محايدة ⇒ تعبير P13 حرفياً — كناري
+          // agent:272 لا يتحرك: نفس النداء بمفتاح الكاش نفسه)؛ الفاسدة ⇒ undefined
+          // + علم EFFECTS_INVALID أدناه (رسم بلا تأثيرات — إعلان لا توقف).
+          const rawStack = (block.style as { effects?: unknown }).effects;
+          const stackVerdict = rawStack == null ? null : validateEffectStackV2(rawStack);
+          const stack = rawStack != null && stackVerdict?.ok ? (rawStack as TextEffectStack) : undefined;
+          // P20/ADR-0022 (widthAtY): الشكل بياناتً في shapeProfile نسبياً للصندوق
+          // (صندوق النداء ≡ region.bbox أبعاداً وأصلاً) والحشية الخام user⊕effect
+          // (mergePad: كومة صفرية ⇒ userPad بالمرجع)؛ المحرك يلف بالبانديات السطرية
+          // الموسّطة ويسترد الأفق المقيس. بلا شكل: userPad بالبت (توافقية رجعية).
+          const pad: import('@shared/typesetting/model').Padding =
+            shape ? mergePad(userPad, effectPadOf(stack)) : userPad;
+          const profile20 = shape ? effectAwareProfile(shape, region.bbox, stack) : undefined;
+          // PHASE 13 (C03): أرضية القراءة 10 عالمياً — بدل 8 الصمّاء (تغلق فجوة
+          // fit@8/export@10 — S4-018) مع احترام أرضية أشد من نمط الكتلة (G02 it-3).
+          const floor = Math.max(block.style.minFontSize ?? 0, MIN_READABLE_FONT_PX);
+          const res = await engine.layout(block.text, { w: region.bbox.w, h: region.bbox.h }, {
+            ...block.style,
+            padding: pad,
+            shapeProfile: profile20 ?? undefined,
+            minFontSize: floor,
+            fontSize: block.style.fontSize,
+          });
+          if (res.kind === 'empty') return { note: 'فقاعة فارغة — لا ملاءمة ولا حفظ (NEW-03-02).' };
+          if (res.kind === 'invalid') {
+            this.patch({
+              reviewQueue: [...this.state.reviewQueue, {
+                pageId: ctx.pageId,
+                reason: `ملاءمة بمدخلات غير صالحة (${res.issues.map((i) => i.code).join(', ')})`,
+              }],
+            });
+            return { note: `ملاءمة مرفوضة: ${res.issues.map((i) => i.code).join(', ')}` };
+          }
+          // P12-F05: النسب على الشريط الكتابي (ww/wh — لا inner اليدوي) والحبر
+          // الصادق: visualOverflow يفجّر المراجعة (القصّ غير مشروط عند bbox — B06)،
+          // وrequiredScale يغطي الحبر كاملاً (inkHeight من inkBottomPx − pad.top).
+          // P13: pad هنا هو الفعّال (المشتق عند الشكل) فالفيض يقاس على الشريط
+          // الحقيقي للمنطقة — إغلاق هروب 115.9px خارج المنحنى (A06).
+          const ww = region.bbox.w - pad.left - pad.right;
+          const wh = region.bbox.h - pad.top - pad.bottom;
+          const wRatio = Math.max(0, ...res.lines.map((l) => l.width)) / Math.max(1, ww);
+          const hRatio = res.heightPx / Math.max(1, wh);
+          const inkRatio =
+            res.inkBottomPx !== undefined ? (res.inkBottomPx - pad.top) / Math.max(1, wh) : hRatio;
+          const fit = {
+            fontSize: res.fontSize,
+            fits: !res.overflow && res.visualOverflow !== true,
+            requiredScale: Math.max(1, wRatio, hRatio, inkRatio),
+            emergencyBreaks: res.emergencyBreaks === true,
+          };
           const beforeSize = block.style.fontSize;
-          this.projects.upsertTextBlock(db, { ...block, style: { ...block.style, fontSize: fit.fontSize } });
+          // P13-C05/E02: أعلام المراجعة الأربعة بأنواع موحدة (قوالب عربية مغلقة):
+          // OVERFLOW_GEO (فيض هندسي على الشريط المشتق) · OVERFLOW_INK (حبري —
+          // visualOverflow) · FLOOR_REACHED (استنفاد الملاءمة عند الأرضية) ·
+          // SHAPE_INVALID (مضلع فاسد — قبل كل شيء). إعلان لا توقف في كل الأحوال.
+          const flags: string[] = [];
+          if (badShape) flags.push(`SHAPE_INVALID:منطقة ${regionId}: مضلع فاسد — سقطت الملاءمة إلى bbox`);
+          // P14-CP4 (E02 §2-ب): العضو الخامس — كومة فاسدة سقطت كلياً (غير مشروط
+          // بـ!fit.fits — بنمط SHAPE_INVALID: إعلان دائماً لا يوقف).
+          if (rawStack != null && stackVerdict != null && !stackVerdict.ok) {
+            flags.push(`EFFECTS_INVALID:منطقة ${regionId}: سقطت كومة التأثيرات كلياً (${stackVerdict.issues[0]?.code ?? 'EFFECTS_ELEMENT_INVALID'} — ${stackVerdict.errors[0] ?? 'كومة غير صالحة'}) — رُسم النص بلا أي تأثير`);
+          }
+          // P15 (C01-9 · B04-ج · F03/G04): استهلاك res.tofu في الوكيل — علم السبب
+          // فوق بوق الأنبوب (يغلق فجوة التوفو الصامت في قناة الوكيل — B04-خطر-8).
+          // نطاق الكشف Han+Kana حصراً (Hangul مستثنى — إنذار كاذب بعد إضافة SC)؛
+          // fontTried بbasename لا المسار المطلق (F03-2)؛ tofuCount غليفات (F03-3).
+          if (res.tofu) {
+            const cjk = res.tofu.codepoints.filter(
+              (c) => (c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3040 && c <= 0x30ff),
+            );
+            if (cjk.length > 0) {
+              flags.push(`CJK_FONT_MISSING:منطقة ${regionId}: CJK بلا خط في السلسلة (جرّب: ${res.tofu.fontTried.map((f) => basename(f)).join('، ')}) — سيرسم ${res.tofu.count} توفو؛ أضف خطاً صينياً`);
+            }
+          }
+          if (!fit.fits) {
+            if (res.overflow) flags.push(`OVERFLOW_GEO:منطقة ${regionId}: النص يجاوز الشريط الكتابي المشتق (تكبير ×${fit.requiredScale.toFixed(3)})`);
+            if (res.visualOverflow === true) flags.push(`OVERFLOW_INK:منطقة ${regionId}: الحبر يجاوز الشريط (inkBottomPx=${res.inkBottomPx?.toFixed(1) ?? '؟'}px) — القصص شبكة أمان عند bbox (ADR-0014)`);
+            if (fit.fontSize <= floor) flags.push(`FLOOR_REACHED:منطقة ${regionId}: وصلت أرضية القراءة (${floor}px) والنص لا يلائم — يتطلب مراجعة بشرية`);
+          }
+          if (flags.length > 0) {
+            this.patch({
+              reviewQueue: [...this.state.reviewQueue, ...flags.map((reason) => ({ pageId: ctx.pageId!, reason }))],
+            });
+          }
+          this.projects.upsertTextBlock(db, {
+            ...block,
+            // P13-E06 (خيار-2): يُحفظ userPad فقط لا الحشية المشتقة — منعاً للطيّ
+            // التراكمي (ملاءمة تلو ملاءمة كانت ستقرأ quad السابق كuserPad —
+            // كاشف H03/M10)؛ التصدير يشتق طازجاً من polygon نفسه (نفس القيم).
+            style: { ...block.style, fontSize: fit.fontSize, padding: userPad } as typeof block.style,
+          });
           // P23/V4: أثر تراجع لملاءمة الفقاعة (كان يكتب بلا سجل)
           this.projects.addHistory(db, {
             projectId, pageId: ctx.pageId,
@@ -347,7 +496,9 @@ export class ZenithAgent {
             label: `ملاءمة فقاعة (${beforeSize}→${fit.fontSize})`, actor: 'agent', providerId: null,
             ts: Date.now(), revision: (db.prepare(`SELECT COALESCE(MAX(revision), 0) r FROM history`).get() as any).r + 1,
           });
-          return { note: `ملاءمة الفقاعة: الحجم ${fit.fontSize} (${fit.fits ? 'يلائم' : `يحتاج تكبير ×${fit.requiredScale}`}).` };
+          return {
+            note: `ملاءمة الفقاعة: الحجم ${fit.fontSize} (${fit.fits ? 'يلائم' : `يحتاج تكبير ×${fit.requiredScale.toFixed(3)}`})${fit.emergencyBreaks ? ' — بكسر طارئ للكلمات الطويلة' : ''}${shape ? ' — هندسة inscribed' : ''}.${flags.length > 0 ? ` (${flags.length} تنبيه${flags.length > 1 ? 'ات' : ''} مراجعة)` : ''}`,
+          };
         } finally {
           db.close();
         }

@@ -4,7 +4,7 @@
 // + كشف الجوف المسطح (تعبئة تقليدية صفر-AI) + تخطيط تقطيع الإصلاح السحابي.
 // قاعدة صارمة: المسارات التقليدية لا تستدعي أي API إطلاقاً (شرط المستخدم P16).
 
-import type { BBox } from '@shared/domain/types';
+import type { BBox, SpeechBubble, TextRegion } from '@shared/domain/types';
 import type { InpaintTilePlan, MaskCombineOp, MaskStroke } from '@shared/editor/ballon';
 
 export interface MaskBuffer {
@@ -414,4 +414,126 @@ export function planInpaintTiles(
   }
   tiles.sort((a, b) => b.maskPixels - a.maskPixels);
   return tiles;
+}
+
+// P12-C07/G06 — مُرحَّلة من regionOps.ts (تقاعد المرحلة 12: صفر مستدعٍ إنتاجي بعد تقارن P11)
+// هندسة فقاعة تقليدية صفر-AI؛ مرشحة للوصل في خطوة الكشف (PERCEPTION_PARITY A2/D1).
+
+function polygonBBox(polygon: number[][]): BBox {
+  const xs = polygon.map((p) => p[0]!);
+  const ys = polygon.map((p) => p[1]!);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+}
+
+/** نسبة تقاطع منطقة مع فقاعة (تطبيع على مساحة المنطقة — مواصفة سلوكية هندسية) */
+export function coverageRatio(region: BBox, bubblePolygon: number[][]): number {
+  const bb = polygonBBox(bubblePolygon);
+  const ix = Math.max(0, Math.min(region.x + region.w, bb.x + bb.w) - Math.max(region.x, bb.x));
+  const iy = Math.max(0, Math.min(region.y + region.h, bb.y + bb.h) - Math.max(region.y, bb.y));
+  const inter = ix * iy;
+  const regionArea = Math.max(1, region.w * region.h);
+  return inter / regionArea;
+}
+
+/**
+ * إسناد المناطق إلى أفضل فقاعة هندسياً.
+ * يعيد خريطة regionId → bubbleId مع مراعاة عتبة تغطية دنيا (غير المطابقة تبقى بلا فقاعة).
+ */
+export function associateRegionsToBubbles(
+  regions: Pick<TextRegion, 'id' | 'bbox' | 'bubbleId' | 'locked'>[],
+  bubbles: SpeechBubble[],
+  minCoverage = 0.4,
+): Map<string, string | null> {
+  const result = new Map<string, string | null>();
+  for (const r of regions) {
+    // القفل قرار مستخدم: لا يُمس (قاعدة أقفال المستخدم غير قابلة للتجاوز)
+    if (r.locked) {
+      result.set(r.id, r.bubbleId);
+      continue;
+    }
+    let best: { id: string; ratio: number } | null = null;
+    for (const b of bubbles) {
+      const ratio = coverageRatio(r.bbox, b.polygon);
+      if (!best || ratio > best.ratio) best = { id: b.id, ratio };
+    }
+    result.set(r.id, best && best.ratio >= minCoverage ? best.id : null);
+  }
+  return result;
+}
+
+/** استخراج منطقة فقاعة تقليدياً: أكبر جوف لون-موحد يحتوي نقطة البذرة (صفر AI) */
+export function extractBubbleRegion(
+  image: { width: number; height: number; rgba: Uint8Array },
+  seed: { x: number; y: number },
+  tolerance = 24,
+): number[][] | null {
+  const { width, height, rgba } = image;
+  const sx = Math.round(seed.x);
+  const sy = Math.round(seed.y);
+  if (sx < 0 || sy < 0 || sx >= width || sy >= height) return null;
+  const base = (sy * width + sx) * 4;
+  const br = rgba[base]!;
+  const bg = rgba[base + 1]!;
+  const bb = rgba[base + 2]!;
+  const tolSq = tolerance * tolerance * 3;
+  const visited = new Uint8Array(width * height);
+  const stack: [number, number][] = [[sx, sy]];
+  let minX = sx;
+  let maxX = sx;
+  let minY = sy;
+  let maxY = sy;
+  let count = 0;
+  while (stack.length > 0) {
+    const [x, y] = stack.pop()!;
+    if (x < 0 || y < 0 || x >= width || y >= height) continue;
+    const idx = y * width + x;
+    if (visited[idx]) continue;
+    const i = idx * 4;
+    const dr = rgba[i]! - br;
+    const dg = rgba[i + 1]! - bg;
+    const db = rgba[i + 2]! - bb;
+    if (dr * dr + dg * dg + db * db > tolSq) continue;
+    visited[idx] = 1;
+    count++;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+  }
+  if (count < 32) return null; // جوف ضئيل جداً — ليس فقاعة (عتبة سلوكية)
+  return [
+    [minX, minY],
+    [maxX, minY],
+    [maxX, maxY],
+    [minX, maxY],
+  ];
+}
+
+/** STAGE 04 · PHASE 13 — ثوابت المضلع الاصطناعي عند الكشف (H06: رقمان سحريان رُفعا):
+ *  الكشف النصي (mock/openaiCompat) لا يعيد شكلاً (B02: عقد DetectedRegion بلا
+ *  polygon) فتُشتق فقاعة تقديرية قطعية حول bbox في بكسل الصفحة مباشرة (بلا
+ *  تحويل نسب — D05: المسار الحقيقي عبر extractBubbleRegion يكسر عزل خطوة
+ *  الكشف النصية ويولّد مستطيلاً لا كنتوراً — قرار 13: تقدير أول موثق، الترقية
+ *  عند كشف شكلي حقيقي في 14+). عامل 0.98 يترك هامش حبر آمن داخل المنحنى
+ *  (J04: 0.995 يشتري +1.53% فقط ويكسر دبوس F05 — يبقى 0.98). */
+export const DETECTION_POLYGON_VERTICES = 24;
+export const DETECTION_POLYGON_SHRINK = 0.98;
+
+/** مضلع فقاعة اصطناعي حول bbox (كشف 13): قطع ناقص بـ24 رأساً ببكسل الصفحة —
+ *  يمر بوابة validatePolygon الكاملة عند الاستهلاك (bubbleShape) ويسقط
+ *  bbox كنسياً إن غاب. حتمي بتّياً (زوايا ثابتة). */
+export function deriveDetectionPolygon(bbox: BBox): number[][] {
+  const cx = bbox.x + bbox.w / 2;
+  const cy = bbox.y + bbox.h / 2;
+  const rx = (bbox.w / 2) * DETECTION_POLYGON_SHRINK;
+  const ry = (bbox.h / 2) * DETECTION_POLYGON_SHRINK;
+  const pts: number[][] = [];
+  for (let i = 0; i < DETECTION_POLYGON_VERTICES; i++) {
+    const t = (2 * Math.PI * i) / DETECTION_POLYGON_VERTICES;
+    pts.push([+(cx + rx * Math.cos(t)).toFixed(3), +(cy + ry * Math.sin(t)).toFixed(3)]);
+  }
+  return pts;
 }

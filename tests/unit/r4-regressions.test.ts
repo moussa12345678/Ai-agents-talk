@@ -1,7 +1,7 @@
 // اختبارات انحدار مراجعة R4 — الأرقام الهندية، الفجوات بين runs، الأقواس، المحاذاة (PHASE 22)
 import { describe, expect, it } from 'vitest';
 import { ShapingService } from '@main/services/typesetting/shaping';
-import { TextLayoutEngine } from '@main/services/typesetting/layout';
+import { TextLayoutEngine, unwrapOk } from '@main/services/typesetting/layout';
 import { splitRuns, visualRuns } from '@main/services/typesetting/bidi';
 import { NASKH } from '../helpers/context';
 
@@ -27,9 +27,9 @@ describe('R4 regressions — direction enforcement (setDirection)', () => {
     expect(ltr.glyphs.map((g) => g.cluster)).toEqual([0, 1, 2]); // a→b→c بصرياً
     // عبر المحرك كاملاً: segment اللاتيني داخل جملة عربية يبقى بترتيبه
     const engine = new TextLayoutEngine(shaper, NASKH);
-    const result = await engine.layout('نص hello هنا', { w: 400, h: 80 }, {
+    const result = unwrapOk(await engine.layout('نص hello هنا', { w: 400, h: 80 }, {
       fontSize: 20, minFontSize: 10, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: true,
-    });
+    }));
     const ltrSeg = result.lines[0]!.segments.find((s) => s.dir === 'ltr');
     expect(ltrSeg).toBeTruthy();
     const ltrGlyphs = result.lines[0]!.glyphs.filter((g) => g.x >= ltrSeg!.x && g.x < ltrSeg!.x + ltrSeg!.width);
@@ -69,9 +69,9 @@ describe('R4 regressions — layout align & gaps', () => {
   it('محاذاة start في RTL تلاصق الحافة اليمنى للصندوق (توكيد قوي)', async () => {
     const shaper = await ShapingService.create(NASKH);
     const engine = new TextLayoutEngine(shaper, NASKH);
-    const result = await engine.layout('نص محاذاة', { w: 300, h: 80 }, {
+    const result = unwrapOk(await engine.layout('نص محاذاة', { w: 300, h: 80 }, {
       fontSize: 20, minFontSize: 10, lineHeight: 1.5, align: 'start', direction: 'rtl', autofit: true,
-    });
+    }));
     const line = result.lines[0]!;
     // أقصى يمين الحبر + تقدم آخر غليف يجب أن يلامس 300 (ضمن تسامح)
     const maxRight = Math.max(...line.glyphs.map((g) => g.x + g.advance));
@@ -86,9 +86,9 @@ describe('R4 regressions — layout align & gaps', () => {
   it('جملة مختلطة كاملة عبر المحرك: حبر بلا تداخل عند حدود runs', async () => {
     const shaper = await ShapingService.create(NASKH);
     const engine = new TextLayoutEngine(shaper, NASKH);
-    const result = await engine.layout('الصفحة ٣٤ تحتوي نصاً مكتوباً بالعربية مع كلمة hello وأرقام 45', { w: 400, h: 160 }, {
+    const result = unwrapOk(await engine.layout('الصفحة ٣٤ تحتوي نصاً مكتوباً بالعربية مع كلمة hello وأرقام 45', { w: 400, h: 160 }, {
       fontSize: 22, minFontSize: 12, lineHeight: 1.7, align: 'center', direction: 'rtl', autofit: true,
-    });
+    }));
     expect(result.overflow).toBe(false);
     expect(result.lines.length).toBeGreaterThanOrEqual(2);
     // كل غليف له تقدم موجب (لا غليفات صفرية تشير لفشل تشكيل)

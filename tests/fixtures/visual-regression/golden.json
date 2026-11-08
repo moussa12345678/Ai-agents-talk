@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "generatedAt": "P20-R2 fixed-stamp: deterministic regeneration (no live clock)",
+  "cases": {
+    "T3-43": {
+      "svgBytes": 111388,
+      "svgSha256": "e0a65b34adf85e47e8e5ca422f75e408ea398145bb36107ee1081ddfe25f0756",
+      "glyphCount": 66,
+      "firstGlyph": [
+        5,
+        25.66
+      ],
+      "rasterSha256": "2acdea4233f75b406e2e394eb0fb44c9d8d20daa9804be5c7d433b48bfa0892e",
+      "rasterBytes": 5866
+    },
+    "T3-49": {
+      "svgBytes": 59113,
+      "svgSha256": "fd38065ee4f283cb6139df9d0c4e4683e87a14bdddce47d1957b042fd479d4da",
+      "glyphCount": 38,
+      "firstGlyph": [
+        7,
+        21.38
+      ],
+      "rasterSha256": "df59a30c1746076747ce31de2bf9769dacf457b2b6375dabde43ef615c3929cc",
+      "rasterBytes": 3166
+    },
+    "T3-50": {
+      "svgBytes": 97861,
+      "svgSha256": "5e0c44d106916ad42ca739ee16996581aacc8e6f12ad2b06e252eb589bb787dd",
+      "glyphCount": 61,
+      "firstGlyph": [
+        21,
+        27.38
+      ]
+    },
+    "T3-51": {
+      "svgBytes": 129133,
+      "svgSha256": "62c0014f3ea1a63c87842a172f4c92f0f2cde67b4bd09497a8550993c7d65deb",
+      "glyphCount": 84,
+      "firstGlyph": [
+        20.24,
+        33.47
+      ],
+      "rasterSha256": "4e1a2dd82cdac3fa6daa3cd12c9a9f8338c5a1f6c9d1d1097f53638db7dbef3d",
+      "rasterBytes": 2485
+    },
+    "T3-52": {
+      "svgBytes": 331583,
+      "svgSha256": "00e3a75e0c21932ef705ee411e1f8957e7c0b38f0029e9ca7b523888981c92a6",
+      "glyphCount": 224,
+      "firstGlyph": [
+        9.99,
+        26.19
+      ]
+    },
+    "T3-53": {
+      "svgBytes": 125940,
+      "svgSha256": "cf7d0406e28e28c0b0ffed551e3652a785030d76fddcde71bdec2594c60a7987",
+      "glyphCount": 79,
+      "firstGlyph": [
+        45.17,
+        46.38
+      ],
+      "rasterSha256": "e213a4e12461b054811320d4430f246b0bc2187a040c5ec192b01dfdfe2d0a54",
+      "rasterBytes": 3752
+    },
+    "T3-54": {
+      "svgBytes": 92984,
+      "svgSha256": "212be2e02ab6940359acfc607862f2d9f32f0ade81e59c763fb432a7f79478bb",
+      "glyphCount": 59,
+      "firstGlyph": [
+        21.99,
+        18.19
+      ]
+    },
+    "T3-55": {
+      "svgBytes": 40925,
+      "svgSha256": "b53e33c8b4fa6b3bbca1e02918ba6c13ccae2e3a48eb79fea1504b4605c979fb",
+      "glyphCount": 22,
+      "firstGlyph": [
+        84,
+        76.38
+      ]
+    },
+    "T3-56": {
+      "svgBytes": 57464,
+      "svgSha256": "e181bee3a4706090e3a240fefbb546569d2aefe16aae8227a649fab3daf031ac",
+      "glyphCount": 32,
+      "firstGlyph": [
+        30.1,
+        43.1
+      ]
+    },
+    "T1-19@layout": {
+      "svgBytes": 11783,
+      "svgSha256": "4417bff594d0f585c80c9da14c949b3053b79df388e699644334aa377b597add",
+      "glyphCount": 6,
+      "firstGlyph": [
+        140,
+        21.38
+      ]
+    },
+    "T1-20@layout": {
+      "svgBytes": 11783,
+      "svgSha256": "0d1d68515b144d5c52cc0ffa5975c9b6add303d33c106e78fb661c085d53969d",
+      "glyphCount": 6,
+      "firstGlyph": [
+        140,
+        21.38
+      ]
+    },
+    "T1-21@layout": {
+      "svgBytes": 22039,
+      "svgSha256": "a46bd9489717459ae7a785749b8e040feaa60465fc0b23de1b681201abc85d4b",
+      "glyphCount": 15,
+      "firstGlyph": [
+        78,
+        21.38
+      ],
+      "rasterSha256": "d3944b0c740dddbe7c013b4c39e93223530f2a55f7397d394ba7f8f07d4677e8",
+      "rasterBytes": 694
+    },
+    "T1-22@layout": {
+      "svgBytes": 22214,
+      "svgSha256": "35b5913a1eb7c30a30ce9245e3d74dcba05534196462b8d99d5e35f0ab74e39d",
+      "glyphCount": 18,
+      "firstGlyph": [
+        69,
+        26.38
+      ]
+    },
+    "T1-23@layout": {
+      "svgBytes": 42837,
+      "svgSha256": "ab729d72efd3918400250c444e88918a4268d3bfdae2f52023d080727635e756",
+      "glyphCount": 25,
+      "firstGlyph": [
+        32,
+        21.38
+      ]
+    },
+    "T1-24@layout": {
+      "svgBytes": 16818,
+      "svgSha256": "536cd646a4e5aa158e84540108a8aa546321dd11dff3de2f263c4879d4b0e4f2",
+      "glyphCount": 15,
+      "firstGlyph": [
+        105,
+        21.38
+      ]
+    },
+    "T1-25@layout": {
+      "svgBytes": 69328,
+      "svgSha256": "fa9ffc62aa784371848d069265ee459bd53bd9135032b45cf1d25fe6e2f12a18",
+      "glyphCount": 43,
+      "firstGlyph": [
+        20,
+        21.38
+      ]
+    }
+  }
+}
