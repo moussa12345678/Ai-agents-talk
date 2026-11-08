@@ -269,13 +269,19 @@ describe('ZenithAgent — PHASE 11: تقارب ملاءمة الفقاعة عل�
     // الكشف يزرع مضلعاً اصطناعياً (D05) فالشريط الكتابي = bbox − الحشية
     // المشتقة (لا inner اليدوي −8)، والأرضية 10 (C03). التقارب نفسه:
     // حجم الوكيل المثبَّت = حجم المحرك المباشر على نفس المدخلات بالضبط.
-    const { classifyRegionShape, inscribedPadding, MIN_READABLE_FONT_PX } =
+    // P20/ADR-0022 (إعادة قفل المرآة): الوكيل يمر الشكل بياناتً في shapeProfile
+    // والحشية الخام user⊕effect — النداء المباشر يطابق تعبيره الجديد حرفياً
+    // (effectAwareProfile بلا كومة ⇒ الشكل الخام؛ mergePad بZERO ⇒ userPad بالمرجع).
+    const { classifyRegionShape, MIN_READABLE_FONT_PX } =
       await import('@shared/typesetting/bubbleShape');
+    const { effectAwareProfile, effectPadOf, mergePad } =
+      await import('@shared/typesetting/effectPad');
     const shape = classifyRegionShape(region);
     const userPad = { top: 4, right: 4, bottom: 4, left: 4 };
-    const pad = shape ? inscribedPadding(shape, region.bbox, { userPad }) : userPad;
+    const pad = shape ? mergePad(userPad, effectPadOf(undefined)) : userPad;
+    const profile = shape ? effectAwareProfile(shape, region.bbox, undefined) : undefined;
     const floor = Math.max(blockStyle.minFontSize ?? 0, MIN_READABLE_FONT_PX);
-    const direct = unwrapOk(await engine.layout(mixedText, { w: region.bbox.w, h: region.bbox.h }, { ...blockStyle, padding: pad, minFontSize: floor, fontSize: 40 }));
+    const direct = unwrapOk(await engine.layout(mixedText, { w: region.bbox.w, h: region.bbox.h }, { ...blockStyle, padding: pad, shapeProfile: profile ?? undefined, minFontSize: floor, fontSize: 40 }));
     // المسار القديم (مخزن واحد اتجاه rtl صلب + 1.6 صلبة) كان يعطي حجماً أصغر
     // بتضخم القياس ~7% — التقارب يعني التساوي الحرفي الآن
     expect(persisted).toBe(direct.fontSize);
@@ -418,9 +424,11 @@ describe('ZenithAgent — PHASE 11: تقارب ملاءمة الفقاعة عل�
       }
     };
 
-    // الجولة الأولى: persisted₁ = 18 (الدبوس المقفل F05) وsavedPad₁ = userPad {4×4} حصراً
+    // الجولة الأولى: persisted₁ = 24 (إعادة قفل P20/ADR-0022 — مسار widthAtY
+    // يسترد الأفق: كان 18 على الحشية الرباعية P13/F05 ⇒ +6px/+33% مقيسة) وsavedPad₁
+    // = userPad {4×4} حصراً (الحشية الخام — لا طيّ تراكمي).
     const r1 = await fitOnce();
-    expect(r1.persisted).toBe(18);
+    expect(r1.persisted).toBe(24);
     expect(r1.savedPad).toEqual({ top: 4, right: 4, bottom: 4, left: 4 });
     // الجولة الثانية (نفس الكتلة — لا إعادة detect ولا إعادة بناء): idempotence تام
     const r2 = await fitOnce();

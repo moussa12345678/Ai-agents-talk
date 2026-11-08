@@ -374,9 +374,9 @@ describe('كسر الأسطر UAX#14 — PHASE 11 (معيار القبول #10)'
     expect(texts(r)).toEqual(['كلمة أولى كلمة ثانية', 'كلمة رابعة']);
   });
 
-  it('VER: ENGINE_VERSION = stage4-1.5.0 والمفتاح يحمله', async () => {
+  it('VER: ENGINE_VERSION = stage4-1.6.0 والمفتاح يحمله', async () => {
     const { engine } = await mk();
-    expect(ENGINE_VERSION).toBe('stage4-1.5.0');
+    expect(ENGINE_VERSION).toBe('stage4-1.6.0');
     const r = unwrapOk(await lay(engine, 'سلام', 100, 60));
     expect(r.cacheKey?.engineVersion).toBe(ENGINE_VERSION);
   });

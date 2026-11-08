@@ -308,7 +308,7 @@ describe('fx:v1 — computeEffectsRender (المعالج مباشرة، محرك
     );
     expect(res.fxVersion).toBe('fx:v1');
     expect(res.engineVersion).toBe(ENGINE_VERSION);
-    expect(res.engineVersion).toBe('stage4-1.5.0');
+    expect(res.engineVersion).toBe('stage4-1.6.0');
     // الفرع (ب): box أصل {0,0} (صدى أبعاد الطلب) وأبعاد القماش == w/h
     expect(res.box).toEqual({ x: 0, y: 0, w: BOX.w, h: BOX.h });
     expect(res.width).toBe(BOX.w);

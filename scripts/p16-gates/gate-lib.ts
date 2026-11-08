@@ -24,10 +24,13 @@ export const TREE_ROOT = resolve(__dirname, '..', '..');
 /** كوميت الأساس المقفل (v8-baseline.json) — الأصل الذي تقاس عليه كل البوابات. */
 export const BASELINE_COMMIT = '0db155201a87e06b1443d38e1fb898e9f926590e';
 
-/** الأساس السلوكي لبوابة v8 (الهضم الملتقط في D05 على الأساس البكر). */
+/** الأساس السلوكي لبوابة v8 — أُعيد قفله في P20 (ADR-0022): كوربوس v9
+ *  (116 إدخالاً: +T3-51..56 مسار widthAtY) والهضم الجديد مقيس حتمياً ×2؛
+ *  الأسلاف الـ110 هوية بالبت مع الدبوس السابق (برهان ما قبل إعادة القفل —
+ *  هضم v8 فوق المحرك الجديد ≡ 4,003B/69efb49c بالضبط). */
 export const V8_BEHAVIOR_PIN = {
-  bytes: 4003,
-  sha256: '69efb49cee73ba05ffd11f93dc3013d2b622101645a47be2a3c90a8dea2b3967',
+  bytes: 4286,
+  sha256: '116d7650fefb06c7cf6ac3ab43df1e97a5385b0d648a464f9ece8c051c5ccc0d',
 } as const;
 
 /** مسارات شهادة FROZEN (C06-§4.1: الصفر المطلق). */
@@ -44,13 +47,26 @@ export const FROZEN_ALLOWED_ADDITIONS = [
   'src/main/services/typesetting/computeEffectsRender.ts',
 ] as const;
 
-/** التعديلات المسموح بها وحدها داخل typesetting (نافذة P17-R1 — قرار المالك D5:
- *  fontRegistry.ts إضافتان محضتان list()/readByFamily() لقناتي fonts:list/fonts:read
- *  بلا أي مساس بالمسارات السلوكية resolve/resolveOrDefault — السلوك المقفل بالبت
- *  [هضم v8 الطبقة ب 69efb49c/4003B] وإعادة قفل دبس المصدر موثقة في
- *  v8-source-pin.json بجدول relockAuthorization). */
+/** التعديلات المسموح بها وحدها داخل typesetting (نوافذ الهبوط الموثقة):
+ *  P17-R1 (قرار المالك D5): fontRegistry.ts إضافتان محضتان list()/readByFamily()
+ *  لقناتي fonts:list/fonts:read بلا أي مساس بالمسارات السلوكية
+ *  resolve/resolveOrDefault — بسلطة ADR-0019/v8-source-pin relockAuthorization.
+ *  P20 (قرار المالك · ADR-0022 — widthAtY بدلالة min-ink): layout.ts (الفاصل
+ *  السطري bandInterval + توسيط الكتلة + المسح الهابط بسقف AUTOFIT_MAX_PROBES=64
+ *  — عقد C02 §2/التجميد:137) · model.ts (shapeProfile بياناتً في TypesetStyle
+ *  يدخل styleHash عبر ...core + autofitProbes على مسار الشكل حصراً + رفع
+ *  ENGINE_VERSION إلى stage4-1.6.0) · bubbleShape.ts (widthAtY/bandInterval/
+ *  AUTOFIT_MAX_PROBES النقية) · effectPad.ts (effectAwareProfile — الشكل نسبياً
+ *  للصندوق بالتناظر المضاد). برهان الحياد السلوكي للأسلاف: هضم كوربوس v8
+ *  الكامل (110 إدخالات) فوق المحرك الجديد ≡ الدبوس القديم بالبت 4,003B/69efb49c
+ *  (موثق ADR-0022 §إعادة القفل) — وإعادة قفل دبس المصدر في v8-source-pin.json. */
 export const FROZEN_ALLOWED_MODIFICATIONS = [
   'src/main/services/typesetting/fontRegistry.ts',
+  // نافذة P20/ADR-0022 (widthAtY):
+  'src/main/services/typesetting/layout.ts',
+  'src/shared/typesetting/model.ts',
+  'src/shared/typesetting/bubbleShape.ts',
+  'src/shared/typesetting/effectPad.ts',
 ] as const;
 
 /** ملفات DEPS-OK (C06-§4.1: انغلاق استيرادات المحرك — git pin حرفي). */

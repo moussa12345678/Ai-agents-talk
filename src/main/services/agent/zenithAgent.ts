@@ -16,7 +16,7 @@ import { FontRegistry } from '../typesetting/fontRegistry';
 import { TextLayoutEngine } from '../typesetting/layout';
 import { classifyRegionShape, MIN_READABLE_FONT_PX } from '@shared/typesetting/bubbleShape';
 // PHASE 14 (S17 · E02): إدراك الكومة في الملاءمة — بوابة العقد + effectAwareQuad.
-import { effectAwareQuad } from '@shared/typesetting/effectPad';
+import { effectAwareProfile, effectPadOf, mergePad } from '@shared/typesetting/effectPad';
 import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import type { TextEffectStack } from '@shared/editor/ballon';
 import type { ProjectService } from '../projects/projectService';
@@ -403,14 +403,20 @@ export class ZenithAgent {
           const rawStack = (block.style as { effects?: unknown }).effects;
           const stackVerdict = rawStack == null ? null : validateEffectStackV2(rawStack);
           const stack = rawStack != null && stackVerdict?.ok ? (rawStack as TextEffectStack) : undefined;
+          // P20/ADR-0022 (widthAtY): الشكل بياناتً في shapeProfile نسبياً للصندوق
+          // (صندوق النداء ≡ region.bbox أبعاداً وأصلاً) والحشية الخام user⊕effect
+          // (mergePad: كومة صفرية ⇒ userPad بالمرجع)؛ المحرك يلف بالبانديات السطرية
+          // الموسّطة ويسترد الأفق المقيس. بلا شكل: userPad بالبت (توافقية رجعية).
           const pad: import('@shared/typesetting/model').Padding =
-            shape ? effectAwareQuad(shape, region.bbox, userPad, stack) : userPad;
+            shape ? mergePad(userPad, effectPadOf(stack)) : userPad;
+          const profile20 = shape ? effectAwareProfile(shape, region.bbox, stack) : undefined;
           // PHASE 13 (C03): أرضية القراءة 10 عالمياً — بدل 8 الصمّاء (تغلق فجوة
           // fit@8/export@10 — S4-018) مع احترام أرضية أشد من نمط الكتلة (G02 it-3).
           const floor = Math.max(block.style.minFontSize ?? 0, MIN_READABLE_FONT_PX);
           const res = await engine.layout(block.text, { w: region.bbox.w, h: region.bbox.h }, {
             ...block.style,
             padding: pad,
+            shapeProfile: profile20 ?? undefined,
             minFontSize: floor,
             fontSize: block.style.fontSize,
           });

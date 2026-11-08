@@ -163,8 +163,8 @@ describe('engine.layout — الناتج المصنَّف على الحدود (�
     if (res.kind === 'ok') {
       expect(res.lines.length).toBe(1);
       expect(res.cacheKey).toBeDefined();
-      // PHASE 11→15: الترقية stage4-1.5.0 — كسر الأسطر UAX#14 غيّر مواضع اللف لنفس المفتاح
-      expect(res.cacheKey!.engineVersion).toBe('stage4-1.5.0');
+      // PHASE 11→20: الترقية stage4-1.6.0 — مسار widthAtY يغيّر هندسة نفس المفتاح (إعادة قفل P20)
+      expect(res.cacheKey!.engineVersion).toBe('stage4-1.6.0');
     }
   });
   it('نص بمحارف تحكم ممنوعة → invalid بمشكلة مصنفة', async () => {

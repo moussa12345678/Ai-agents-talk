@@ -104,6 +104,9 @@ interface T3Entry {
     /** اتجاه العمود (PHASE 15 · corpus v8 · T3-48 — قرار C01-7: متجاهَل حتمياً
      *  من الرياضيات الأفقية؛ حقل مطعَّم يمنع تسمم كاش مستقبلي — عقد FR-T4-012). */
     orientation?: 'horizontal' | 'vertical';
+    /** ملف الشكل القابل للكتابة (PHASE 20 · corpus v9 · T3-51..56 — ADR-0022):
+     *  بيانات نسبية للصندوق تفعّل مسار widthAtY (الفاصل السطري + المسح الهابط). */
+    shapeProfile?: import('@shared/typesetting/bubbleShape').WritableShape;
   };
   /** كومة التأثيرات (PHASE 14 · corpus v7 · P14-D06): مستوى الإدخال لا style —
    *  النوع موجود أصلاً في @shared/editor/ballon — صفر تعديل src. */
@@ -182,6 +185,12 @@ interface T3Entry {
     validateErrors?: string[];
     variantErrors?: Record<string, string>;
     emptySvgFormula?: string;
+    // ══ corpus v9 (PHASE 20 · ADR-0022): حراسات widthAtY المقيسة ══
+    fsProfile?: number;
+    fsQuad?: number;
+    fs?: number;
+    n?: number;
+    probes?: number;
   };
   defect?: string;
 }
@@ -1191,6 +1200,100 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
         digest[e.id] = { lines: r.lines.length, w: r.lines.map((l) => +l.width.toFixed(2)), h: r.heightPx };
         break;
       }
+      // ══ كوربوس v9 — مسار widthAtY (P20/ADR-0022 · FR-T4-009/017): كل توقع
+      // مقيس بالمسبار الحي فوق المحرك (probe/P20-A) لا مقدَّر — الزوج 51 يقفل
+      // الاسترداد (البروفايل مقابل الحشية الرباعية على المضلع/القطع ذاته). ══
+      case 'widthAtYEllipseRecovery': {
+        const ex = e.expect!;
+        const quad = inscribedPadding(
+          e.style.shapeProfile!,
+          { x: 0, y: 0, w: e.box.w, h: e.box.h },
+          { userPad: { top: 0, right: 0, bottom: 0, left: 0 } },
+        );
+        // نداء المقارنة يسقط البروفايل صراحة — مسار الحشية الرباعية الصافي (عقد P13)
+        const rq = unwrapOk(await engine.layout(e.text, e.box, { ...e.style, padding: quad, shapeProfile: undefined } as never));
+        const r = await layout();
+        expect(r.fontSize).toBe(ex.fsProfile!); // 14 — الاسترداد المقيس
+        expect(rq.fontSize).toBe(ex.fsQuad!);   // 13 — عقد P13 للمقارنة
+        expect(r.fontSize).toBeGreaterThan(rq.fontSize); // جوهر widthAtY: أفق مسترد
+        expect(r.lines.length).toBe(ex.n!);
+        expect(r.lines.map((l) => +l.width.toFixed(2))).toEqual(ex.widths!);
+        expect(r.heightPx).toBe(ex.heightPx!);
+        expect(r.overflow).toBe(ex.overflow!);
+        expect(r.autofitProbes).toBe(ex.probes!); // ≤ AUTOFIT_MAX_PROBES=64
+        tick(9);
+        digest[e.id] = { fsq: rq.fontSize, fsp: r.fontSize, n: r.lines.length,
+          w: r.lines.map((l) => +l.width.toFixed(2)), ov: r.overflow };
+        break;
+      }
+      case 'widthAtYFloorHonest': {
+        const r = await layout();
+        const ex = e.expect!;
+        expect(r.fontSize).toBe(ex.fs!); // الأرضية 10 — الاستنفاد الصادق
+        expect(r.lines.length).toBe(ex.n!);
+        expect(r.lines.map((l) => +l.width.toFixed(2))).toEqual(ex.widths!);
+        expect(r.heightPx).toBe(ex.heightPx!);
+        expect(r.overflow).toBe(ex.overflow!); // true — المحاولة المنحطة تُعلي الفيض (صدق الحكم)
+        expect(r.autofitProbes).toBe(ex.probes!);
+        tick(6);
+        digest[e.id] = { fs: r.fontSize, n: r.lines.length, h: r.heightPx, ov: r.overflow };
+        break;
+      }
+      case 'widthAtYPolygonIrregular': {
+        const r = await layout();
+        const ex = e.expect!;
+        expect(r.fontSize).toBe(ex.fs!);
+        expect(r.lines.length).toBe(ex.n!);
+        expect(r.lines.map((l) => +l.width.toFixed(2))).toEqual(ex.widths!);
+        expect(r.heightPx).toBe(ex.heightPx!);
+        expect(r.overflow).toBe(ex.overflow!);
+        tick(6);
+        digest[e.id] = { fs: r.fontSize, n: r.lines.length, h: r.heightPx, ov: r.overflow };
+        break;
+      }
+      case 'widthAtYNarrowBubble': {
+        const r = await layout();
+        const ex = e.expect!;
+        expect(r.fontSize).toBe(ex.fs!); // الأرضية على الفقاعة الضيقة (FR-T4-017)
+        expect(r.lines.length).toBe(ex.n!);
+        expect(r.lines.map((l) => +l.width.toFixed(2))).toEqual(ex.widths!);
+        expect(r.heightPx).toBe(ex.heightPx!);
+        expect(r.overflow).toBe(ex.overflow!);
+        expect(r.autofitProbes).toBe(ex.probes!);
+        tick(6);
+        digest[e.id] = { fs: r.fontSize, n: r.lines.length, h: r.heightPx, ov: r.overflow };
+        break;
+      }
+      case 'widthAtYLegacyIdentity': {
+        // كاناري الهوية: مدخلات T3-30 حرفياً بلا shapeProfile ⇒ ناتج T3-30 بالبت
+        // (غياب البروفايل ≡ المسار القائم — عقد ADR-0022 §التوافقية الرجعية).
+        const t30 = corpus.tier3Layout.find((x) => x.id === 'T3-30')!;
+        expect(JSON.stringify([e.text, e.box, e.style, e.polygon]))
+          .toBe(JSON.stringify([t30.text, t30.box, t30.style, t30.polygon]));
+        const r = await layout();
+        const ex = e.expect!;
+        expect(r.fontSize).toBe(ex.fontSize!);
+        expect(r.lines.map((l) => l.text)).toEqual(ex.lines!);
+        expect(r.lines.map((l) => l.width)).toEqual(ex.widths!);
+        expect(r.heightPx).toBe(ex.heightPx!);
+        expect(r.overflow).toBe(ex.overflow!);
+        expect(+r.lines[0]!.baselineY.toFixed(2)).toBe(ex.baselineY0!);
+        expect((r as { autofitProbes?: number }).autofitProbes).toBeUndefined(); // المسار القديم لا يحمله
+        tick(8);
+        digest[e.id] = { fs: r.fontSize, n: r.lines.length, w: r.lines.map((l) => +l.width.toFixed(2)) };
+        break;
+      }
+      case 'widthAtYScanProbes': {
+        const r = await layout();
+        const ex = e.expect!;
+        expect(r.fontSize).toBe(ex.fs!);
+        expect(r.lines.length).toBe(ex.n!);
+        expect(r.overflow).toBe(ex.overflow!);
+        expect(r.autofitProbes).toBe(ex.probes!); // 63 ≤ AUTOFIT_MAX_PROBES=64 (مدى 503)
+        tick(4);
+        digest[e.id] = { fs: r.fontSize, n: r.lines.length, probes: r.autofitProbes };
+        break;
+      }
       default:
         throw new Error(`unknown tier3 kind: ${e.kind}`);
     }
@@ -1198,12 +1301,12 @@ async function runTier3(shaper: ShapingService): Promise<Record<string, unknown>
   return digest;
 }
 
-describe('P23/PL3-105: corpus الطباعة العربية الذهبي (110 مدخلاً × 3 مستويات)', () => {
+describe('P23/PL3-105: corpus الطباعة العربية الذهبي (116 مدخلاً × 3 مستويات)', () => {
   it('البطارية كاملة حتمية ×2 وعدد التوكيدات ≥ 200', async () => {
     expect(corpus.tier1Bidi.length).toBe(25); // PHASE 15 (v8 · P15-B02): +19..25 (مختلط FR-T4-011)
     expect(corpus.tier2Shaping.length).toBe(35); // P08..P11 كما سبق · PHASE 15 (v8 · P15-B02): +31..35 (مختلط FR-T4-011)
-    expect(corpus.tier3Layout.length).toBe(50); // ..PHASE 14 (v7 · P14-D06): +36..42 · PHASE 15 (v8 · P15-B02 + تتمة F06): +43..50 (مختلط/سياسة أرقام/كنشوك/عمودي/سداسي F06/عوازل اللف F06)
-    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(110); // +P11 · +v5 · +v6 · +v7 · +v8 (P15-B02/D06 · تتمة F06/G03)
+    expect(corpus.tier3Layout.length).toBe(56); // ..PHASE 15 (v8): +43..50 · PHASE 20 (v9 · ADR-0022): +51..56 (مسار widthAtY)
+    expect(corpus.tier1Bidi.length + corpus.tier2Shaping.length + corpus.tier3Layout.length).toBe(116); // +P11 · +v5..v8 · +v9 (P20/ADR-0022 — widthAtY)
     tick(4);
 
     const shaper = await ShapingService.create(NASKH);

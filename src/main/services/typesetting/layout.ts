@@ -33,6 +33,10 @@ import {
   type TofuReport,
   type Padding,
 } from '@shared/typesetting/model';
+// PHASE 20 (ADR-0022 · عقد A06/C02): مسار widthAtY — الفاصل السطري من هندسة
+// الشكل (بيانات لا closures) + خطوة الشبكة المقيسة نفسها + سقف مسابر المسح.
+import { AUTOFIT_MAX_PROBES, bandInterval, boundedGrid, widthAtY } from '@shared/typesetting/bubbleShape';
+import type { WritableInterval } from '@shared/typesetting/bubbleShape';
 import {
   validateTextBox,
   validateStyleFields,
@@ -99,6 +103,8 @@ interface WrapLine {
   text: string;
   /** بدايته — إزاحة UTF-16 مطلقة في النص المنطقي */
   offset: number;
+  /** عرضه المقيس (P20/ADR-0022 — من قطعة اللف؛ يحمله fits السطري والحكم النهائي) */
+  w: number;
   /** P12-E02/B05-D2: آخر أسطر فقرته (يُضبط في tryWrap وحده — مالك بنية الفقرات؛
    *  ذيول SP المستهلكة لا تُفسده). justify لا يمسّ خواتيم الفقرات (CSS §6.4). */
   isParaEnd: boolean;
@@ -397,6 +403,7 @@ export class TextLayoutEngine {
     justify?: JustifyStats,
     isParaEnd = false,
     emergency = false,
+    band?: { x0: number; x1: number }, // P20/ADR-0022 — باند السطر (مسار الشكل)
   ): Promise<LineLayout> {
     const lsPx = (style.letterSpacing ?? 0) * size;
     const vRuns = visualRuns(line, style.direction, lineOffset);
@@ -422,8 +429,12 @@ export class TextLayoutEngine {
     // من طرفه «المنطقي» (يسار لسطر RTL مبدوء من اليمين) لا أن يُدفع كله يميناً
     // ═══ PHASE 12 — الضبط justify (P12-C01/C02 + A03/A06/A05): توزيع ما بعد اللف ═══
     // الشريط الكتابي (P12-B03) — هدف التمديد؛ الحشية الغائبة = صفر (هوية 1.3.0).
+    // P20/ADR-0022: على مسار الشكل شريط السطر = **بانده** (أصل stripX0 وعرض ww
+    // للمحاذاة والضبط ومحاذاة الأسطر داخل هندسة الشكل)؛ بلا مسار ≡ الصندوق
+    // المستدير (pad.left أصلًا · box.w−pads عرضاً) — بالبت حرفياً.
     const pad: Padding = style.padding ?? { top: 0, right: 0, bottom: 0, left: 0 };
-    const ww = box.w - (pad.left + pad.right);
+    const stripX0 = band !== undefined ? band.x0 : pad.left;
+    const ww = band !== undefined ? Math.max(0, band.x1 - band.x0) : box.w - (pad.left + pad.right);
     // مسح تمريرة واحدة L→R على الـshaped الطبيعية: فرص الفراغ (شريحة 1 — كل U+0020
     // داخلي عبر كل الـruns) ومرشّحو الكاشيدا (شريحة 2 — runs عربية حصراً وعند ls=0:
     // التباعد القائم يفتح فجوة عند كل U+0640 فيدمّر الاستطالة — P12-A04/R1).
@@ -651,7 +662,7 @@ export class TextLayoutEngine {
     } else {
       xPrime = effAlign === 'start' ? 0 : effAlign === 'center' ? (ww - wFinal) / 2 : ww - wFinal;
     }
-    let x = pad.left + xPrime;
+    let x = stripX0 + xPrime; // P20: أصل شريط السطر (بلا مسار ≡ pad.left بالبت)
     const glyphs: PositionedGlyph[] = [];
     const segments: LineLayout['segments'] = [];
     for (let ri = 0; ri < shaped.length; ri++) {
@@ -723,6 +734,7 @@ export class TextLayoutEngine {
     breaks: BreakSet,
     lsEm: number,
     emergency: boolean,
+    widthAtLine?: (globalIdx: number) => number, // P20/ADR-0022 — مسار widthAtY
   ): Promise<{ lines: WrapLine[]; maxW: number; emergencyBreaks: boolean }> {
     const lines: WrapLine[] = [];
     let maxW = 0;
@@ -742,13 +754,17 @@ export class TextLayoutEngine {
       while (ink < para.end && isZeroInkAt(text, ink)) ink++;
       if (ink >= para.end) {
         // فقرة بلا حبر — سطر فارغ معلَن (يحفظ فقرة '\n\n' الوسطية — تثبيت M3)
-        lines.push({ text: '', offset: para.start, isParaEnd: true });
+        lines.push({ text: '', offset: para.start, isParaEnd: true, w: 0 });
         continue;
       }
       let e = para.end;
       while (e > ink && isZeroInkAt(text, e - 1)) e--;
       const opps = breaks.soft.filter((p) => p > ink && p < e);
-      const res = await this.wrapRange(text, ink, e, opps, maxWidth, dir, size, resolved, lsEm, emergency);
+      // P20/ADR-0022: مؤشر السطر العالمي = أسطر ما قبل الفقرة (ثابت أثناء النداء)
+      // + قطع wrapRange المحلية — العرض السطري يتقدم مع كل سطر يُبنى.
+      const baseLineCount = lines.length;
+      const res = await this.wrapRange(text, ink, e, opps, maxWidth, dir, size, resolved, lsEm, emergency,
+        widthAtLine ? (localIdx: number) => widthAtLine(baseLineCount + localIdx) : undefined);
       // P12-E02/B05-D2: القطع تُدفع false والترقية الأخيرة بعد الدفع — المالك
       // (tryWrap) يعلّم؛ ذيول SP المستهلكة لا تُفسد العلم (آخر سطر دُفع فعلاً).
       const before = lines.length;
@@ -757,6 +773,7 @@ export class TextLayoutEngine {
         lines.push({
           text: text.slice(p.start, p.end),
           offset: p.start,
+          w: p.w,
           isParaEnd: false,
           ...(p.emergency ? { emergency: true } : {}),
         });
@@ -785,7 +802,11 @@ export class TextLayoutEngine {
     resolved: ResolvedShaping | undefined,
     lsEm: number,
     emergency: boolean,
+    widthAt?: (localPieces: number) => number, // P20/ADR-0022 — حد سطري متغير
   ): Promise<{ pieces: { start: number; end: number; w: number; emergency?: true }[]; emergencyUsed: boolean }> {
+    // P20/ADR-0022: الحد الحاكم للسطر الجاري — عند مسار الشكل يُشتق من فاصل
+    // السطر (يتقدم مع كل قطعة تُبنى)؛ بلا مسار ≡ maxWidth حرفياً (هوية بالبت).
+    const limit = () => (widthAt ? widthAt(pieces.length) : maxWidth);
     const cuts = [s, ...bps, e];
     const trimBack = (from: number, end: number): number => {
       let te = end;
@@ -821,7 +842,7 @@ export class TextLayoutEngine {
         let j = i;
         while (j < cuts.length - 1) {
           const a = await atom(j);
-          if (acc + a.trim > maxWidth) break;
+          if (acc + a.trim > limit()) break;
           best = j;
           acc += a.full;
           j++;
@@ -831,7 +852,7 @@ export class TextLayoutEngine {
           const a = await atom(best);
           const exact = best === i ? a.trim : await this.measure(text.slice(cuts[i]!, a.trimEnd), size, dir, resolved, 0);
           bestW = exact;
-          if (exact <= maxWidth || best === i) break;
+          if (exact <= limit() || best === i) break;
           best--;
         }
       } else {
@@ -839,7 +860,7 @@ export class TextLayoutEngine {
         while (j < cuts.length - 1) {
           const a = await atom(j);
           const cand = await this.measure(text.slice(cuts[i]!, a.trimEnd), size, dir, resolved, lsEm);
-          if (cand > maxWidth) break;
+          if (cand > limit()) break;
           best = j;
           bestW = cand;
           j++;
@@ -851,7 +872,9 @@ export class TextLayoutEngine {
         const bps = emergency ? this.emergencyBoundaries(text, cuts[i]!, a.trimEnd) : [];
         if (bps.length > 0) {
           // العلم يُرفع عند شطر فعلي فقط — لا حدود (عنقود واحد/غراء كامل) = فيض صادق بلا علم
-          const sub = await this.wrapRange(text, cuts[i]!, a.trimEnd, bps, maxWidth, dir, size, resolved, lsEm, false);
+          // P20: قطع الشطر الطارئ أسطر كاملة — مؤشر السطر يتقدم معها (نفس الجدارة).
+          const sub = await this.wrapRange(text, cuts[i]!, a.trimEnd, bps, maxWidth, dir, size, resolved, lsEm, false,
+            widthAt ? (m: number) => widthAt(pieces.length + m) : undefined);
           // P12-C05/E01: أسطر الشطر الطارئ تُوسم — لا تُضبط أبداً (الضحية لا تُجمّل)
           pieces.push(...sub.pieces.map((p) => ({ ...p, emergency: true as const })));
           emergencyUsed = sub.pieces.length > 1;
@@ -941,63 +964,211 @@ export class TextLayoutEngine {
     const wh = box.h - (pad.top + pad.bottom);
     const metrics = await this.shaper.fontMetrics(resolved.path);
     const lhEm = resolveLineHeightEm(st.lineHeight, metrics);
+    // ── PHASE 20 (ADR-0022 · عقد A06/C02 «widthAtY بدلالة min-ink حصراً»): مسار الشكل ──
+    // shapeProfile بياناتٍ في النمط يفعّل اللف بفاصل سطري متغير **مع توسيط كتلة
+    // الأسطر رأسياً داخل الشريط** (KŌMA/Koharu): الأشكال تضيق عند الطرفين فبداية
+    // الكتلة عند pad.top تجعل السطر الأول شبه بلا عرض (تدهور مقيس بالمسبار) —
+    // التوسيط يضع الأسطر في بطن الشكل العريض. نطاق السطر k = [blockTop + k·lineH,
+    // blockTop + (k+1)·lineH] ∩ الشريط، والفاصل الحاكم = تقاطع عيناته عند خطوة
+    // الشبكة نفسها (bandInterval — الطرفان مشمولان) بعد قصص الحشيات بعدياً من
+    // حافتي الشكل. تمريرات حتمية لكل حجم: لف تقديري بأوسع وتر (عينات الشبكة على
+    // الشريط) ⇒ n₁ ← توسيط الكتلة ← اللف بالبانديات؛ عدم استقرار n يُعاد بتمريرة
+    // إضافية (ثلاث حدّاً) ثم قبول صادق. الغياب ≡ المسار القائم بالبت (كناري T3-55).
+    const profile = st.shapeProfile;
+    const wtyGrid = boundedGrid(Math.min(box.w, box.h));
+    // أوسع وتر للشكل داخل الشريط بعد الحشيات (تمريرة التقدير + باند الانحطاط الموحّد)
+    let shapeMaxW = 0;
+    let uniformBand: WritableInterval = { x0: 0, x1: 0 };
+    if (profile) {
+      const nSamp = Math.max(2, Math.ceil(wh / wtyGrid));
+      for (let j = 0; j < nSamp; j++) {
+        const y = pad.top + (wh * j) / (nSamp - 1);
+        const iv = widthAtY(profile, y, box);
+        const x0 = Math.max(iv.x0, 0) + pad.left;
+        const x1 = iv.x1 - pad.right;
+        if (x1 - x0 > shapeMaxW) { shapeMaxW = x1 - x0; uniformBand = { x0, x1 }; }
+      }
+      if (shapeMaxW < 1) { // شكل منحل/بلا حبر أفقي — حدّ أدنى حتمي
+        shapeMaxW = 1;
+        uniformBand = { x0: (box.w - 1) / 2, x1: (box.w + 1) / 2 };
+      }
+    }
+    /** توسيط الكتلة: قمة كتلة الأسطر داخل الشريط (تجاوز الارتفاع ⇒ محاذاة أعلى). */
+    const blockTopOf = (nLines: number, sz: number): number =>
+      pad.top + Math.max(0, (wh - nLines * sz * lhEm) / 2);
+    const lineBandOf = (top: number, k: number, sz: number): WritableInterval | null => {
+      if (!profile) return null;
+      const lh = sz * lhEm;
+      const yTop = top + k * lh;
+      const yBottom = Math.min(yTop + lh, pad.top + wh);
+      const iv = bandInterval(profile, yTop, yBottom, box, wtyGrid);
+      return { x0: iv.x0 + pad.left, x1: iv.x1 - pad.right };
+    };
+    const lineWidthAt = (top: number, k: number, sz: number): number => {
+      const b = profile ? lineBandOf(top, k, sz) : null;
+      return b ? Math.max(0, b.x1 - b.x0) : ww;
+    };
     // PHASE 11: فرص UAX#14 مستقلة عن الخط والحجم (P11-A04) — تُحسب مرة
     // واحدة لكل استدعاء وتُعاد عبر بحث autofit كاملاً (متغير محلي — لا حالة مشتركة)
     const breaks = computeBreaks(src.logical);
     const lsEm = st.letterSpacing;
     // shrink-first (قرار A03/A05): بحث autofit بلا كسر طارئ — التصغير أولاً،
     // والكسر عند حدود العناقيد عند الحضيض فقط. المسار الثابت يكسر مباشرة.
-    const trySize = async (size: number, emergency: boolean) =>
-      this.tryWrap(src.logical, ww, st.direction, size, resolved, breaks, lsEm, emergency);
+    // P20/ADR-0022: كل محاولة تحمل موضع الكتلة (blockTop — التوسيط) وباندياتها
+    // (bandAt/widthAt) — fits والحكم النهائي والتخطيط يقرأون من المحاولة نفسها
+    // فبرهان fits ⇒ ¬overflow سطري قائم، والانحطاط الموحد يوصّل نفس العقد للثلاثة.
+    type SizeAttempt = {
+      lines: WrapLine[]; maxW: number; emergencyBreaks: boolean;
+      blockTop: number;
+      /** باند السطر k بعد الحشيات — null ≡ الشريط الموحد القائم (بلا مسار شكل). */
+      bandAt: (k: number) => WritableInterval | null;
+      /** عرض الباند (يستقرئه fits السطري والحكم النهائي). */
+      widthAt: (k: number) => number;
+      /** P20 (صدق الحكم): محاولة منحطة — الكتلة لا تُرتَّب داخل الشكل رأسياً؛
+       *  اللف الموحّد محتفٍ للعرض لكن الحكم فيض صادق ولا تُقبل في fits أبداً. */
+      degraded?: true;
+    };
+    const trySize = async (size: number, emergency: boolean): Promise<SizeAttempt> => {
+      if (!profile) {
+        const a = await this.tryWrap(src.logical, ww, st.direction, size, resolved, breaks, lsEm, emergency);
+        return { ...a, blockTop: pad.top, bandAt: () => null, widthAt: () => ww };
+      }
+      /** الانحطاط المحافظ (مقيس بالمسبار): الكتلة لا تتسع رأسياً عند هذا الحجم
+       *  (تقدير أوسع وتر أو شظايا البانديات تجاوزت الشريط) — البانديات عند أطراف
+       *  الشكل شبه صفرية فتتدهور الأسطر لشظايا قزمية (47 سطراً مقيسة). اللف
+       *  والباند موحّدان بأوسع وتر عند موضع أوسع عينة، الكتلة محاذاة-أعلى، والفيض
+       *  الرأسي معلَن — منوال المسار القائم؛ المسح يواصل النزول حتى حجم تتسع فيه
+       *  الكتلة فتنشط البانديات السطرية. */
+      const uniformDegradation = async (): Promise<SizeAttempt> => {
+        const a = await this.tryWrap(src.logical, shapeMaxW, st.direction, size, resolved, breaks, lsEm, emergency);
+        return {
+          ...a,
+          blockTop: blockTopOf(a.lines.length, size),
+          bandAt: () => uniformBand,
+          widthAt: () => shapeMaxW,
+          degraded: true,
+        };
+      };
+      const est = await this.tryWrap(src.logical, shapeMaxW, st.direction, size, resolved, breaks, lsEm, false);
+      if (est.lines.length * size * lhEm > wh + 0.001) return uniformDegradation();
+      let top = blockTopOf(est.lines.length, size);
+      let attempt = await this.tryWrap(src.logical, ww, st.direction, size, resolved, breaks, lsEm, emergency,
+        (k: number) => lineWidthAt(top, k, size));
+      for (let pass = 0; pass < 2; pass++) {
+        if (attempt.lines.length * size * lhEm > wh + 0.001) return uniformDegradation();
+        const topNext = blockTopOf(attempt.lines.length, size);
+        if (topNext === top) break;
+        top = topNext;
+        attempt = await this.tryWrap(src.logical, ww, st.direction, size, resolved, breaks, lsEm, emergency,
+          (k: number) => lineWidthAt(top, k, size));
+      }
+      if (attempt.lines.length * size * lhEm > wh + 0.001) return uniformDegradation();
+      return {
+        ...attempt,
+        blockTop: top,
+        bandAt: (k: number) => lineBandOf(top, k, size),
+        widthAt: (k: number) => lineWidthAt(top, k, size),
+      };
+    };
 
     let size = st.fontSize;
     const firstAttempt = await trySize(size, !st.autofit);
+    let chosen: SizeAttempt = firstAttempt; // P20 — المحاولة المختارة (بانداتها وموضع كتلتها)
     let lines = firstAttempt.lines;
     let emergencyBreaks = firstAttempt.emergencyBreaks;
-    const maxW = firstAttempt.maxW;
     // P23/PL3-094: fits كان أعمى عن العرض — كان يقبل حجماً كلماته أعرض من الصندوق
     // (fs33 في صندوق لا يتسع إلا لـ 8-10). الآن العرض الفعلي الأقصى شرط أيضاً.
     // P11-A06: mw > 0 — عرض متحلل (تباعد سالب مفرط) ليس «ملاءمة» (صدق NEW-03-01).
-    const fits = (ls: WrapLine[], mw: number, sz: number) => {
+    const fits = (a: SizeAttempt, sz: number) => {
+      // P20/ADR-0022 (صدق الحكم): المحاولة المنحطة لا تُلائم أبداً — الكتلة خارج
+      // الترتيب الرأسي الممكن للشكل؛ المسح يواصل النزول (والبند المنحط المختار
+      // عند الحضيض يُعلي الفيض صادقاً في الحكم النهائي).
+      if (a.degraded === true) return false;
       // P12-B04: ε الموحد 0.001 على المقارنات — الثابتة fits ⇒ ¬overflow ∧ ¬visualOverflow
       // تصير مبرهنة (لا كذب ملاءمة في شريط 0.0005). P12-B01: الشرط الحبري بالصيغة
       // المغلقة (حد hhea) — رتابة البحث محفوظة بلا أي افتراض جديد (B04 §3)؛ لا
       // glyphExtents مقيسة داخل fits أبداً (تكسر الرتابة — مرفوضة هناك).
+      // P20/ADR-0022: على مسار الشكل المحقق سطري — كل سطر ضد بانده عند موضع
+      // الكتلة نفسه (يتسق مع الحكم النهائي) + صمّام الصندوق المطلق؛ بلا مسار بالبت.
+      const ls = a.lines;
+      const mw = a.maxW;
       const height = ls.length * sz * lhEm;
-      return (
-        height <= wh + 0.001 &&
-        ls.length > 0 &&
-        mw > 0 &&
-        mw <= ww + 0.001 &&
-        inkHeightOf(ls.length, sz, lhEm, metrics) <= wh + 0.001
-      );
+      if (!(height <= wh + 0.001 && ls.length > 0 && mw > 0)) return false;
+      if (profile) {
+        if (mw > box.w + 0.001) return false;
+        for (let k = 0; k < ls.length; k++) {
+          if (ls[k]!.w > lineWidthAt(a.blockTop, k, sz) + 0.001) return false;
+        }
+        return inkHeightOf(ls.length, sz, lhEm, metrics) <= wh + 0.001;
+      }
+      return mw <= ww + 0.001 && inkHeightOf(ls.length, sz, lhEm, metrics) <= wh + 0.001;
     };
-    if (st.autofit && !fits(lines, maxW, size)) {
+    let autofitProbes: number | undefined; // P20 — ملاحظ على مسار الشكل حصراً (بقية النواتج بالبت)
+    if (st.autofit && !fits(firstAttempt, size)) {
+      if (profile) {
+        // ── PHASE 20 (عقد C02 §2 — التجميد:137): المسح الهابط −1px بسقف 64 مسبراً ──
+        // رتابة الفيض تكسر بنيوياً مع العرض السطري المتغير (هو سبب استبدال الثنائي)؛
+        // النزول من الأعلى يلتقط أول حجم يلائم (KŌMA/Koharu — أفضل قراءة)، والمدى
+        // الأعرض من 64 يوسّع الخطوة (تفاوت دقة معلَن عند المدى الهائل — first-fit
+        // أدنى مثالية مقاساً لا مبررَ بديل له). lo مسبار ختامي حصراً إن لم يُستنفد السقف.
+        const lo = Math.max(4, Math.min(st.minFontSize, st.fontSize));
+        const hi = st.fontSize;
+        const step = Math.max(1, Math.ceil((hi - lo + 1) / AUTOFIT_MAX_PROBES));
+        let probes = 1; // المحاولة الأولى (hi) محسوبة أعلاه — داخل السقف
+        let best: SizeAttempt | null = null;
+        let bestSize = lo;
+        for (let s = hi - step; s > lo && probes < AUTOFIT_MAX_PROBES; s -= step) {
+          probes++;
+          const attempt = await trySize(s, false);
+          if (fits(attempt, s)) { bestSize = s; best = attempt; break; }
+        }
+        if (best === null && probes < AUTOFIT_MAX_PROBES) {
+          probes++; // lo دائماً مسباراً أخيراً (قد تفوته الخطوة) — الحضيض الصادق
+          const attempt = await trySize(lo, false);
+          if (fits(attempt, lo)) { bestSize = lo; best = attempt; }
+        }
+        size = best ? bestSize : lo;
+        if (best) {
+          lines = best.lines;
+          chosen = best;
+          emergencyBreaks = false;
+        } else {
+          // لا حجم يُلائم دون كسر — التخطيط عند الحضيض مع الطوارئ (علم صادق)
+          const floor = await trySize(size, true);
+          lines = floor.lines;
+          chosen = floor;
+          emergencyBreaks = floor.emergencyBreaks;
+        }
+        autofitProbes = probes;
+      } else {
       // بحث ثنائي [minFontSize .. fontSize] — بلا طوارئ (التصغير أولها)
       let lo = Math.max(4, Math.min(st.minFontSize, st.fontSize));
       let hi = st.fontSize;
       let best = lo;
-      let bestLines: WrapLine[] | null = null;
+      let bestAttempt: SizeAttempt | null = null;
       while (lo <= hi) {
         const mid = Math.floor((lo + hi) / 2);
         const attempt = await trySize(mid, false);
-        if (fits(attempt.lines, attempt.maxW, mid)) {
+        if (fits(attempt, mid)) {
           best = mid;
-          bestLines = attempt.lines;
+          bestAttempt = attempt;
           lo = mid + 1;
         } else {
           hi = mid - 1;
         }
       }
       size = best;
-      if (bestLines) {
-        lines = bestLines;
+      if (bestAttempt) {
+        lines = bestAttempt.lines;
+        chosen = bestAttempt;
         emergencyBreaks = false;
       } else {
         // لا حجم يُلائم دون كسر — التخطيط عند الحضيض مع الطوارئ (علم صادق)
         const floor = await trySize(best, true);
         lines = floor.lines;
+        chosen = floor;
         emergencyBreaks = floor.emergencyBreaks;
+      }
       }
     }
     const lineH = size * lhEm;
@@ -1005,14 +1176,19 @@ export class TextLayoutEngine {
     // hhea (hExtents عند التحميل) عبر firstBaselineOffset بنمط CSS half-leading
     // مع تحوّط. كان الثابت السحري 0.8×lineH أعمى عن الخط: يضع النسخ ~0.09em تحت
     // صعوده الحقيقي (1.374em) ويغرق خط الأساس ~0.21em تحت صعود النسخ (1.069em). الأسطر التالية تضيف lineH كما هو.
-    // PHASE 08: المقاييس من الخط المحلول (لا خط المُنشئ — Sans له hhea مختلف)
-    const firstBaseline = pad.top + firstBaselineOffset(metrics, size, lineH);
+    // PHASE 08: المقاييس من الخط المحلول (لا خط المُنشئ — Sans له hhea مختلف).
+    // P20/ADR-0022: مسار الشكل يبدأ من موضع الكتلة الموسّطة (chosen.blockTop)؛
+    // بلا مسار ≡ pad.top بالبت (المسار القائم).
+    const firstBaseline = chosen.blockTop + firstBaselineOffset(metrics, size, lineH);
     const laid: LineLayout[] = [];
     // PHASE 10 (S4-004): جامع التوفو — يمتلئ عبر الأسطر ويُحصد أدناه
     const tofu: TofuCollector = { count: 0, codepoints: new Set(), fontTried: new Set(), fellBack: false, warnings: [] };
     // P12-E07: عدّادات الضبط — تُخيط عبر الأسطر وتُحصد في الإعلانات أدناه
     const justify: JustifyStats = { kashidaLines: 0, deficitLines: 0, unexpandableLines: 0 };
     for (let i = 0; i < lines.length; i++) {
+      // P20/ADR-0022: باند السطر (فاصله بعد الحشيات) على مسار الشكل حصراً —
+      // المحاذاة/الضبط داخل الباند لا داخل ww الموحّد؛ بلا مسار ≡ undefined بالبت.
+      const band = profile ? chosen.bandAt(i) : undefined;
       laid.push(
         await this.layoutLine(
           lines[i]!.text,
@@ -1026,12 +1202,18 @@ export class TextLayoutEngine {
           justify,
           lines[i]!.isParaEnd,
           lines[i]!.emergency === true,
+          band ?? undefined,
         ),
       );
     }
     const heightPx = lines.length * lineH;
-    // P12-B04: الإطار writable + ε الموحد — بعد fits الحبري لا يكذب العلم أبداً
-    const overflow = heightPx > wh + 0.001 || laid.some((l) => l.width > ww + 0.001);
+    // P12-B04: الإطار writable + ε الموحد — بعد fits الحبري لا يكذب العلم أبداً.
+    // P20/ADR-0022: على مسار الشكل الفيض الأفقي **سطري** — كل سطر ضد بانده لا
+    // ضد ww الموحّد (الطوارئ/الكلمة الأعرض من باندها يُعلن صادقاً)؛ بلا مسار بالبت.
+    const overflow =
+      heightPx > wh + 0.001 ||
+      chosen.degraded === true ||
+      laid.some((l, i) => l.width > chosen.widthAt(i) + 0.001);
     // P12-B01/E05: الحبر الصادق (إغلاق S4-013) — قاع الحبر من قمة الصندوق الكامل
     // (يشمل pad.top) فيتيح للمستهلك المستويين: الفيض على الشريط الكتابي والقصّ الفعلي.
     const descPx = (-metrics.descender / metrics.upem) * size;
@@ -1075,6 +1257,7 @@ export class TextLayoutEngine {
       overflow,
       heightPx,
       cacheKey: buildCacheKey(src.logical, resolved.path, st),
+      ...(autofitProbes !== undefined ? { autofitProbes } : {}),
       ...(emergencyBreaks ? { emergencyBreaks: true } : {}),
       ...(inkBottomPx !== undefined ? { inkBottomPx } : {}),
       ...(visualOverflow ? { visualOverflow: true } : {}),

@@ -92,10 +92,10 @@ describe('font metrics (hhea عبر hExtents) — PHASE 08', () => {
     }
   });
 
-  it('ENGINE_VERSION رُقي إلى stage4-1.5.0 — محرك الفقرات 12 يغيّر هندسة نفس المفتاح (justify/مقاييس/padding)', async () => {
+  it('ENGINE_VERSION رُقي إلى stage4-1.6.0 — محرك الفقرات 12 يغيّر هندسة نفس المفتاح (justify/مقاييس/padding)', async () => {
     const shaper = await ShapingService.create(NASKH);
     const engine = new TextLayoutEngine(shaper, NASKH);
     const res = unwrapOk(await engine.layout('سلام', { w: 300, h: 100 }, { fontSize: 20 }));
-    expect(res.cacheKey!.engineVersion).toBe('stage4-1.5.0');
+    expect(res.cacheKey!.engineVersion).toBe('stage4-1.6.0');
   });
 });

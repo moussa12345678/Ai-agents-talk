@@ -350,10 +350,12 @@ describe('دبوس المصدر — رحلة شكلية (نمط schema-mirror) �
   const ipcSrc = read('src', 'main', 'ipc.ts');
   const runtimeSrc = read('src', 'main', 'services', 'pipeline', 'runtime.ts');
 
-  it('ب-١ ipc.ts يبني padding بـeffectAwareQuad( داخل textLayers — ولا نداء inscribedPadding( باقٍ (دبوس الإغلاق ضد الارتداد الصامت)', () => {
-    // NEW-15-C01-02: القناة اليدوية كانت تنادي inscribedPadding الخام — الرقعة
-    // استبدلتها بمرآة runtime؛ أي ارتداد صامت (إعادة اندماج خاطئة) يكسر الدبوسين فوراً.
-    expect(/padding:\s*effectAwareQuad\(/.test(ipcSrc)).toBe(true);
+  it('ب-١ ipc.ts يبني مسار P20 (shapeProfile: effectAwareProfile( + padding: mergePad() داخل textLayers — ولا نداء inscribedPadding( باقٍ (دبوس الإغلاق ضد الارتداد الصامت — إعادة قفل P20/ADR-0022)', () => {
+    // NEW-15-C01-02 أُغلق في P19 بمرآة effectAwareQuad؛ P20 نقل المقطع كله لمسار
+    // widthAtY (shapeProfile بياناتً + الحشية الخام) — الدبوس يعكس العقد الجديد:
+    // أي ارتداد صامت (إعادة اندماج خاطئة إلى الحشية الرباعية) يكسره فوراً.
+    expect(/shapeProfile:\s*effectAwareProfile\(/.test(ipcSrc)).toBe(true);
+    expect(/padding:\s*mergePad\(/.test(ipcSrc)).toBe(true);
     expect(/inscribedPadding\(/.test(ipcSrc)).toBe(false); // الاستيراد والنداء كلاهما سقط
   });
 
@@ -364,16 +366,20 @@ describe('دبوس المصدر — رحلة شكلية (نمط schema-mirror) �
     expect(/import\s*\{[^}]*classifyRegionShape[^}]*\}\s*from\s*'@shared\/typesetting\/bubbleShape'/.test(ipcSrc)).toBe(true);
   });
 
-  it('ب-٣ العقد المرجعي حي في runtime.ts: padding: effectAwareQuad( + resolveTextBox(', () => {
+  it('ب-٣ العقد المرجعي حي في runtime.ts (مقطعا الملاءمة والتصدير): shapeProfile: effectAwareProfile( + padding: mergePad( + resolveTextBox( (إعادة قفل P20)', () => {
     // الأنبوب هو مصدر الحقيقة للإغلاق — لو اضطرب تعبيره انكسرت المرآة كلها من طرفها.
-    expect(/padding:\s*effectAwareQuad\(/.test(runtimeSrc)).toBe(true);
+    // P20: المقطعان (الملاءمة :576 والتصدير :814) كلاهما على مسار widthAtY —
+    // fit≡export عبر التعبير نفسه (درس P19 مطبَّق في الاتجاهين).
+    expect(/shapeProfile:\s*effectAwareProfile\(/.test(runtimeSrc)).toBe(true);
+    expect(/padding:\s*mergePad\(/.test(runtimeSrc)).toBe(true);
+    expect(runtimeSrc.match(/effectAwareProfile\(/g)?.length).toBeGreaterThanOrEqual(2);
     expect(/resolveTextBox\(/.test(runtimeSrc)).toBe(true);
   });
 
-  it('ب-٤ البوابة والاستيراد في ipc.ts: validateEffectStackV2( حاضرة (بوابة الكومة) واستيراد effectPad قائم', () => {
-    // البوابة هي ما يحمي من تمرير كومة فاسدة إلى effectAwareQuad (انحطاط آمن أ-٨)،
-    // والاستيراد هو ما يجعل النداء ممكناً أصلاً — الدبوسان معاً يغلقان مسار الرقعة.
+  it('ب-٤ البوابة والاستيراد في ipc.ts: validateEffectStackV2( حاضرة (بوابة الكومة) واستيراد effectPad قائم (effectAwareProfile/mergePad/effectPadOf — إعادة قفل P20)', () => {
+    // البوابة هي ما يحمي من تمرير كومة فاسدة إلى اشتقاق البروفايل (انحطاط آمن أ-٨)،
+    // والاستيراد هو ما يجعل النداء ممكناً أصلاً — الدبابيس معاً تغلق مسار الرقعة.
     expect(/validateEffectStackV2\(/.test(ipcSrc)).toBe(true);
-    expect(/import\s*\{[^}]*effectAwareQuad[^}]*\}\s*from\s*'@shared\/typesetting\/effectPad'/.test(ipcSrc)).toBe(true);
+    expect(/import\s*\{[^}]*effectAwareProfile[^}]*mergePad[^}]*\}\s*from\s*'@shared\/typesetting\/effectPad'/.test(ipcSrc)).toBe(true);
   });
 });

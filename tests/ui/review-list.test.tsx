@@ -12,6 +12,13 @@
 //  4) رد مرفوض ⇒ حالة الخطأ inline برسالة الرفض.
 //  5) دخان التركيب: زر canvas-toolbar يقلب اللوحة داخل EditorWorkspace
 //     وonClose يغلقها (مرآة ج6 في find-replace.test.tsx).
+// ـــــــــ────────────────────────ــــ────────────────────────────────────
+// P20-R3 (خيوط QC الكاملة — بند القبول #12 المؤجل): امتداد سطر ملخص الخيوط
+// المجمَّع من أحداث القائمة نفسها (aggregateQc النقي — لا قناة جديدة):
+//  6) أحداث بخيوط (بادئات أكواد + سطر صفحي) ⇒ سطر الملخص بالعدّ المقيس:
+//     مراجعة مطلوبة: N + العدّ حسب الكود + المعلومة — والأكواد إنجليزية خاماً.
+//  7) الملخص مخفي: لا أحداث أصلاً · أحداث صفحية فقط (بلا خيوط).
+//  8) مفاتيح i18n الجديدة موجودة في اللغتين (التكافؤ ar=en إلزامي).
 import { describe, expect, it, beforeAll, vi } from 'vitest';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
@@ -19,6 +26,7 @@ import { act } from 'react';
 import { ReviewListPanel } from '@renderer/editor/ReviewListPanel';
 import { EditorWorkspace } from '@renderer/app/EditorWorkspace';
 import { useStore } from '@renderer/state/store';
+import { ar, en } from '@shared/i18n/index';
 import type { ProjectMeta, Page } from '@shared/domain/types';
 import type { JobEventRecord } from '@shared/contracts/ipc';
 
@@ -41,6 +49,13 @@ const noop = () => {};
 const WARN1 = 'صفحة 2: وصل النص لأصغر حجم دون ملاءمة كاملة (النص الطوي…)';
 const WARN2 =
   'SHAPE_INVALID:كتلة b1: مضلع الفقاعة غير صالح (concave) — استُخدم الصندوق المحيط بديلاً (120×180px)؛ راجع شكل الفقاعة لملاءمة أدق';
+
+// P20-R3 — أسطر خيوط حرفية من قوالب runtime.ts (مرآة tests/unit/qc-threads.test.ts):
+// خيطان review + خيط info واحد + سطر صفحي ليس خيطاً ⇒ مراجعة مطلوبة: 2 · معلومة: 1.
+const QC_GEO_LINE =
+  'OVERFLOW_GEO:كتلة tb-x: النص يفيض هندسياً عن الفقاعة عند حجم 40px — ارتفاع النص 80px في شريط كتابي 76px';
+const QC_DIGIT_LINE =
+  'DIGIT_POLICY_APPLIED:كتلة tb-d: حوّل التنضيد 5 رقماً (الغربية (0-9)→الهندية (٠-٩)) وفق digitPolicy=arabic-indic — النص المخزن لم يُمسّ؛ عطّل السياسة من لوحة الخصائص لعرض الأصل';
 
 // القارئ يعيد DESC (أحدثها أولاً) — الحدث الأحدث أولاً في الموك
 const EVENTS: JobEventRecord[] = [
@@ -257,5 +272,78 @@ describe('قائمة مراجعة المحرر (jsdom) — P19-R3', () => {
     expect(div.querySelector('[data-testid="review-list-panel"]')).toBeNull();
     act(() => { root.unmount(); });
     div.remove();
+  });
+
+  // ── P20-R3: سطر ملخص خيوط QC (aggregateQc على أحداث القائمة نفسها) ──
+
+  it('ج6 — أحداث بخيوط ⇒ سطر الملخص بالعدّ المقيس: مراجعة مطلوبة: 2 + العدّ حسب الكود + معلومة: 1', async () => {
+    plant();
+    // خيطا review (GEO + SHAPE_INVALID) + خيط info (DIGIT) + سطر صفحي ليس خيطاً
+    jobsEventsMock.mockResolvedValueOnce([
+      {
+        id: 'eq1', jobId: 'j3', ts: 1735689800000, kind: 'warn',
+        data: { pageId: 'pg1', warnings: [QC_GEO_LINE, WARN2, QC_DIGIT_LINE, WARN1] },
+        pipeline: 'editing', jobStatus: 'completed',
+      },
+    ]);
+    const { div, root } = renderPanel();
+    await settle();
+    const summary = div.querySelector<HTMLElement>('[data-testid="review-list-qc-summary"]');
+    expect(summary).toBeTruthy();
+    // التسميات i18n (ar من المتجر) والأعداد مقيسة من التجميع الفعلي
+    expect(summary!.textContent).toContain('خيوط QC'); // editor.reviewList.qcTitle (ar)
+    expect(summary!.textContent).toContain('مراجعة مطلوبة: 2'); // editor.reviewList.qcSummary (ar)
+    expect(summary!.textContent).toContain('العدّ'); // editor.reviewList.qcCounts (ar)
+    expect(summary!.textContent).toContain('معلومة: 1'); // editor.reviewList.qcInfo (ar)
+    // الأكواد إنجليزية خاماً — معرّفات مستقرة (over the i18n labels)
+    expect(summary!.textContent).toContain('OVERFLOW_GEO');
+    expect(summary!.textContent).toContain('SHAPE_INVALID');
+    expect(summary!.textContent).toContain('DIGIT_POLICY_APPLIED');
+    // السطر الصفحي (WARN1) ليس خيطاً فلا يرفع العدّ ولا يظهر ككود
+    expect(summary!.textContent).not.toContain('صفحة 2');
+    // الصفوف الخام كما هي — الملخص إضافة لا استبدال (4 أسطر تحذير)
+    expect(div.querySelectorAll('[data-testid="review-item-warning"]').length).toBe(4);
+    act(() => { root.unmount(); });
+    div.remove();
+  });
+
+  it('ج7 — سطر الملخص مخفي: لا أحداث أصلاً · أحداث صفحية فقط (بلا خيوط)', async () => {
+    plant();
+    // (أ) لا أحداث ⇒ حالة الفراغ ولا ملخص
+    jobsEventsMock.mockResolvedValueOnce([]);
+    const a = renderPanel();
+    await settle();
+    expect(a.div.querySelector('[data-testid="review-list-empty"]')).toBeTruthy();
+    expect(a.div.querySelector('[data-testid="review-list-qc-summary"]')).toBeNull();
+    act(() => { a.root.unmount(); });
+    a.div.remove();
+    // (ب) حدث بأسطر صفحية حصراً (WARN1) ⇒ صفوف ظاهرة ولا ملخص — بلا خيوط بلا ضوضاء
+    jobsEventsMock.mockResolvedValueOnce([
+      {
+        id: 'ep1', jobId: 'j4', ts: 1735689900000, kind: 'warn',
+        data: { pageId: 'pg1', warnings: [WARN1] },
+        pipeline: 'editing', jobStatus: 'completed',
+      },
+    ]);
+    const b = renderPanel();
+    await settle();
+    expect(b.div.querySelectorAll('[data-testid="review-item-warning"]').length).toBe(1);
+    expect(b.div.querySelector('[data-testid="review-list-qc-summary"]')).toBeNull();
+    act(() => { b.root.unmount(); });
+    b.div.remove();
+  });
+
+  it('ج8 — مفاتيح i18n للملخص موجودة في اللغتين (التكافؤ ar=en إلزامي)', () => {
+    const KEYS = [
+      'editor.reviewList.qcTitle',
+      'editor.reviewList.qcSummary',
+      'editor.reviewList.qcCounts',
+      'editor.reviewList.qcInfo',
+    ] as const;
+    for (const k of KEYS) {
+      expect(ar[k]).toBeTruthy();
+      expect(en[k]).toBeTruthy();
+      expect(ar[k]).not.toBe(en[k]); // قيم مترجمة فعلاً لا منسوخة
+    }
   });
 });

@@ -148,6 +148,13 @@ export const ar = {
   'editor.reviewList.kindLog': 'سجل',
   'editor.reviewList.pipeline': 'الأنبوب',
   'editor.reviewList.status': 'الحالة',
+  // ── P20-R3 (خيوط QC الكاملة — بند القبول #12 المؤجل): سطر ملخص الخيوط في
+  // قائمة المراجعة (4×2 — التكافؤ ar=en إلزامي). الأكواد نفسها إنجليزية خاماً
+  // (معرّفات تقنية مستقرة) — القيم العربية هي التسميات وحدها. ──
+  'editor.reviewList.qcTitle': 'خيوط QC',
+  'editor.reviewList.qcSummary': 'مراجعة مطلوبة',
+  'editor.reviewList.qcCounts': 'العدّ',
+  'editor.reviewList.qcInfo': 'معلومة',
   'settings.title': 'الإعدادات',
   'settings.general': 'عام',
   'settings.autonomy': 'مستوى استقلالية الوكيل',
@@ -369,6 +376,13 @@ export const en: Record<MessageKey, string> = {
   'editor.reviewList.kindLog': 'Log',
   'editor.reviewList.pipeline': 'Pipeline',
   'editor.reviewList.status': 'Status',
+  // ── P20-R3 (full QC threads — acceptance item #12 deferred): review-list
+  // thread summary line (4×2, ar parity above). Codes stay English verbatim
+  // (stable technical identifiers) — only the labels are localized. ──
+  'editor.reviewList.qcTitle': 'QC threads',
+  'editor.reviewList.qcSummary': 'Review required',
+  'editor.reviewList.qcCounts': 'Counts',
+  'editor.reviewList.qcInfo': 'Info',
   'settings.title': 'Settings',
   'settings.general': 'General',
   'settings.autonomy': 'Agent autonomy level',

@@ -21,12 +21,20 @@
 //   • الحالة سطر inline بأسلوب i18n (لا toast — نمط fr-error)؛ لا لمس لملف
 //     الأنماط (سطح الملفات مقيّد) — أصناف FindReplacePanel القائمة + نقطة
 //     اللون inline وحدها الجديدة.
+//
+// P20-R3 (خيوط QC الكاملة — بند القبول #12 المؤجل): سطر ملخص رأس فوق
+//   القائمة من aggregateQc النقي (@shared/qc/qcThreads) على أسطر تحذير كل
+//   الأحداث — «مراجعة مطلوبة: N» + العدّ حسب الكود + المعلومة. الأسطر
+//   الصفحية (صفحة N: …) ليست خيوطاً فتُهمل داخل الوحدة النقية؛ والملخص
+//   يظهر عند وجود خيوط حصراً (أحداث بلا خيوط ⇒ لا سطر — بلا ضوضاء). لا
+//   قناة جديدة ولا جسر إضافي — نفس أحداث jobs:events المقروءة أصلاً.
 // ═══════════════════════════════════════════════════════════════════════════
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '@renderer/state/store';
 import { window as zenithWin } from '@renderer/windowShim';
 import type { JobEventRecord, ZenithApi } from '@shared/contracts/ipc';
 import { t } from '@shared/i18n/index';
+import { aggregateQc } from '@shared/qc/qcThreads';
 
 export interface ReviewListPanelProps {
   /** إغلاق اللوحة — يستهلكه زر الإغلاق فقط (التبديل يملكه EditorWorkspace) */
@@ -110,6 +118,12 @@ export function ReviewListPanel({ onClose }: ReviewListPanelProps) {
   const dotColor = (kind: string): string =>
     kind === 'warn' ? 'var(--accent)' : kind === 'error' ? 'var(--danger)' : 'var(--text-dim)';
 
+  // P20-R3: تجميع خيوط QC على أسطر تحذير كل الأحداث — نقية حتمية (نفس
+  // الأحداث ⇒ نفس الملخص)؛ الأسطر الصفحية/الضوضاء تُهمل داخل المجمّع.
+  // مفاتيح counts بترتيب أول ظهور — عرض مستقر بلا فرز.
+  const qc = aggregateQc(events.flatMap((ev) => warningLines(ev.data)));
+  const qcCodes = Object.keys(qc.counts);
+
   return (
     <div className="find-replace-panel" data-testid="review-list-panel">
       <div className="find-replace-row">
@@ -138,6 +152,27 @@ export function ReviewListPanel({ onClose }: ReviewListPanelProps) {
       {!loading && error === null && events.length === 0 && (
         <div className="find-replace-result" data-testid="review-list-empty">
           {t('editor.reviewList.empty', locale)}
+        </div>
+      )}
+
+      {/* P20-R3 — ملخص خيوط QC: سطر رأس واحد فوق القائمة — يظهر عند وجود
+          خيوط حصراً (بلا خيوط ⇒ لا سطر: أحداث فارغة أو صفحية فقط)؛ الأكواد
+          إنجليزية خاماً (معرّفات مستقرة) والتسميات i18n */}
+      {qc.threads.length > 0 && (
+        <div className="find-replace-result" data-testid="review-list-qc-summary">
+          <span data-testid="review-list-qc-review">
+            {t('editor.reviewList.qcTitle', locale)} — {t('editor.reviewList.qcSummary', locale)}: {qc.reviewCount}
+          </span>
+          {qcCodes.length > 0 && (
+            <span data-testid="review-list-qc-counts">
+              {' · '}{t('editor.reviewList.qcCounts', locale)}: {qcCodes.map((c) => `${c} ${qc.counts[c] ?? 0}`).join(' · ')}
+            </span>
+          )}
+          {qc.infoCount > 0 && (
+            <span data-testid="review-list-qc-info">
+              {' · '}{t('editor.reviewList.qcInfo', locale)}: {qc.infoCount}
+            </span>
+          )}
         </div>
       )}
 

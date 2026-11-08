@@ -145,22 +145,22 @@ async function main(): Promise<void> {
 
     check(
       `العدّ: t1=${run.counts.t1} · t2=${run.counts.t2} · t3=${run.counts.t3} — المجموع ${run.counts.total}`,
-      run.counts.t1 === 25 && run.counts.t2 === 35 && run.counts.t3 === 50 && run.counts.total === 110,
+      run.counts.t1 === 25 && run.counts.t2 === 35 && run.counts.t3 === 56 && run.counts.total === 116,
     );
     check('الحتمية الداخلية d1 ≡ d2 (عقد الاختبار test:1222)', run.bitIdentical);
     check(
       `stats1: ${run.stats1.bytes}B · ${run.stats1.sha256.slice(0, 16)}…`,
       run.stats1.sha256 === V8_BEHAVIOR_PIN.sha256 && run.stats1.bytes === V8_BEHAVIOR_PIN.bytes,
       run.stats1.sha256 === V8_BEHAVIOR_PIN.sha256
-        ? `≡ الأساس المقفل (${V8_BEHAVIOR_PIN.bytes}B · 69efb49c…b3967)`
-        : `≠ الأساس المقفل (${V8_BEHAVIOR_PIN.bytes}B · ${V8_BEHAVIOR_PIN.sha256.slice(0, 16)}…) — انزياح ${run.stats1.bytes - V8_BEHAVIOR_PIN.bytes} بايتاً`,
+        ? `≡ الأساس المقفل (${V8_BEHAVIOR_PIN.bytes}B · 116d7650…c0d — إعادة قفل P20/ADR-0022)`
+        : `≠ الدبوس (${V8_BEHAVIOR_PIN.bytes}B · ${V8_BEHAVIOR_PIN.sha256.slice(0, 16)}…) — انزياح ${run.stats1.bytes - V8_BEHAVIOR_PIN.bytes} بايتاً`,
     );
 
     behaviorOk =
       run.stats1.sha256 === V8_BEHAVIOR_PIN.sha256 &&
       run.stats1.bytes === V8_BEHAVIOR_PIN.bytes &&
       run.bitIdentical &&
-      run.counts.total === 110;
+      run.counts.total === 116; // P20/ADR-0022: v9 — إعادة قفل موثقة
 
     if (!behaviorOk) {
       const keys = (d: Record<string, unknown>) => Object.keys(d).length;

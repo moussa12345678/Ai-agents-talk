@@ -329,6 +329,115 @@ function ellipseMerged(a: number, b: number, cx: number, cy: number, bbox: BBox,
     top: Math.max(userPad.top, p.top), bottom: Math.max(userPad.bottom, p.bottom) };
 }
 
+// ══ STAGE 04 · PHASE 20 — widthAtY: الشريط القابل للكتابة عند y (عقد A06/C02 · ADR-0022) ══
+// الدلالة (min-ink حصراً — ADR-0015 §الخاتمة): منبع العرض هو **هندسة الشكل عند
+// خط السطر** لا حشية رباعية موحّدة؛ المحرك يطبّق الحشيات (user ⊕ effect) على
+// الفاصل بعديّاً (قرصٌ خطي — مقايضة معلنة مقابل تآكل inscribed الناظمي: الأفق
+// يُسترد سطراً-سطراً 77.9–83.6% مقابل 64.4% — A06 §4.5). المضلع: أوسع فاصل
+// متصل عند y (مضلع مقعّر يُلف داخل أعرض جولة — قرار موثق). بوابات اللا-انتهاء
+// بنمط effectPad.ts: مدخل غير منتهٍ ⇒ فاصل صفري عند مركز الصندوق (طبقة فاسدة
+// تسقط ذاتياً — لا نشر NaN). نقية حتمية بلا كاش (O(1) rect/ellipse · O(V)
+// مضلع — الميزانية تقاس في بطارية R1؛ كاش wty يُؤجَّل ل21 مع glyph-cache إن
+// لزم الأداء).
+
+/** فاصل قابل للكتابة عند y — إحداثيات نسبية للصندوق الممرر (P20/ADR-0022). */
+export interface WritableInterval { x0: number; x1: number }
+
+/** سقف مسابر المسح الهابط (عقد C02 §2 المسجَّل في التجميد:137 — مسح −1px). */
+export const AUTOFIT_MAX_PROBES = 64;
+
+function fin(x: number): number { return Number.isFinite(x) ? x : 0; }
+
+function zeroInterval(x: number): WritableInterval {
+  const c = fin(x);
+  return { x0: c, x1: c };
+}
+
+/** فاصل الشكل القابل للكتابة عند y — نقية، حتمية، بلا حالة.
+ *  rect: مستطيل موسّط في الصندوق (إحداثيات ضمنية — لا مصدر مطلق) · خارج مداه
+ *  الرأسي ⇒ صفري عند مركز الصندوق · ellipse: وتر الدائرة/القطع المغلق (|dy|≥b ⇒
+ *  صفري عند cx) · polygon: scanline even-odd ⇒ أوسع زوج تقاطعات متصل.
+ *  القيم غير المنتهية تسقط بفاصل صفري (لا نشر NaN — عقد بوابة اللا-انتهاء). */
+export function widthAtY(shape: WritableShape, y: number, box: { w: number; h: number }): WritableInterval {
+  const bw = fin(box.w), bh = fin(box.h);
+  if (!Number.isFinite(y)) return zeroInterval(bw / 2);
+  switch (shape.kind) {
+    case 'rect': {
+      const w = fin(shape.w), h = fin(shape.h);
+      if (w <= 0 || h <= 0) return zeroInterval(bw / 2);
+      const x0 = (bw - w) / 2;
+      const top = (bh - h) / 2;
+      if (y < top || y > top + h) return zeroInterval(bw / 2);
+      return { x0, x1: x0 + w };
+    }
+    case 'ellipse': {
+      const a = fin(shape.a), b = fin(shape.b), cx = fin(shape.cx), cy = fin(shape.cy);
+      if (a <= 0 || b <= 0) return zeroInterval(bw / 2);
+      const dy = y - cy;
+      const r = Math.abs(dy) / b;
+      if (r >= 1) return zeroInterval(cx);
+      const half = a * Math.sqrt(1 - r * r);
+      return { x0: cx - half, x1: cx + half };
+    }
+    case 'polygon': {
+      const pts = shape.pts;
+      if (pts.length < 3) return zeroInterval(bw / 2);
+      const xs: number[] = [];
+      let minX = Infinity, maxX = -Infinity;
+      let bad = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const xi = fin(pts[i]![0]), yi = fin(pts[i]![1]);
+        const xj = fin(pts[j]![0]), yj = fin(pts[j]![1]);
+        if (xi < minX) minX = xi; if (xi > maxX) maxX = xi;
+        if ((yi > y) !== (yj > y)) {
+          const cross = xi + ((y - yi) * (xj - xi)) / (yj - yi);
+          if (!Number.isFinite(cross)) { bad = true; break; }
+          xs.push(cross);
+        }
+      }
+      if (bad || xs.length < 2) return zeroInterval((minX + maxX) / 2);
+      xs.sort((a, b) => a - b);
+      let bx0 = xs[0]!, bx1 = xs[1]!;
+      for (let k = 2; k + 1 < xs.length; k += 2) {
+        if (xs[k + 1]! - xs[k]! > bx1 - bx0) { bx0 = xs[k]!; bx1 = xs[k + 1]!; }
+      }
+      return { x0: bx0, x1: bx1 };
+    }
+  }
+}
+
+/** تقاطع فاصلي فترة (P20): سطرٌ يلزم أن يلائم عند **كل** y ضمن نطاقه الرأسي —
+ *  الفاصل الحاكم = تقاطع العينات [max(x0), min(x1)] (محافظ داخل السطر، كريم
+ *  عبر الأسطر — دلالة min-ink). عينات الشبكة شبكية-المحاذاة (قابلة للتأطير
+ *  لاحقاً) وتشمل الطرفين حصراً — عدد محدود حتمي. */
+export function bandInterval(
+  shape: WritableShape,
+  yTop: number,
+  yBottom: number,
+  box: { w: number; h: number },
+  grid: number,
+): WritableInterval {
+  const step = Math.max(1, fin(grid));
+  const span = yBottom - yTop;
+  if (!(span > 0)) {
+    const one = widthAtY(shape, yTop, box);
+    return one;
+  }
+  const n = Math.max(2, Math.ceil(span / step));
+  let x0 = -Infinity, x1 = Infinity;
+  for (let j = 0; j < n; j++) {
+    const y = yTop + (span * j) / (n - 1); // الطرفان مشمولان حصراً
+    const iv = widthAtY(shape, y, box);
+    if (iv.x0 > x0) x0 = iv.x0;
+    if (iv.x1 < x1) x1 = iv.x1;
+  }
+  if (!Number.isFinite(x0) || !Number.isFinite(x1) || x1 < x0) {
+    // الفاصل ينهار (السطر خارج الشكل رأسياً) — صفري عند منتصف الفترة
+    return { x0: (x0 === -Infinity ? 0 : x0), x1: (x0 === -Infinity ? 0 : x0) };
+  }
+  return { x0, x1 };
+}
+
 /**
  * الحشية الرباعية المشتقة من الشكل داخل bbox (C01 §1 — العقد الجامع):
  * rect ⇒ هوية userPad بعد التآكل · ellipse ⇒ صيغة D02 المغلقة · polygon ⇒

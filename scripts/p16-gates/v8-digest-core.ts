@@ -68,6 +68,8 @@ interface T3Entry {
   shapePad?: { top: number; right: number; bottom: number; left: number };
   style: Record<string, unknown> & { digitPolicy?: 'preserve' | 'arabic-indic' | 'western' };
   effects?: TextEffectStack;
+  /** P20/ADR-0022 (v9): ملف الشكل — يفعّل مسار widthAtY (T3-51..56). */
+  shapeProfile?: import('../../src/shared/typesetting/bubbleShape').WritableShape;
 }
 interface Corpus {
   tier1Bidi: T1Entry[];
@@ -579,6 +581,42 @@ async function runTier3(
       case 'verticalMixedColumn': {
         const r = await layout();
         digest[e.id] = { lines: r.lines.length, w: r.lines.map((l) => +l.width.toFixed(2)), h: r.heightPx };
+        break;
+      }
+      // ══ كوربوس v9 — widthAtY (P20/ADR-0022): مرآة الاختبار حرفياً (نفس
+      // النداءات/الترتيب — القيم المقيسة تُقفل في الهضم بالتطابق). ══
+      case 'widthAtYEllipseRecovery': {
+        const quad = inscribedPadding(
+          (e.style as { shapeProfile: never }).shapeProfile,
+          { x: 0, y: 0, w: e.box.w, h: e.box.h },
+          { userPad: { top: 0, right: 0, bottom: 0, left: 0 } },
+        );
+        unwrapOk(await engine.layout(e.text, e.box, { ...e.style, padding: quad, shapeProfile: undefined } as never));
+        const r = await layout();
+        digest[e.id] = {
+          fsp: r.fontSize, n: r.lines.length, w: r.lines.map((l) => +l.width.toFixed(2)),
+          ov: r.overflow, probes: r.autofitProbes,
+        };
+        break;
+      }
+      case 'widthAtYFloorHonest':
+      case 'widthAtYPolygonIrregular':
+      case 'widthAtYNarrowBubble': {
+        const r = await layout();
+        digest[e.id] = {
+          fs: r.fontSize, n: r.lines.length, h: r.heightPx, ov: r.overflow,
+          probes: r.autofitProbes,
+        };
+        break;
+      }
+      case 'widthAtYLegacyIdentity': {
+        const r = await layout();
+        digest[e.id] = { fs: r.fontSize, n: r.lines.length, w: r.lines.map((l) => +l.width.toFixed(2)) };
+        break;
+      }
+      case 'widthAtYScanProbes': {
+        const r = await layout();
+        digest[e.id] = { fs: r.fontSize, n: r.lines.length, probes: r.autofitProbes };
         break;
       }
       default:

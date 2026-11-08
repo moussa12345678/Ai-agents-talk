@@ -134,9 +134,13 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
     — the binary search stays**: monotonicity is structurally preserved under the inscribed
     rectangle (0 Koharu spots/165, optimum matched 3/3, ≤7 probes — B04/C02); no `maxFontSize`
     field — fontSize is the caller ceiling (C04). Remaining: per-line `widthAtY` writable width →
-    **Phase 20** (monotonicity breaks structurally; registered contract: descending linear scan
-    −1px + `AUTOFIT_MAX_PROBES=64` + a loud monotonicity canary — C02) · unified editor review
-    list → **Phase 19** · geometric width consumed by the preview renderer → **Phase 17**.
+    ✓ **CLOSED-20** (ADR-0022 — the registered C02 contract landed verbatim: `widthAtY` by
+    min-ink (WritableInterval chord/widest-run) + descending scan −1px capped
+    `AUTOFIT_MAX_PROBES=64` + monotonicity canary pinned in the R1 battery + `shapeProfile`
+    in cacheKey as data (model.ts ...core) — measured recovery: agent bubble-fit 18→24
+    (+6px/+33%), corpus pair T3-51 13→14; legacy path bit-identical (v8-digest proof) ·
+    unified editor review list → ✓ landed in Phase 19 · geometric width consumed by the
+    preview renderer → ✓ landed in Phase 17.
 - **FR-T4-010 Rich text & effects** — bold/italic/family/size/color/outline/shadow/opacity/alignment/
   spacing/rotation/gradient; effects bound to shaped-glyph geometry; rendered **both** in preview and
   export; no clipping of letter edges/harakat by effect bounds.
@@ -263,6 +267,15 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
     counters tier3 29→**35**, total 77→**83**, `corpus.json` version 6 — every value probe-measured
     (G04/G05/IMPL-13b: 71 newly pinned expectations; collapse case pins the real
     `PADDING_EXCEEDS_BOX` gate ⇒ kind='invalid').
+    ✓ (increment, Phase 20) corpus **v9**: +T3-51..56 — the widthAtY six-pack measured live on
+    the real engine (ADR-0022): the recovery pair (fsQuad 13 vs fsProfile 14 — the horizontal
+    reclaim, agent case 18→24/+33%) · honest floor (33 words: 5 wide lines + overflow=true —
+    no grapheme shatter) · irregular polygon + narrow bubble (the two FR-T4-017 named
+    categories) · **legacy-identity canary T3-55** (T3-30's exact inputs sans profile ⇒ its
+    pinned output bit-identical) · scan-probe ceiling (63 ≤ 64 over a 503-wide range);
+    counters tier3 35→**56**, total 83→**116**, `corpus.json` version 9 — every value
+    probe-measured; **visual verification** delivered by the P20 visual-regression harness
+    (16 golden cases — SVG+raster fingerprints over the mixed corpus — ADR-0022 §D7).
 - **FR-T4-018 Stage-3 intake contract** — a typed intake interface for translated segments (text, style,
   text type, direction, region association, alternatives) that is **implemented and tested against
   fixtures**, independent of Layer-3 runtime (which does not exist yet); compatible with Layer-3 P01

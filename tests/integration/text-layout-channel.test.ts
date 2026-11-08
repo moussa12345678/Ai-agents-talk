@@ -91,7 +91,7 @@ describe('text:layout — computeTextLayout (المعالج مباشرة، نم�
 
     // ── engineVersion بالمستوى الأعلى دائمًا (يشمل empty/invalid) ──
     expect(res.engineVersion).toBe(ENGINE_VERSION);
-    expect(res.engineVersion).toBe('stage4-1.5.0');
+    expect(res.engineVersion).toBe('stage4-1.6.0');
   });
 
   it('(ب) التنضيد الحر {text,style,box} ≡ نداء المحرك المباشر بالبت (برهان D05-§2)', async () => {

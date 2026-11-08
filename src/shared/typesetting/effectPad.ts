@@ -171,3 +171,59 @@ export function effectAwareQuad(
   );
   return inscribedPadding(shapeEff, bbox, { userPad: pad });
 }
+
+/**
+ * ملف الشكل لمسار widthAtY (PHASE 20 — ADR-0022 · عقد A06/C02 «بيانات لا
+ * closures»): يشتق WritableShape **نسبياً للصندوق** (إزاحة −bbox.x/−bbox.y —
+ * المحرك يعمل بأسطر نسبية لأصل الصندوق الممرر: B07) ويطبّق التناظر المضاد
+ * T⁻¹ عند الدوران/التحجيم غير المحايدَين — نفس معادلة effectAwareQuad حرفياً
+ * فيكتمل التقابل: القمع يرى الحبر بعد T، والملف يرى الشكل قبل T⁻¹.
+ * rect: إزاحة مركزية ضمنية (لا إحداثيات مطلقة أصلاً) · ellipse: مركزه ·
+ * polygon: قممه. بلا شكل ⇒ null (مسار الحشية الرباعية القائم بالبت).
+ * الدوران الكامل للدلالة موثق في ADR-0022 §القرار D5: الكومة المحايدة تمر
+ * الشكل الخام؛ غير المحايدة تمر نظيره المضاد — لا فرع سقوط.
+ */
+export function effectAwareProfile(
+  shape: WritableShape | null, bbox: BBox,
+  stack: TextEffectStack | null | undefined,
+): WritableShape | null {
+  if (shape == null) return null;
+  const deg = stack != null && Number.isFinite(stack.rotationDeg) ? stack.rotationDeg : 0;
+  const sRaw = stack != null && stack.scale && stack.scale > 0 ? stack.scale : 1;
+  const s = Number.isFinite(sRaw) ? sRaw : 1;
+  const shifted: WritableShape =
+    shape.kind === 'ellipse'
+      ? { kind: 'ellipse', a: shape.a, b: shape.b, cx: shape.cx - bbox.x, cy: shape.cy - bbox.y }
+      : shape.kind === 'polygon'
+        ? { kind: 'polygon', pts: shape.pts.map((p) => [p[0] - bbox.x, p[1] - bbox.y] as const) }
+        : shape; // rect: موسّط ضمنياً — لا إحداثيات مطلقة تُزاح
+  if (deg % 360 === 0 && s === 1) return shifted;
+  // التناظر المضاد حول مركز bbox (نفس counterTransform أعلاه) ثم الإزاحة النسبية
+  const cx = bbox.x + bbox.w / 2, cy = bbox.y + bbox.h / 2;
+  const rad = (deg * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+  const inv = (x: number, y: number): readonly [number, number] => {
+    const dx = x - cx, dy = y - cy;
+    return [cx + (cos * dx - sin * dy) / s, cy + (sin * dx + cos * dy) / s];
+  };
+  switch (shape.kind) {
+    case 'rect': {
+      const x = bbox.x + (bbox.w - shape.w) / 2, y = bbox.y + (bbox.h - shape.h) / 2;
+      return { kind: 'polygon', pts: [inv(x, y), inv(x + shape.w, y), inv(x + shape.w, y + shape.h), inv(x, y + shape.h)]
+        .map((p) => [p[0] - bbox.x, p[1] - bbox.y] as const) };
+    }
+    case 'ellipse': {
+      const pts: Array<readonly [number, number]> = [];
+      for (let k = 0; k < 24; k++) {
+        const t = (k * 2 * Math.PI) / 24;
+        const p = inv(shape.cx + shape.a * Math.cos(t), shape.cy + shape.b * Math.sin(t));
+        pts.push([p[0] - bbox.x, p[1] - bbox.y]);
+      }
+      return { kind: 'polygon', pts };
+    }
+    default:
+      return { kind: 'polygon', pts: shape.pts.map((p) => {
+        const q = inv(p[0], p[1]);
+        return [q[0] - bbox.x, q[1] - bbox.y] as const;
+      }) };
+  }
+}

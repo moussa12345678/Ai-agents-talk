@@ -15,7 +15,10 @@ import { TextLayoutEngine } from '../typesetting/layout';
 import { classifyRegionShape, MIN_READABLE_FONT_PX, validatePolygon } from '@shared/typesetting/bubbleShape';
 // PHASE 14 (S13 · C03 §4 · E01): إدراك كومة التأثيرات في اشتقاق الرباعية —
 // effectAwareQuad (حشية التأثير + التناظر المضاد T⁻¹ قبل inscribed) + بوابة العقد.
-import { effectAwareQuad, effectPadOf } from '@shared/typesetting/effectPad';
+// effectAwareProfile (P20) + الحشية الخام mergePad/effectPadOf — مسار widthAtY
+// (ADR-0022): الشكل بياناتً في shapeProfile والحشية user⊕effect؛ الحشية الرباعية
+// inscribed تبقى مسار بلا-شكل حصراً (توافقية رجعية بالبت).
+import { effectAwareProfile, effectPadOf, mergePad } from '@shared/typesetting/effectPad';
 import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import type { TextEffectStack } from '@shared/editor/ballon';
 import { FontRegistry } from '../typesetting/fontRegistry';
@@ -563,15 +566,23 @@ export class PipelineRuntime {
             const rawStack = (b.style as { effects?: unknown }).effects;
             const stackVerdict = rawStack == null ? null : validateEffectStackV2(rawStack);
             const stack = rawStack != null && stackVerdict?.ok ? (rawStack as TextEffectStack) : undefined;
-            // effectAwareQuad: بلا كومة ∨ محايدة ⇒ التعبير القائم حرفياً (هوية P13
-            // بالبت — كناري agent:202 صامد؛ النداء نفسه بمفتاح الكاش نفسه)؛ وإلا حشية
-            // التأثير تُدمج قبل inscribed + الشكل بالتناظر المضاد عند الدوران/التحجيم.
+            // effectAwareQuad ⇒ P20/ADR-0022: مسار الشكل — الحشية الخام user⊕effect
+            // (mergePad: كومة صفرية ⇒ نفس كائن userPad بالمرجع) والشكل بياناتً في
+            // shapeProfile نسبياً للصندوق (effectAwareProfile بالتناظر المضاد عند
+            // الدوران/التحجيم — صندوق الحلّال ≡ region.bbox فالإزاحة صادقة). المحرك
+            // يلف بالبانديات السطرية الموسّطة ويسترد الأفق المقيس؛ خيوط التحذير
+            // أدناه تقرأ wh من الحشية نفسها التي رآها المحرك (لا تضليل). بلا شكل:
+            // النمط كما هو بالبت (توافقية رجعية).
             const effPad: import('@shared/typesetting/model').Padding =
               shape && region
-                ? effectAwareQuad(shape, region.bbox, userPad ?? { top: 0, right: 0, bottom: 0, left: 0 }, stack)
+                ? mergePad(userPad ?? { top: 0, right: 0, bottom: 0, left: 0 }, effectPadOf(stack))
                 : userPad ?? { top: 0, right: 0, bottom: 0, left: 0 };
-            const style2 = shape
-              ? ({ ...styleWithFallbacks, padding: effPad } as unknown as typeof styleWithFallbacks)
+            const style2 = shape && region
+              ? ({
+                  ...styleWithFallbacks,
+                  padding: effPad,
+                  shapeProfile: effectAwareProfile(shape, region.bbox, stack),
+                } as unknown as typeof styleWithFallbacks)
               : styleWithFallbacks;
             // P13-C03: أرضية القراءة 10 — النمط الافتراضي يحملها أصلاً (types.ts:367)
             // فالحقن يرفع فقط الأنماط التي خفضها المستخدم دونها (يغلق فجوة
@@ -802,18 +813,26 @@ export class PipelineRuntime {
                   name: b.id,
                   text: b.text,
                   box: resolveTextBox(region, layer, page),
-                  // P13-E06 (خيار-2) + P14-CP4 (S16 — مرآة E01 G3): اشتقاق طازج
-                  // للرباعية وقت التصدير — نفس القيم التي قاستها الملاءمة (نفس
-                  // المضلع + نفس الكومة ⇒ نفس الرباعية ⇒ لا انزياح fit/export —
-                  // درس S4-018)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية).
+                  // P13-E06 (خيار-2) + P14-CP4 (S16 — مرآة E01 G3) + P20/ADR-0022:
+                  // اشتقاق طازج وقت التصدير — نفس القيم التي قاستها الملاءمة (نفس
+                  // المضلع + نفس الكومة ⇒ نفس البروفايل/الحشية ⇒ لا انزياح fit/export —
+                  // درس S4-018/P19): مسار الشكل = shapeProfile + الحشية الخام (مرآة
+                  // موقع الملاءمة حرفياً)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية).
                   style: region && classifyRegionShape(region)
-                    ? ({ ...b.style, padding: effectAwareQuad(
-                        classifyRegionShape(region)!, region.bbox,
+                    ? ({ ...b.style, padding: mergePad(
                         (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 },
+                        effectPadOf(
+                          (b.style as { effects?: unknown }).effects != null
+                            && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
+                              ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                              : undefined,
+                        ),
+                      ), shapeProfile: effectAwareProfile(
+                        classifyRegionShape(region)!, region.bbox,
                         (b.style as { effects?: unknown }).effects != null
                           && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
-                          ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
-                          : undefined,
+                            ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                            : undefined,
                       ) } as typeof b.style)
                     : b.style,
                 };

@@ -268,9 +268,9 @@ describe('هندسة padding — الشريط الكتابي · PHASE 12 (B03 §
 
   // ══ (ح) دبوس الإصدار — ترقية هندسة padding (B03 §5: 1.3.0 → 1.4.0) ═════════
 
-  it('ح: دبوس الإصدار — ENGINE_VERSION = stage4-1.5.0 وcacheKey يحمله', async () => {
+  it('ح: دبوس الإصدار — ENGINE_VERSION = stage4-1.6.0 وcacheKey يحمله (إعادة قفل P20/ADR-0022)', async () => {
     const { engine } = await mk();
-    expect(ENGINE_VERSION).toBe('stage4-1.5.0'); // نمط line-break.test.ts
+    expect(ENGINE_VERSION).toBe('stage4-1.6.0'); // نمط line-break.test.ts — مسار widthAtY
     const r = unwrapOk(await lay(engine, 'سلام', 100, 60));
     expect(r.cacheKey?.engineVersion).toBe(ENGINE_VERSION);
   });

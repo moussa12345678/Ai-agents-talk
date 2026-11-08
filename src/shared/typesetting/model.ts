@@ -10,6 +10,7 @@ import { DEFAULT_TEXT_STYLE } from '../domain/types';
 // P15 (C01-3 · B01-3): سياسة نظام الأرقام — الوحدة المجالية النقية (CP0 · S01).
 import type { DigitPolicy } from '../domain/digits';
 import type { TextEffectStack } from '../editor/ballon';
+import type { WritableShape } from './bubbleShape'; // P20/ADR-0022 — type-only (لا دورة زمنية: bubbleShape يستورد Padding نوعاً فقط)
 import { normalizeEffectStack } from './effectsContract';
 import type { ValidationIssue } from '../domain/validation';
 import { sanitizeText, LINE_HEIGHT_MIN, LINE_HEIGHT_MAX } from '../domain/validation';
@@ -33,8 +34,12 @@ import { normalizeWithMap } from '../domain/unicode';
  *  stage4-1.5.0 (PHASE 15 — ADR-0017): سلسلة احتياط افتراضية ['Noto Sans SC']
  *  في resolveShaping عند غياب style.fallbacks — نصوص CJK كانت tofu (gid 0) قد
  *  تُشكَّل الآن بالخط المضمّن فتتغير أغلفة اللف/الautofit لنفس المفتاح (عين علة
- *  stage4-1.2.0 حرفياً — نمط الرفع الموثق الوحيد الموجب؛ C01-4). */
-export const ENGINE_VERSION = 'stage4-1.5.0';
+ *  stage4-1.2.0 حرفياً — نمط الرفع الموثق الوحيد الموجب؛ C01-4).
+ *  stage4-1.6.0 (PHASE 20 — ADR-0022): مسار widthAtY — shapeProfile يحوّل اللف
+ *  لعرض سطري متغير (bandInterval) والمسح الهابط يحل محل الثنائي على مسار الشكل
+ *  فقط؛ غياب shapeProfile ≡ المسار القديم بالبت (لا انزياح للكوربوس القائم).
+ *  الرفع يفصل ذاكرات إعادة البناء (FR-T4-016) فالأسطر المخلّفة قبل 20 لا تُخلَط. */
+export const ENGINE_VERSION = 'stage4-1.6.0';
 
 export interface Padding {
   top: number;
@@ -80,6 +85,16 @@ export interface TypesetStyle extends TextStyle {
    *  JSON.stringify يسقط undefined فبصمة المسار الافتراضي لا تتغير بتاتاً —
    *  قياس B03 §2/C02 §12: الغائب c79bc61b بالبت). */
   digitPolicy?: DigitPolicy;
+  /** ملف الشكل القابل للكتابة (PHASE 20 — ADR-0022 · عقد A06/C02 «بيانات لا
+   *  closures»): يفعّل مسار widthAtY — اللف عند عرض سطري متغير (bandInterval:
+   *  تقاطع عينات نطاق السطر) والمسح الهابطل بدل البحث الثنائي (رتابة الفيض
+   *  تكسر بنيوياً — التجميد:137). **إحداثيات نسبية للصندوق الممرر للمحرك**
+   *  (المتصل يزيح بمقدار −box.x/−box.y — effectAwareProfile)؛ الحشيات تُقرص
+   *  بعدياً من فاصل الشكل لا من حواف الصندوق. الغياب ≡ مسار الحشية الرباعية
+   *  الموجود بالبت (كناري الهوية في الكوربوس T3-55). يدخل styleHash تلقائياً
+   *  (...core — JSON.stringify يسقط undefined فبصمة الأساليب الخالية ثابتة) —
+   *  عقد «دخول shapeProfile في cacheKey (بيانات لا closures)» حرفياً. */
+  shapeProfile?: WritableShape;
   /** الاتجاه الرأسي (PHASE 15 — B03 §التوصية): عقد نمط محفوظ ومتجاهَل حتمياً —
    *  المحرك أفقي بنيوياً (صفر كلمة vertical في typesetting — B03). الغياب =
    *  أفقي، ويوم يهبط محرك عمودي فعلي (FR-T4-012) تنزاح البصمة شرعياً.
@@ -264,6 +279,11 @@ export interface TextLayoutResult {
    *  «الملاءمة الحبرية الصادقة»: الإعلان المستقل عن overflow الهندسي (الذي يبقى
    *  بدلالته على heightPx/الأسطر) — لا بتر صامت بعد اليوم والتصدير يقصّ معلَناً. */
   visualOverflow?: boolean;
+  /** عدد مسابر autofit (PHASE 20 — ADR-0022): قابل للملاحظة حصراً على مسار
+   *  shapeProfile (المسح الهابط — سقف AUTOFIT_MAX_PROBES=64 قابل للتحقيق لا
+   *  للمجاز؛ المسار القديم لا يحمل الحقل أصلاً فنواتجه بالبت كما هي). يحسب
+   *  المحاولة الأولى + مسابر النزول — غائب بلا autofit/بلا بحث. */
+  autofitProbes?: number;
 }
 
 /**

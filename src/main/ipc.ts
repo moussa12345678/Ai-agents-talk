@@ -12,7 +12,7 @@ import { classifyRegionShape } from '@shared/typesetting/bubbleShape';
 // P19 (إغلاق NEW-15-C01-02): التصدير اليدوي يمر عبر effectAwareQuad — مرآة
 // عقد runtime.export (لا inscribedPadding خام بعد اليوم: كومة غير محايدة كانت
 // تُقصّ حبر التأثيرات في export:run بينما الأنبوب يحفظه — «مشروع واحد، قصّان»).
-import { effectAwareQuad } from '@shared/typesetting/effectPad';
+import { effectAwareProfile, effectPadOf, mergePad } from '@shared/typesetting/effectPad';
 // PHASE 14 (S24 · E04): بوابة قناة التأثيرات تستدعي المدقق النهائي من العقد المشترك.
 import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 import { openAppDb, newId } from './db/database';
@@ -597,19 +597,31 @@ export class ZenithBackend {
                   // P13-E06 (خيار-2): اشتقاق طازج للحشية المشتقة عند التصدير اليدوي —
                   // نفس عقد runtime.export (لا حفظ quad في style — منع الطيّ التراكمي
                   // H03/M10)؛ بلا مضلع: النمط كما هو بالبت (توافقية رجعية — V10).
-                  // P19 (إغلاق NEW-15-C01-02 · مرآة runtime.ts:803-817 حرفياً):
-                  // effectAwareQuad ببوابة validateEffectStackV2 — بلا كومة ∨ محايدة
-                  // ⇒ تعبير inscribedPadding القائم حرفياً (هوية P13 بالبت — الكومة
-                  // الفاسدة تسقط إلى undefined فيُحفظ سلوك الرسم بلا تأثيرات).
+                  // P20/ADR-0022 (مرآة موقع التصدير في runtime.ts حرفياً — درس
+                  // P19: fit≡export عبر التعبير نفسه): مسار الشكل = shapeProfile
+                  // (effectAwareProfile بالتناظر المضاد) + الحشية الخام user⊕effect؛
+                  // بلا مضلع: النمط كما هو بالبت (توافقية رجعية — V10). لا حفظ quad
+                  // في style (منع الطيّ التراكمي H03/M10 — عقد P13-E06 قائم).
                   style: region && classifyRegionShape(region)
-                    ? ({ ...b.style, padding: effectAwareQuad(
-                        classifyRegionShape(region)!, region.bbox,
-                        (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 },
-                        (b.style as { effects?: unknown }).effects != null
-                          && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
-                          ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
-                          : undefined,
-                      ) } as typeof b.style)
+                    ? ({
+                        ...b.style,
+                        padding: mergePad(
+                          (b.style as { padding?: import('@shared/typesetting/model').Padding }).padding ?? { top: 0, right: 0, bottom: 0, left: 0 },
+                          effectPadOf(
+                            (b.style as { effects?: unknown }).effects != null
+                              && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
+                              ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                              : undefined,
+                          ),
+                        ),
+                        shapeProfile: effectAwareProfile(
+                          classifyRegionShape(region)!, region.bbox,
+                          (b.style as { effects?: unknown }).effects != null
+                            && validateEffectStackV2((b.style as { effects?: unknown }).effects).ok
+                            ? ((b.style as { effects?: unknown }).effects as TextEffectStack)
+                            : undefined,
+                        ),
+                      } as typeof b.style)
                     : b.style,
                 };
               }),
