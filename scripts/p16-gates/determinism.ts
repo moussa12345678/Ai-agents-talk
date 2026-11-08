@@ -26,10 +26,14 @@ import { pathToFileURL } from 'node:url';
 import * as esbuild from 'esbuild';
 import { TREE_ROOT, check, header, verdict } from './gate-lib';
 
-/** الجناح الموجّه الافتراضي: الكوربوس + الكناري الدائم (visualRuns ≡ L2). */
+/** الجناح الموجّه الافتراضي: الكوربوس + الكناري الدائم (visualRuns ≡ L2).
+ *  P21 (NEW-16-F05-01 جزء 2): اختبار قناة text:layout يدخل الجناح الافتراضي —
+ *  انزياح سلوكي صامت في المعالج (طفرة الذيل النسبي من تجربة الصيد F05) كان
+ *  يعبر حتمية الجناح حراً؛ الآن تشغيلتاه المتطابقتان بالبت تشهدان له. */
 const DEFAULT_WING = [
   'tests/unit/typography-corpus.test.ts',
   'tests/unit/bidi-l2-invariant.test.ts',
+  'tests/integration/text-layout-channel.test.ts',
 ];
 
 function wingFromArgv(): string[] {
@@ -41,7 +45,13 @@ function wingFromArgv(): string[] {
   return DEFAULT_WING;
 }
 
-/** يزيل الحقول الزمنية (غير الحتمية بطبيعتها) من تقرير JSON بشكل عودي. */
+/** يزيل الحقول الزمنية (غير الحتمية بطبيعتها) من تقرير JSON بشكل عودي.
+ *  P21 (توسيع الجناح باختبار القناة — NEW-16-F05-01 جزء 2): ترتيب المصفوفات
+ *  testResults/assertionResults في تقرير vitest يتبع ترتيب إتمام العمال
+ *  المتوازية لا ترتيب الإدخال — ملفان سريعان (القناة + الكناري) يتبادلان
+ *  الترتيب بين التشغيلات بلا أي أثر على المحتوى. الفرز المستقر قبل المقارنة
+ *  يعيد الحتمية للبصمة (المحتوى نفسه يُقارن كاملاً بالبت — الترتيب أثر جانبي
+ *  للجدولة لا شهادة له). */
 function normalize(value: unknown): void {
   if (Array.isArray(value)) {
     for (const v of value) normalize(v);
@@ -52,6 +62,16 @@ function normalize(value: unknown): void {
     for (const k of Object.keys(rec)) {
       if (/^(duration|startTime|endTime|time|durationMs)$/i.test(k)) delete rec[k];
       else normalize(rec[k]);
+    }
+    if (Array.isArray(rec.testResults)) {
+      (rec.testResults as Array<Record<string, unknown>>).sort((a, b) =>
+        String(a.name ?? '').localeCompare(String(b.name ?? '')),
+      );
+    }
+    if (Array.isArray(rec.assertionResults)) {
+      (rec.assertionResults as Array<Record<string, unknown>>).sort((a, b) =>
+        String(a.fullName ?? a.title ?? '').localeCompare(String(b.fullName ?? b.title ?? '')),
+      );
     }
   }
 }

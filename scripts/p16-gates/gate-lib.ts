@@ -59,7 +59,14 @@ export const FROZEN_ALLOWED_ADDITIONS = [
  *  AUTOFIT_MAX_PROBES النقية) · effectPad.ts (effectAwareProfile — الشكل نسبياً
  *  للصندوق بالتناظر المضاد). برهان الحياد السلوكي للأسلاف: هضم كوربوس v8
  *  الكامل (110 إدخالات) فوق المحرك الجديد ≡ الدبوس القديم بالبت 4,003B/69efb49c
- *  (موثق ADR-0022 §إعادة القفل) — وإعادة قفل دبس المصدر في v8-source-pin.json. */
+ *  (موثق ADR-0022 §إعادة القفل) — وإعادة قفل دبس المصدر في v8-source-pin.json.
+ *  P21 (قرار المالك · ADR-0023 — glyph-cache:v1): shaping.ts حصراً — كاش مسارات
+ *  الغليفات FIFO 4096 (عقد ADR-0016 §21) داخل glyphPath عند تعيين sizePx
+ *  صراحة + حقول الإحصاء/العرض/الإخلاء بلا أي مساس بshape/coverage/fontMetrics/
+ *  fontFeatures. برهان الشفافية القاطع: الجناح الكامل 1315 اختباراً أخضر
+ *  بالكاش المفعّل بلا تعديل اختبار واحد (K6 6e791344 + بصمات SVG الذهبية
+ *  الـ16 + الهضم 4,286B/116d7650 تصمد جميعاً) — لا رفع ENGINE_VERSION (لا
+ *  انزياح مخرجات تحت مفتاح قائم — معيار ADR-0017/0018). */
 export const FROZEN_ALLOWED_MODIFICATIONS = [
   'src/main/services/typesetting/fontRegistry.ts',
   // نافذة P20/ADR-0022 (widthAtY):
@@ -67,6 +74,8 @@ export const FROZEN_ALLOWED_MODIFICATIONS = [
   'src/shared/typesetting/model.ts',
   'src/shared/typesetting/bubbleShape.ts',
   'src/shared/typesetting/effectPad.ts',
+  // نافذة P21/ADR-0023 (glyph-cache:v1):
+  'src/main/services/typesetting/shaping.ts',
 ] as const;
 
 /** ملفات DEPS-OK (C06-§4.1: انغلاق استيرادات المحرك — git pin حرفي). */

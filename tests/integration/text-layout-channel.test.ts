@@ -212,4 +212,53 @@ describe('text:layout — computeTextLayout (المعالج مباشرة، نم�
     expect(resBox.source).toBeNull(); // النص صالح لكن الرفض مصنَّف — لا نجاح منحرف
     expect(resBox.engineVersion).toBe(ENGINE_VERSION);
   });
+
+  // ════ P21 (NEW-16-F05-01 جزء 3) — كاشف الصيد: الذيل النسبي للحلّال الموحد ════
+  // تجربة الصيد الحية F05 أثبتت أن طفرة الذيل النسبي {40,40,40%w,20%h}⇒{48,52,35%w,18%h}
+  // تعبر البوابات 6/6 واختبار القناة 4/4 — هذا التوكيد الثلاثي الأسطر يكسرها حرفياً:
+  // كتلة بلا region وبلا layer.bbox تبلغ الذيل النسبي وحده (resolveTextBox:
+  // region?.bbox ?? layer?.bbox ?? {x:40,y:40,w:page.width*0.4,h:page.height*0.2}).
+  it('P21 (F05-كاشف) — بلا region وبلا layer.bbox ⇒ الذيل النسبي بالبت {40,40,40%w,20%h} (صفحة 600×900 ⇒ {40,40,240,180})', async () => {
+    const ctx = makeContext();
+    const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'editing' });
+    const shaper = await ShapingService.create(NASKH);
+    const fontRegistry = FontRegistry.create(FONTS_DIR);
+    const deps: TextLayoutDeps = { projects: ctx.projects, shaper, fontRegistry };
+
+    const { db } = ctx.projects.openProject(meta.id);
+    const page1 = ctx.projects.listPages(db, chapterId)[0]!;
+    expect(page1.width).toBe(600);
+    expect(page1.height).toBe(900);
+    const layerId = `${page1.id}:txt:f05`;
+    const blockId = `tb:${layerId}`;
+    try {
+      ctx.projects.upsertLayer(db, {
+        id: layerId,
+        pageId: page1.id,
+        kind: 'text',
+        name: 'بلا صندوق',
+        order: 10,
+        visible: true,
+        opacity: 1,
+        origin: 'user',
+        bbox: null, // لا layer.bbox — الحلّال يبلغ الذيل النسبي حصراً
+      });
+      ctx.projects.upsertTextBlock(db, {
+        id: blockId,
+        layerId,
+        regionId: null, // لا region كذلك
+        text: 'نص كاشف الذيل النسبي',
+        style: { ...DEFAULT_TEXT_STYLE, fontSize: 22 },
+        renderedAt: null,
+      });
+    } finally {
+      db.close();
+    }
+
+    const res = await computeTextLayout(deps, { projectId: meta.id, pageId: page1.id, blockId });
+
+    // الكاشف الحرفي: أي انزياح في ثوابت الذيل (مثل {48,52,35%w,18%h}) ينكسر هنا
+    expect(res.box).toEqual({ x: 40, y: 40, w: 240, h: 180 });
+    expect(res.source?.logical).toBe('نص كاشف الذيل النسبي'); // النص صالح — الحكم على box فقط
+  });
 });

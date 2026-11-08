@@ -21,6 +21,16 @@
 //   • مسار التدهور البيئي (لا FontFace) لا يلوّث المذكرة: مذكرة الفشل تُختم
 //     بعد محاولة قراءة فعلية (FONT_FAMILY_UNKNOWN/فشل تسجيل) لا لغياب قدرة —
 //     البيئة قابلة للتغيير بين الاستدعاءات (زرع موك في الاختبارات).
+//
+// P21/ADR-0023 — إخلاء RSS (إغلاق «RSS بلا إخلاء ≥ 10.6MiB دائمة»):
+//   • LAZY_FONT_RETENTION = 1: عند إتمام تسجيل عائلة كسولة تُخلّى الكسولات
+//     الأقدم استخداماً (LRU) فوق سقف الاحتفاظ — document.fonts.delete + محو
+//     المذكرة، فالطلب التالي يعيد الرحلة كاملة (صون صحيح لا تكديس).
+//   • المندفعة (eager — العربيتان ~1.1MiB) محصّنة دائماً: تُعلَم من fonts:list
+//     (سلطة التمييز) ولا تُخلّى بإخلاء ولا بLRU.
+//   • evictFont(family) صريح للأسلاك المستقبلية + fontLoaderStats() للقياس
+//     (نمط fxCacheStats). مذكرة الفشل failedFamilies لا تُمس بالإخلاء (فشل
+//     القناة/الخط عهدة قراءة لا حالة تسجيل).
 // ═══════════════════════════════════════════════════════════════════════════
 import { window as zenithWin, type ZenithApiP17 } from '@renderer/windowShim';
 import type { FontsListEntry, FontsReadResult } from '@shared/contracts/ipc';
@@ -35,6 +45,71 @@ export interface BundledFontsResult {
 const registeredFamilies = new Set<string>();
 const failedFamilies = new Set<string>();
 const inFlight = new Map<string, Promise<boolean>>();
+
+/** P21: سقف الاحتفاظ بالعائلات الكسولة المسجّلة (LRU — ADR-0023 D5). */
+export const LAZY_FONT_RETENTION = 1;
+
+// P21/ADR-0023: الوجوه المسجّلة فعلاً (سلطة الإخلاء من document.fonts) +
+// طقم المندفعة من السرد + ساعة الاستخدام الأخير لكل عائلة (LRU).
+const faces = new Map<string, FontFace>();
+const eagerFamilies = new Set<string>();
+const lastUse = new Map<string, number>();
+let useClock = 0;
+const evictionStats = { evictions: 0 };
+
+/** إحصاءات المحمّل للاختبار والقياس (نمط fxCacheStats — P21/ADR-0023). */
+export function fontLoaderStats(): {
+  registered: string[];
+  faces: number;
+  eager: string[];
+  evictions: number;
+  lazyRetention: number;
+} {
+  return {
+    registered: [...registeredFamilies].sort(),
+    faces: faces.size,
+    eager: [...eagerFamilies].sort(),
+    evictions: evictionStats.evictions,
+    lazyRetention: LAZY_FONT_RETENTION,
+  };
+}
+
+/** لمسة استخدام (LRU — تُستدعى عند كل إصابة وتسجيل). */
+function touch(family: string): void {
+  lastUse.set(family, ++useClock);
+}
+
+/** إخلاء عائلة مسجّلة من الذاكرة الحية — true ⇔ أُخليت فعلاً.
+ *  المندفعة محصّنة (false دائماً)؛ الكسولة: document.fonts.delete + محو
+ *  الوجه والمذكرة وزمن الاستخدام — طلبها التالي يعيد التسجيل برحلة كاملة. */
+export function evictFont(family: string): boolean {
+  const face = faces.get(family);
+  if (!face || eagerFamilies.has(family)) return false;
+  try {
+    document.fonts?.delete?.(face); // بيئة بلا delete (موك ناقص): الذاكرة المحلية تُمحى كذلك
+  } catch {
+    /* إخلاء أحسن الجهد — لا يرمي أبداً */
+  }
+  faces.delete(family);
+  registeredFamilies.delete(family); // إعادة التسجيل عند الطلب التالي (صون صحيح)
+  lastUse.delete(family);
+  evictionStats.evictions++;
+  return true;
+}
+
+/** سقف احتفاظ الكسولات بعد تسجيل كسولة جديدة — الأقدم استخداماً يُبعد أولاً. */
+function enforceLazyRetention(justRegistered: string): void {
+  if (eagerFamilies.has(justRegistered)) return; // المندفعة لا تُخلّي غيرها
+  const lazyOthers = [...faces.keys()].filter(
+    (f) => f !== justRegistered && !eagerFamilies.has(f),
+  );
+  lazyOthers.sort((a, b) => (lastUse.get(a) ?? 0) - (lastUse.get(b) ?? 0));
+  while (lazyOthers.length > LAZY_FONT_RETENTION - 1) {
+    const victim = lazyOthers.shift();
+    if (victim == null) break;
+    evictFont(victim);
+  }
+}
 
 /** الوجه الحرسي — موك jsdom قد يفتقد الأعضاء (نمط TextLayerEditable.tsx:310) */
 type FontsBridge = Partial<Pick<ZenithApiP17, 'fontsList' | 'fontsRead'>>;
@@ -51,12 +126,17 @@ function fontFaceAvailable(): boolean {
   );
 }
 
-/** سرد الخطوط المضمّنة عبر قناة fonts:list — الاتحاد يُعاد كما هو للسائل */
+/** سرد الخطوط المضمّنة عبر قناة fonts:list — الاتحاد يُعاد كما هو للسائل.
+ *  P21: السرد الناجح يحدّث طقم المندفعة — سلطة التمييز عند الإخلاء. */
 export async function listFonts(): Promise<FontsListEntry[]> {
   const listFn = bridge().fontsList;
   if (typeof listFn !== 'function') return []; // لا قناة (موك/شجرة بلا جسر) — تدهور بلا رمي
   try {
-    return await listFn();
+    const list = await listFn();
+    // P21/ADR-0023: طقم المندفعة من السرد الناجح حصراً (بيئة موثوقة)
+    eagerFamilies.clear();
+    for (const e of list) if (e && e.eager === true) eagerFamilies.add(e.family);
+    return list;
   } catch {
     return []; // فشل القناة مصنَّف عند المُنتِج — هنا عرض استشاري فقط
   }
@@ -69,7 +149,10 @@ export async function listFonts(): Promise<FontsListEntry[]> {
  * ولا إعادة قراءة لعائلة حُسمت.
  */
 export function ensureFont(family: string): Promise<boolean> {
-  if (registeredFamilies.has(family)) return Promise.resolve(true);
+  if (registeredFamilies.has(family)) {
+    touch(family); // P21: لمسة استخدام — أساس ترتيب LRU عند الإخلاء
+    return Promise.resolve(true);
+  }
   if (failedFamilies.has(family)) return Promise.resolve(false);
   const pending = inFlight.get(family);
   if (pending) return pending; // تحويل المتزامنات — رحلة واحدة
@@ -103,6 +186,9 @@ async function registerFamily(family: string): Promise<boolean> {
     document.fonts.add(face);
     await face.load();
     registeredFamilies.add(family);
+    faces.set(family, face); // P21: الوجه محفوظ — سلطة الإخلاء من document.fonts
+    touch(family);
+    enforceLazyRetention(family); // P21/ADR-0023: سقف احتفاظ الكسولات (RSS)
     return true;
   } catch {
     failedFamilies.add(family); // فشل parse/load — مذكرة فشل

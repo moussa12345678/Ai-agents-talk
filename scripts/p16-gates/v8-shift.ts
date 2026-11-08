@@ -37,6 +37,7 @@ import {
   BASELINE_COMMIT,
   CORPUS_FILE,
   DEPS_PIN_FILES,
+  FROZEN_ALLOWED_ADDITIONS,
   FROZEN_PATHS,
   TREE_ROOT,
   V8_BEHAVIOR_PIN,
@@ -65,7 +66,11 @@ async function main(): Promise<void> {
   console.log('\n[أ] دبوس المصدر — بصمة sha256 لملفات التجميد (typesetting+DEPS+corpus):');
   const PIN = JSON.parse(
     readFileSync(join(__dirname, 'v8-source-pin.json'), 'utf8'),
-  ) as { files: Record<string, string>; compositeSha256: string };
+  ) as {
+    files: Record<string, string>;
+    compositeSha256: string;
+    additionsPin?: { files: Record<string, string>; compositeSha256: string };
+  };
 
   const files = frozenFileList();
   const composite = createHash('sha256');
@@ -188,12 +193,79 @@ async function main(): Promise<void> {
     rmSync(tmp, { recursive: true, force: true });
   }
 
-  const ok = sourceOk && behaviorOk;
+  // ─── (ج) دبس الإضافات — الملفات المضافة بعد الأساس (P21 · NEW-16-F05-01) ───
+  // عيب العمى الموثق: دبوس المصدر (أ) يقرأ قائمة الأساس بls-tree عند BASELINE_COMMIT
+  // فلا يرى الإضافات اللاحقة (computeTextLayout/computeEffectsRender) — أي انزياح
+  // سلوكي صامت في ملفات القنوات كان يعبر ALL-GATES حراً (تجربة الصيد الحية F05:
+  // طفرة الذيل النسبي مرّت والبوابات 6/6). الطبقة (ج) تسدّها: بصمة sha256 فوق
+  // محتوى الإضافات المصرّح بها (قائمة الملفات من FROZEN_ALLOWED_ADDITIONS —
+  // المصدر القانوني) مقارنة بدبس additionsPin في v8-source-pin.json — وتسدد معها
+  // «دبس computeEffectsRender في v8-pin» المؤجل من P17.
+  console.log(
+    '\n[ج] دبس الإضافات — ملفات القنوات المضافة بعد الأساس (NEW-16-F05-01 جزء 1):',
+  );
+  let additionsOk = false;
+  const ADDITIONS = PIN.additionsPin;
+  if (ADDITIONS == null) {
+    check('دبس الإضافات غائب من v8-source-pin.json — يجب التقاطه عند الهبوط', false);
+  } else {
+    const addFiles = [...FROZEN_ALLOWED_ADDITIONS].slice().sort();
+    const addComposite = createHash('sha256');
+    const addPer = new Map<string, string | null>();
+    for (const f of addFiles) {
+      let content: Buffer;
+      try {
+        content = readFileSync(join(TREE_ROOT, f));
+      } catch {
+        addPer.set(f, null);
+        continue;
+      }
+      const h = createHash('sha256').update(content).digest('hex');
+      addPer.set(f, h);
+      addComposite.update(f);
+      addComposite.update('\x00');
+      addComposite.update(content);
+      addComposite.update('\x00');
+    }
+    const addCompositeSha = addComposite.digest('hex');
+    const addExpected = Object.keys(ADDITIONS.files).sort();
+    additionsOk =
+      addCompositeSha === ADDITIONS.compositeSha256 &&
+      addFiles.length === addExpected.length &&
+      addFiles.every((f, i) => f === addExpected[i]);
+    check(
+      `بصمة الإضافات: ${addCompositeSha.slice(0, 16)}… (${addFiles.length} ملفاً)`,
+      additionsOk,
+      additionsOk
+        ? `≡ دبس الإضافات ${ADDITIONS.compositeSha256.slice(0, 16)}…`
+        : '≠ دبس الإضافات — الفرق:',
+    );
+    if (!additionsOk) {
+      const addPinned = new Map(Object.entries(ADDITIONS.files));
+      for (const f of addFiles) {
+        const cur = addPer.get(f);
+        const pin = addPinned.get(f);
+        const short = (h?: string | null) => (h ? h.slice(0, 12) : '—');
+        if (pin === undefined) {
+          check(`إضافة ليست في دبس الإضافات: ${f}`, false);
+        } else if (cur === null) {
+          check(`إضافة غائبة/غير مقروءة: ${f} (الدبس ${short(pin)})`, false);
+        } else if (!cur.startsWith(pin)) {
+          check(`تغيّر محتوى الإضافة: ${f} — الحالي ${short(cur)} ≠ الدبس ${short(pin)}`, false);
+        }
+      }
+      for (const f of addExpected) {
+        if (!addFiles.includes(f)) check(`إضافة في الدبس غائبة عن النافذة: ${f}`, false);
+      }
+    }
+  }
+
+  const ok = sourceOk && behaviorOk && additionsOk;
   process.exitCode = verdict(
     'V8-ZERO-SHIFT',
     ok,
     ok
-      ? 'الطبقتان بالبت — المصدر ≡ الدبوس والسلوك ≡ أساس D05'
+      ? 'الطبقات الثلاث بالبت — المصدر ≡ الدبوس والسلوك ≡ أساس D05 والإضافات مقفولة'
       : 'انزياح مكتشف — NO-GO قبل التحليل والإصلاح',
   );
   console.log(ok ? 'V8-ZERO-SHIFT-OK' : 'V8-ZERO-SHIFT-FAIL');

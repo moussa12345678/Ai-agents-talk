@@ -11,7 +11,7 @@
     "src/main/services/typesetting/kashida.ts": "9e4d3795ad5e",
     "src/main/services/typesetting/layout.ts": "1bb1d22504a2",
     "src/main/services/typesetting/linebreak.ts": "2a8fba11615c",
-    "src/main/services/typesetting/shaping.ts": "9f989d1033d4",
+    "src/main/services/typesetting/shaping.ts": "760d11ef2dc0",
     "src/shared/domain/digits.ts": "bb0e83374d8d",
     "src/shared/domain/types.ts": "8b3f8672ea6b",
     "src/shared/domain/unicode.ts": "777e3c3406f7",
@@ -25,8 +25,16 @@
     "src/shared/typesetting/previewFontStack.ts": "587e5df2b9f1",
     "tests/fixtures/typography-corpus/corpus.json": "f04454385d7c"
   },
-  "compositeSha256": "66ba6fc36d407efe86edbc4e4d27b70912a1b7722fe5109895f36cb4b8b7de61",
+  "compositeSha256": "baed2f09af9262441d4e317a4b8297d728f0193ae5c28c648e84b88f28a73461",
   "capturedAt": "2026-11-06T16:05:00.000Z",
   "relockedAt": "2026-11-08T00:00:00.000Z",
-  "relockAuthorization": "P20 · قرار المالك (ADR-0022 — widthAtY بدلالة min-ink): layout.ts + model.ts + bubbleShape.ts + effectPad.ts (نافذة FROZEN الموثقة) + corpus.json v9 (+T3-51..56) — برهان الحياد: هضم كوربوس v8 (110) فوق المحرك الجديد ≡ الدبوس السابق بالبت 4,003B/69efb49c قبل إعادة القفل؛ السلوك الجديد 4,286B/116d7650 حتمي ×2. موثق في docs/architecture/adr/ADR-0022-widthaty-visual-qc.md"
+  "relockAuthorization": "P21 · قرار المالك (ADR-0023 — glyph-cache:v1 + إخلاء RSS): shaping.ts حصراً (كاش مسارات الغليفات FIFO 4096 — 9f989d1033d4⇒760d11ef2dc0) + التقاط additionsPin الجديد (computeTextLayout/computeEffectsRender — إغلاق NEW-16-F05-01). برهان الحياد: الهضم السلوكي 4,286B/116d7650 صمد بالبت بالكاش المفعّل (طبقة ب خضراء قبل إعادة القفل) + الجناح الكامل 1315 اختباراً أخضر بلا تعديل اختبار واحد (K6 6e791344 + بصمات SVG الذهبية الـ16 تصمد). موثق في docs/architecture/adr/ADR-0023-glyph-cache-rss-eviction.md",
+  "additionsPin": {
+    "note": "الطبقة (ج) — دبس مصدر الإضافات بعد الأساس (NEW-16-F05-01 جزء 1 + دبس computeEffectsRender المؤجل من P17): أي انزياح سلوكي صامت في ملفي القناتين يكسر البوابة الآن (قائمة الملفات من FROZEN_ALLOWED_ADDITIONS — المصدر القانوني).",
+    "files": {
+      "src/main/services/typesetting/computeEffectsRender.ts": "2a336b2ec163",
+      "src/main/services/typesetting/computeTextLayout.ts": "8d6f14bdbf90"
+    },
+    "compositeSha256": "b5910d90909f429405a4daaf63607f3b7c4317ea3804312066180b5f9680c080"
+  }
 }

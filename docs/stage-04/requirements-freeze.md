@@ -285,6 +285,13 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
 
 - **NFR-T4-001 Determinism** — same (text, font, settings, engine version) → byte-identical layout;
   documented Windows/Linux differences only.
+  - *Status:* ✓ (Phase 21 practice — the strongest proof yet) the glyph cache landed **enabled by
+    default** and the **entire 1,315-test suite stayed green without touching a single test**
+    (K6 SHA-1 `6e791344` + the 16 golden SVG fingerprints + the behavioral digest
+    `4,286B/116d7650` all held with the cache active) + cold ≡ warm **byte-identical through all
+    three render channels** (layoutToSvg / renderEffectsSvg / fx:v1 — two cold instances ⇒ two
+    byte-identical renders; ADR-0023 D2/D4). ENGINE_VERSION stays `stage4-1.6.0`: memoization
+    shifts no output under an existing key, so the raise criterion (ADR-0017 §F02-4) is unmet.
 - **NFR-T4-002 Editability preservation** — the separation Original Text / Logical Text / Bidi Runs /
   Shaped Glyphs / Layout / Render is never collapsed.
 - **NFR-T4-003 Measured performance** — benchmarks measured before targets are set; no invented numbers;
@@ -293,6 +300,14 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
     `probe-H03.baseline.json` (measure 121/708 · shape 132/714 — bit-reproducible counters) →
     deterministic gates G1/G2/G3 (Δmedian ≤ +2% pure-Arabic · ≤ +25% justified + ≤ 0.12 ms/line ·
     autofit attempts Δ=0) — no invented numbers.
+  - *Status:* ✓ (Phase 21) the deferred performance promises landed **measured** (ADR-0023):
+    glyph-cache:v1 (FIFO 4096, contract ADR-0016 §21) with per-call hit/miss counters
+    (R1: 39 it) and channel-level byte-identity + warm-render hit accounting (R4: 14 it);
+    **widthAtY live-polygon budget** {64..4096} vertices: 512-gon **2.57µs/call** (matches the
+    P20-R1 anchor ~3µs) · 4096-gon **19.66µs/call** · measured scaling **7.64×** (theoretically
+    linear 8×) ⇒ decision **D10: no wty cache — the budget holds without it** (bubbleShape.ts
+    stays pure); RSS eviction policy for renderer lazy fonts (LRU retention 1 — the SC 10.6MiB
+    permanent-RSS remainder closed, R2: 15 it).
 - **NFR-T4-004 Security** — all text from OCR/translation/import is untrusted input (prompt-injection
   safe by construction: typesetting never interprets text); no new IPC surface without contract types.
 - **NFR-T4-005 CI** — typecheck/lint/tests/build green on Linux + Windows per existing workflows; runs

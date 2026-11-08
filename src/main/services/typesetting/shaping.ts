@@ -32,6 +32,18 @@ export interface CoverageReport {
   missingCodepoints: number[];
 }
 
+// ─── P21 (ADR-0023 · ADR-0016 §21): glyph-cache:v1 — كاش مسارات الغليفات ───
+// العقد حرفياً من ADR-0016: «كاش glyphPath بعقد glyph-cache:v1 (FIFO 4096 ·
+// نمط insc:v1) مع إعادة قفل SHA-1 والكاش مفعّلاً». الشفافية عقد لا خيار:
+// نفس المفتاح ⇒ نفس المخرج بالبت — قفل K6 (SHA-1 6e791344 · l2-effects-render)
+// وبصمات SVG الذهبية الـ16 (visual-regression) يصمدان بالكاش المفعّل، وهو
+// البرهان القاطع أن الكاش لا يزيح مخرجاً واحداً (لا رفع ENGINE_VERSION —
+// معيار ADR-0017/0018: الرفع ⇔ انزياح مخرجات تحت مفتاح قائم).
+/** إصدار كاش مسارات الغليفات (نمط INSCRIBED_CACHE_VERSION — bump يُبدّد المفاتيح). */
+export const GLYPH_CACHE_VERSION = 'glyph-cache:v1';
+/** سقف الكاش — عقد ADR-0016 §21 حرفياً: FIFO 4096. */
+export const GLYPH_CACHE_MAX_ENTRIES = 4096;
+
 // استيراد ديناميكي محمي ثنائي البيئة:
 // - في Vitest/ESM: dynamic import مباشر (تعرفه vite وتحوّله)
 // - في حزمة Electron (CJS عبر esbuild): يعرّف بناء البناء globalThis.__zenithDynamicImport
@@ -50,6 +62,24 @@ export class ShapingService {
   private buffer: any = null;
   /** عدادات مرئية للاختبار — بلا أثر إنتاجي */
   readonly bufferStats = { allocations: 0, reuses: 0 };
+
+  // P21/ADR-0023: كاش مسارات الغليفات — FIFO 4096 (نمط insc:v1). المفتاح
+  // (fontPath, gid, sizePx) يحدد المخرج حصراً: glyphToPath دالة نقية في
+  // الثلاثة عند تعيين المقياس صراحة — والمقياس يُضبط قبل كل استخراج. الكاش
+  // داخل العملية حصراً (لا يعبر ترقية ولا مثيل — عهدة عزل المثيلات نفسها
+  // المبرهنة في حتمية P15). غياب sizePx يتخطى الكاش إجمالاً: المسار الحالي
+  // يتبع المقياس المتبقي لكائن الخط (حالة مُتبقّية لا مفتاح لها) — بلا تحويل
+  // للسلوك القائم بايتاً.
+  private glyphPathCache = new Map<string, string>();
+  /** عرض القراءة فقط للكاش (نمط inscribedCache — العرض الرسمي للاختبارات). */
+  readonly glyphCache: ReadonlyMap<string, string> = this.glyphPathCache;
+  /** عدادات مرئية للاختبار — بلا أثر إنتاجي (نمط bufferStats). */
+  readonly glyphCacheStats = { hits: 0, misses: 0, evictions: 0 };
+
+  /** إخلاء كاش الغليفات (لاختبارات الحتمية والعزل — نمط clearInscribedCache). */
+  clearGlyphCache(): void {
+    this.glyphPathCache.clear();
+  }
 
   private acquireBuffer(): any {
     if (this.buffer) {
@@ -253,9 +283,44 @@ export class ShapingService {
   /** مسار SVG لغليف — وحدات البكسل عند sizePx (يضبط المقياس قبل الاستخراج).
    *  ملاحظة مهمة: glyphToPath يطرح المسار بمقياس setScale الحالي (تحقق عملي)،
    *  لذا نضبطه صراحة على الحجم المطلوب قبل كل استدعاء. المحور Y للخط لأعلى.
+   *  P21/ADR-0023: عند تعيين sizePx صراحة (كل مستهلكي الإنتاج — layoutToSvg
+   *  وeffects يمررون line.fontSize دائماً) يُستشار كاش glyph-cache:v1 أولاً:
+   *  الإصابة تعيد القيمة المذكّرة بالبت وتتخطى setScale/glyphToPath معاً —
+   *  آمن لأن كل مستهلك آخر (shape) يضبط مقياسه قبل استخدامه، فلا قارئ
+   *  للمقياس المتبقي. الفشل (catch) والقيمة الفارغة '' كلاهما مخرج حتمي
+   *  للمفتاح نفسه فيُذكّر — «نفس المفتاح ⇒ نفس المخرج» (NFR-T4-001).
    */
   async glyphPath(fontPath: string | undefined, gid: number, sizePx?: number): Promise<string> {
-    const { font } = await this.font(fontPath ?? this.fallbackFontPath);
+    const path = fontPath ?? this.fallbackFontPath;
+    if (sizePx != null) {
+      const key = `${GLYPH_CACHE_VERSION}:${path}:${gid}:${sizePx}`;
+      const hit = this.glyphPathCache.get(key);
+      if (hit !== undefined) {
+        this.glyphCacheStats.hits++;
+        return hit;
+      }
+      this.glyphCacheStats.misses++;
+      const out = await this.glyphPathUncached(path, gid, sizePx);
+      if (this.glyphPathCache.size >= GLYPH_CACHE_MAX_ENTRIES) {
+        const oldest = this.glyphPathCache.keys().next().value;
+        if (oldest !== undefined) {
+          this.glyphPathCache.delete(oldest); // FIFO: أول إدراج يُبعد أولاً
+          this.glyphCacheStats.evictions++;
+        }
+      }
+      this.glyphPathCache.set(key, out);
+      return out;
+    }
+    return this.glyphPathUncached(path, gid, undefined);
+  }
+
+  /** الاستخراج الفعلي بلا كاش — سلوك ما قبل P21 بالبايت (font خارج try كما كان). */
+  private async glyphPathUncached(
+    path: string,
+    gid: number,
+    sizePx: number | undefined,
+  ): Promise<string> {
+    const { font } = await this.font(path);
     try {
       if (sizePx != null) font.setScale(sizePx, sizePx);
       const d = font.glyphToPath(gid);
