@@ -208,8 +208,15 @@ describe('Persistence soundness (acceptance #17 — PHASE 18)', () => {
       },
     );
     // الانهيار حقيقي: الإشارة SIGKILL — لو خرجت العملية نظيفة لتولى close عمل checkpoint
-    // ولصار القياس قياس close لا قياس crash-recovery
-    expect(res.signal, `crash-writer stderr: ${res.stderr}`).toBe('SIGKILL');
+    // ولصار القياس قياس close لا قياس crash-recovery.
+    // P22/NEW-22-WIN-01: على ويندوز لا إشارات POSIX — process.kill(SIGKILL) يُطبَّق بـ
+    // TerminateProcess فتكون الإشارة المبلَّغة null ورمز الخروج غير صفري. دلالة «موت
+    // عنيف بلا close» محفوظة بالمنصة، وكل فحوص الاسترداد اللاحقة كما هي بالبايت.
+    const hardKilled =
+      process.platform === 'win32'
+        ? res.signal === null && res.status !== 0 && res.status !== null
+        : res.signal === 'SIGKILL';
+    expect(hardKilled, `crash-writer stderr: ${res.stderr} status=${res.status}`).toBe(true);
     expect(readFileSync(readyFile, 'utf8')).toBe('COMMITTED'); // الالتزام تمّ قبل الموت
     expect(existsSync(`${dbFile}-wal`)).toBe(true); // الالتزام يسكن ملف WAL
 

@@ -365,3 +365,7 @@ IDs `FR-T4-xxx`. "Shaped truth" = measurements from HarfBuzz glyph advances/offs
 | FR-T4-017 (Golden corpus) | 20, 21 |
 | FR-T4-018 (Stage-3 intake contract) | 05, 22 |
 | NFR-T4-001..008 | all phases; 21 (perf/adversarial), 22 (final validation) |
+
+## 8. ختام المرحلة (P22 — 2026-11-09)
+
+أُغلقت المرحلة الرابعة بحكمها النهائي: **PASSED WITH DOCUMENTED LIMITATIONS** — الأحكام النهائية للصفوف الـ26 كاملة بمفردات §11 (14 PASSED · 11 PASSED WITH DOCUMENTED LIMITATIONS · 1 FAILED عند حالة الحكم ومعالجته في نفس المرحلة) في `acceptance-matrix.md`؛ الدليل الكامل في `STAGE_4_FINAL_REPORT.md` و`agents/phase-22-reports.md` (لوحة الوكلاء العشرة + التوطيد V00) وADR-0024. الاندماج إلى main عبر **PR إلى main** ببوابة عدّاء ويندوز. سجل القيود الصادق (§5 من التقرير النهائي) جزء لا يتجزأ من هذا التجميد: كل بند مؤجل مسند بقراره ونافذته — لا يُنتحل أيٌّ منها.
