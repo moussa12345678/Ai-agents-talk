@@ -66,7 +66,9 @@ export type CleanupValidationIssueCode =
   | 'LATENCY_INVALID'
   | 'IDEMPOTENCY_KEY_INVALID'
   | 'ACTOR_INVALID'
-  | 'NOT_CLONABLE';
+  | 'NOT_CLONABLE'
+  // [الطور 06 · FR-T5-006] الكود 42: أبعاد ردّ المزوّد تخالف خطة فضاء المزوّد — يقابلها آلياً نوع المراجعة 'wrong-dims'.
+  | 'PROVIDER_DIMS_MISMATCH';
 
 export interface CleanupValidationIssue {
   code: CleanupValidationIssueCode;
