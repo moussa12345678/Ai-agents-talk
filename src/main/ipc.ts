@@ -15,6 +15,10 @@ import { classifyRegionShape } from '@shared/typesetting/bubbleShape';
 import { effectAwareProfile, effectPadOf, mergePad } from '@shared/typesetting/effectPad';
 // PHASE 14 (S24 · E04): بوابة قناة التأثيرات تستدعي المدقق النهائي من العقد المشترك.
 import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
+// P07-F07 (FR-T5-007 · S5-011): بوابة قناة القناع تستدعي المدقق النقي من المشترك —
+// رفض مصنَّف بصوت INVALID_INPUT:<code>@<field> قبل لمس المحرك (إغلاق ثغرة 1e10:
+// Number.isInteger(1e10)===true — فالسقف ≤12000 هو الفحص الحامل للحمل).
+import { validateMaskStrokesRequest } from '@shared/cleaning/maskStrokes';
 import { openAppDb, newId } from './db/database';
 import { ProjectService } from './services/projects/projectService';
 import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
@@ -361,6 +365,9 @@ export class ZenithBackend {
       return this.fontRegistry!.readByFamily(family);
     });
     ipcMain.handle(IPC.maskApplyStrokes, (_e, req: { projectId: string; pageId: string; maskId: string; strokes: MaskStroke[]; width: number; height: number; combine?: 'replace' | 'merge' | 'subtract' }) => {
+      // P07-F07 (S5-011): المدقق النقي أولاً — لا يمرّ أي مدخل غير مصنَّف إلى المحرك.
+      const check = validateMaskStrokesRequest(req);
+      if (!check.ok) throw new Error(`INVALID_INPUT:${check.code}@${check.field}: ${check.detail}`);
       const { paintedPx } = engines.applyMaskStrokes(
         this.projects, req.projectId, req.pageId, req.maskId, req.strokes, req.width, req.height, req.combine ?? 'merge', 'user',
       );
