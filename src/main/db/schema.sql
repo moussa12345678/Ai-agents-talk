@@ -203,3 +203,108 @@ CREATE TABLE IF NOT EXISTS api_usage (
   cost_usd REAL,
   created_at TEXT NOT NULL
 );
+
+-- STAGE 05 / PHASE 05 (FR-T5-005) — نموذج بيانات التنظيف الموحد: ست جداول (مهمات/مصنوفات/وثائق القناع/أصول القناع/نسخ القناع/مراجعات)
+-- لا BLOB إطلاقاً (ملفات + مسارات POSIX نسبية + sha256) — مرساة image_hash إلى pages.hash (FR-T5-006)
+-- الفهرس الجزئي الفريد يضمن مقبولاً حياً واحداً لكل (صفحة، دور).
+
+CREATE TABLE IF NOT EXISTS mask_documents (
+  id TEXT PRIMARY KEY,
+  page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+  region_id TEXT,
+  kind TEXT NOT NULL,
+  image_hash TEXT NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  current_version_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mask_documents_page ON mask_documents(page_id);
+
+CREATE TABLE IF NOT EXISTS mask_assets (
+  id TEXT PRIMARY KEY,
+  page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+  file_path TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  mime TEXT NOT NULL DEFAULT 'image/png',
+  bytes INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mask_assets_page ON mask_assets(page_id, sha256);
+
+CREATE TABLE IF NOT EXISTS mask_versions (
+  id TEXT PRIMARY KEY,
+  document_id TEXT NOT NULL REFERENCES mask_documents(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  asset_id TEXT REFERENCES mask_assets(id),
+  parent_version_id TEXT,
+  source_image_hash TEXT NOT NULL,
+  source_width INTEGER NOT NULL,
+  source_height INTEGER NOT NULL,
+  strokes TEXT NOT NULL DEFAULT '[]',
+  painted_px INTEGER,
+  author TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(document_id, version)
+);
+CREATE INDEX IF NOT EXISTS idx_mask_versions_doc ON mask_versions(document_id, created_at);
+
+CREATE TABLE IF NOT EXISTS cleanup_jobs (
+  id TEXT PRIMARY KEY,
+  page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+  scope TEXT NOT NULL DEFAULT 'region',
+  region_ids TEXT NOT NULL DEFAULT '[]',
+  intent TEXT NOT NULL,
+  method TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  image_hash TEXT NOT NULL,
+  request TEXT NOT NULL DEFAULT '{}',
+  provider_id TEXT,
+  provider_meta TEXT NOT NULL DEFAULT '{}',
+  cost_usd REAL,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  started_at TEXT,
+  ended_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_cleanup_jobs_page ON cleanup_jobs(page_id, status);
+
+CREATE TABLE IF NOT EXISTS cleanup_artifacts (
+  id TEXT PRIMARY KEY,
+  job_id TEXT NOT NULL REFERENCES cleanup_jobs(id) ON DELETE CASCADE,
+  page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+  region_id TEXT,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'CANDIDATE',
+  file_path TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  mime TEXT NOT NULL DEFAULT 'image/png',
+  input_hash TEXT NOT NULL,
+  mask_version_id TEXT,
+  provider_id TEXT,
+  provider_meta TEXT NOT NULL DEFAULT '{}',
+  cost_usd REAL,
+  created_at TEXT NOT NULL,
+  accepted_at TEXT,
+  superseded_by TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_cleanup_artifacts_page ON cleanup_artifacts(page_id, role, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_cleanup_artifacts_live_accepted
+  ON cleanup_artifacts(page_id, role) WHERE status = 'ACCEPTED' AND superseded_by IS NULL;
+
+CREATE TABLE IF NOT EXISTS cleanup_reviews (
+  id TEXT PRIMARY KEY,
+  artifact_id TEXT NOT NULL REFERENCES cleanup_artifacts(id) ON DELETE CASCADE,
+  decision TEXT NOT NULL,
+  reason TEXT,
+  issues TEXT NOT NULL DEFAULT '[]',
+  reviewer TEXT NOT NULL,
+  reviewed_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cleanup_reviews_artifact ON cleanup_reviews(artifact_id);
