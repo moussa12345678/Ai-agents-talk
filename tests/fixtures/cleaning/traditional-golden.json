@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "generatedAt": "P08 fixed-stamp (deterministic — no live clock)",
+  "sharpVersion": "0.35.5",
+  "vipsVersion": "8.18.7",
+  "engineVersion": 1,
+  "seed": 20261208,
+  "lcg": [
+    1814248701,
+    2654435761,
+    1,
+    0
+  ],
+  "caseCount": 28,
+  "note": "Golden sha256 over RAW OUTPUT RGBA BYTES (pre-encode, cross-platform safe) for the raw-math ops ONLY: solid/sampled/gradient fill, alpha-composite, clone-stamp, masked-blend (+feather), region-crop, patch list, edge-blend, and flat-fill gate results (image hashes + canonical decision digests). sharp-routed ops (color-correction modulate/tint, PNG encode/decode) are EXCLUDED from golden hashes: cross-platform byte-stability is NOT claimed per reference §5 (docs/stage-05/references/reference-analysis.md); they are covered by double-run + range assertions in tests/integration/cleaning-traditional-golden.test.ts.",
+  "cases": [
+    {
+      "caseId": "T-01",
+      "op": "solid-fill color=(200,100,50) mask=block(13,29,5,5) image=64x64",
+      "sha256": "2e0fb376ef0a8c2fa761056586c13aaf8e5046aac0e586d5934034a9691481d6"
+    },
+    {
+      "caseId": "T-02",
+      "op": "solid-fill color=(190,90,60) mask=graded(7,11,12,16) image=48x48",
+      "sha256": "9fbf1d9babbc3b3c196cecb9b8139ecd351112d9afb1b4ba0f616977ca88491f"
+    },
+    {
+      "caseId": "T-03",
+      "op": "solid-fill color=(20,200,240) mask=blocks(3,4,10,10)+(40,50,12,6) image=64x64",
+      "sha256": "a82b5bd6f6a1bef36c60c6110b408efefaa7029695fd8204fe3847f5a5a41131"
+    },
+    {
+      "caseId": "T-04",
+      "op": "sampled-fill sample=(60,3) mask=block(20,20,8,8) image=64x64",
+      "sha256": "e5d1401460bbdbbc87df839d463348379b5ba0c6b9ec6a3a9d37dd8f73de98b5"
+    },
+    {
+      "caseId": "T-05",
+      "op": "sampled-fill color=(17,234,90) mask=block(9,40,14,9) image=64x64",
+      "sha256": "d2a02926032cf387f0839f6e5414cf6cfd3455a91378813bb315fbb581df3900"
+    },
+    {
+      "caseId": "T-06",
+      "op": "gradient-fill from=(0,0,0) to=(255,255,255) a=(4,4) b=(59,4) mask=block(2,2,60,60)",
+      "sha256": "3c49144765353ed1c5c6e0938b4db61020e89e2ecaf30a99528ce3b74322fdde"
+    },
+    {
+      "caseId": "T-07",
+      "op": "gradient-fill from=(255,0,128) to=(0,255,32) a=(0,63) b=(63,0) mask=block(10,10,44,44)",
+      "sha256": "8c567c2ccc64c1344a27906cc34df472954d8eefe35293daa3b90211d6cabc3e"
+    },
+    {
+      "caseId": "T-08",
+      "op": "gradient-fill clamp from=(10,200,30) to=(240,20,200) a=(30,30) b=(34,30) mask=graded(5,5,54,54)",
+      "sha256": "a468e88463c5d19785d34d4f2db6f2dcb2c5e3cb54f3ce0ce815d70b9f4dafcb"
+    },
+    {
+      "caseId": "T-09",
+      "op": "alpha-composite patch=12x16@(20,30) opacity=1 opaque-src opaque-base",
+      "sha256": "99500c75b3225df1b141d78e1fb7239d011e3a0cee492f74dedd5db46ad84fd2"
+    },
+    {
+      "caseId": "T-10",
+      "op": "alpha-composite patch=12x16@(20,30) opacity=0.5 opaque-src opaque-base",
+      "sha256": "3d803664d78746413fc6230e0a901b5508a31b7fada8d98fbd8b0b59555cb8fd"
+    },
+    {
+      "caseId": "T-11",
+      "op": "alpha-composite patch=24x12@(4,6) opacity=0.75 full-alpha-spectrum",
+      "sha256": "8a9246929be079154773c42caf11150ddde7a1582bd1e0dca17b403c5476a04d"
+    },
+    {
+      "caseId": "T-12",
+      "op": "clone-stamp srcBox=(10,10,20,20) dst=(18,18) overlapping",
+      "sha256": "29766bf54dd6fb6df348094de9c3e4d92697179543ed46c22f8d49ce16ec9503"
+    },
+    {
+      "caseId": "T-13",
+      "op": "clone-stamp srcBox=(2,50,10,10) dst=(40,4) disjoint",
+      "sha256": "98ca63562d3f83fc85939d103218154fe2f8744da088876168bd9313811efa9e"
+    },
+    {
+      "caseId": "T-14",
+      "op": "masked-blend mask=block(15,15,20,20) full-surface-patch",
+      "sha256": "bb899f61ff7bfd126f9931d0661ecb2f22e7ec8b9b71e993507c295d9ea74c47"
+    },
+    {
+      "caseId": "T-15",
+      "op": "masked-blend mask=graded(9,6,30,40) full-surface-patch",
+      "sha256": "dbf92b54067b46a1dcdb7abd8774a7189ce32e34c425a0cb94a7177a3a3684cc"
+    },
+    {
+      "caseId": "T-16",
+      "op": "masked-blend featherRadius=3 mask=block(12,12,24,24)",
+      "sha256": "40510379340b6cb9ee78a8313c27a3dea51357debfda157e885674e952a09b2d"
+    },
+    {
+      "caseId": "T-17",
+      "op": "region-crop box=(3,5,40,50) image=64x64",
+      "sha256": "13fc1d26452f0f83ff040e939f463dafa4218cd2b6602ed82d33de9efcd6e23a"
+    },
+    {
+      "caseId": "T-18",
+      "op": "region-crop box=(31,31,2,2) image=64x64",
+      "sha256": "ef5dd26303bf0cb51e63338cfc8dd05e1bb7d39a0782fe3b6239d878f2d9cadb"
+    },
+    {
+      "caseId": "T-19",
+      "op": "patch 2x20x20 @(5,5),(15,15) overlap-later-wins",
+      "sha256": "8611c90f2654aa6edd7a415b7b346801a43f9fb67c6e882200fb864c669beafd"
+    },
+    {
+      "caseId": "T-20",
+      "op": "patch 3 patches (10x8,12x6,6x6) disjoint",
+      "sha256": "dae16f5f8f04f41b0b18ed13eb5c222651526ecde36b7bdece6f182cbaa7fd24"
+    },
+    {
+      "caseId": "T-21",
+      "op": "edge-blend full-surface-patch featherRadius=4",
+      "sha256": "37b6edc61bc331caf66dfe476fc3cf6d0f6c6ff2294b86d680a1cf7bd28cade1"
+    },
+    {
+      "caseId": "T-22",
+      "op": "edge-blend full-surface-patch featherRadius=0",
+      "sha256": "6732c07cf9c0b6e55e794c47ef4a59d105ed64e5a59da26165bc1ece3a8ec725"
+    },
+    {
+      "caseId": "T-23",
+      "op": "fillFlatIfFlat uniform-flat const(210,205,200) hollow=(10,10,20,20)-(13,13,14,14) filled-image",
+      "sha256": "46880880dd167daaf0e35156c81f8502924d98b81be7a15f05964c02519bb5fe"
+    },
+    {
+      "caseId": "T-24",
+      "op": "decideFlatFill uniform-flat decision-digest branch=uniform threshold=10",
+      "sha256": "3b44ebdd051ff8813851024ea65b6a995b10b7fa8dcb301eedfcb289e7fb74bc"
+    },
+    {
+      "caseId": "T-25",
+      "op": "decideFlatFill channel-divergence decision-digest branch=tight threshold=7",
+      "sha256": "a6da0b256cd8fe40b997fd0ed046f5af4c5b3f3c026b413b2c6bd6e0b3b367d9"
+    },
+    {
+      "caseId": "T-26",
+      "op": "fillFlatIfFlat noisy-hole filled=false clone-image",
+      "sha256": "033e0f7d9d92d50a1c6fb38af603395cac3ed0079f8a024570c30da864c0ec68"
+    },
+    {
+      "caseId": "T-27",
+      "op": "decideFlatFill noisy-hole decision-digest not-flat",
+      "sha256": "3f29f681669ad2a9fa16337bee91ac1dec41aef73fe7d3468cd6456aeb92cfcb"
+    },
+    {
+      "caseId": "T-28",
+      "op": "fillFlatIfFlat tight-branch filled-image median-fill",
+      "sha256": "a4c0bb024efea5f8c5604600bf944111f1fc88dee2c752fb34836bd406ebb47b"
+    }
+  ]
+}

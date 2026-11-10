@@ -313,6 +313,20 @@ export async function pngToRgba(png: Uint8Array): Promise<{ width: number; heigh
   return { width: info.width, height: info.height, rgba: new Uint8Array(data) };
 }
 
+/**
+ * maskFromPng — العكس القطبي-الآمن لـ maskToPng (STAGE 05 · PHASE 08 · G07):
+ * maskToPng يرمّز بايت القناع في قناة ALPHA حصراً (R=G=B=255, A=maskByte)،
+ * فقراءة القناة 0 تعيد 255 لكل بكسل = قناع يغطي الصورة كلها (فخ المحو الكامل).
+ * هنا نقرأ rgba[i*4+3] فقط. عقد القطبية: بايت القناع 255 = المنطقة المطلوب تعديلها
+ * ('alpha255-repaint')، 0 = تُترك كما هي — نفس عقد المحرك التقليدي.
+ */
+export async function maskFromPng(png: Uint8Array): Promise<MaskBuffer> {
+  const { width, height, rgba } = await pngToRgba(png);
+  const data = new Uint8Array(width * height);
+  for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4 + 3]!;
+  return { width, height, data };
+}
+
 // ---------- كشف الجوف المسطح (مسار تقليدي — صفر AI) ----------
 
 export interface FlatFillAnalysis {
@@ -320,6 +334,12 @@ export interface FlatFillAnalysis {
   fillColor: { r: number; g: number; b: number } | null;
   std: number;
   coverage: number;
+  /** P08/G07 — تغذية بوابة flat-fill التكيفية: انحراف مجتمعي (÷n) لكل قناة حول
+   *  وسيط القناة نفسه. اختيارية لأن مساري الرفض المبكر (لا بكسلات قناع / عينات <16)
+   *  يعيدان الشكل التاريخي دونها — حقول التحليل القائمة بتّية غير متأثرة. */
+  stdR?: number;
+  stdG?: number;
+  stdB?: number;
 }
 
 /**
@@ -374,11 +394,34 @@ export function analyzeFlatFill(
   const mg = med(gs);
   const mb = med(bs);
   let variance = 0;
+  // P08/G07: نفس الحلقة، مجموعات منفصلة لمربعات انحراف كل قناة (stdR/stdG/stdB) —
+  // المجموع المدمج variance كما هو بتّياً، فالسلوك التاريخي (std/isFlat/fillColor/coverage)
+  // مطابق للبايت.
+  let sqR = 0;
+  let sqG = 0;
+  let sqB = 0;
   for (let i = 0; i < rs.length; i++) {
-    variance += (rs[i]! - mr) ** 2 + (gs[i]! - mg) ** 2 + (bs[i]! - mb) ** 2;
+    const dr = rs[i]! - mr;
+    const dg = gs[i]! - mg;
+    const db = bs[i]! - mb;
+    variance += dr * dr + dg * dg + db * db;
+    sqR += dr * dr;
+    sqG += dg * dg;
+    sqB += db * db;
   }
   const std = Math.sqrt(variance / (rs.length * 3));
-  return { isFlat: std < maxStd, fillColor: { r: mr, g: mg, b: mb }, std, coverage: rs.length / total };
+  const stdR = Math.sqrt(sqR / rs.length);
+  const stdG = Math.sqrt(sqG / rs.length);
+  const stdB = Math.sqrt(sqB / rs.length);
+  return {
+    isFlat: std < maxStd,
+    fillColor: { r: mr, g: mg, b: mb },
+    std,
+    coverage: rs.length / total,
+    stdR,
+    stdG,
+    stdB,
+  };
 }
 
 // ---------- تخطيط تقطيع الإصلاح السحابي ----------
