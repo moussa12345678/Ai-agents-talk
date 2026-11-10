@@ -72,3 +72,36 @@ A capability is **AVAILABLE only when this row is full and date-stamped**; anyth
 - Probes are paid tests: **owner consent + explicit budget first** (the owner's 2026-11-09 autonomy directive covers operational decisions; spending real money on API calls remains a consented-budget line item to confirm at Phase 09 entry).
 - Every probe result lands in `provider-capability-matrix.md` as a date-stamped amendment; the frozen matrix rows above are never silently edited.
 - Mock-labeled paths stay mock-labeled until their provider passes V1–V3 minimum.
+
+---
+
+## 8. PHASE-09 EXECUTION RECORD — 2026-11-10 (V1–V7 NOT EXECUTED — no credentials; V2-local + V4-synthetic + V8-partial construction-level executed and mock-labeled)
+
+**Panel: 10 real subagents (H01..H10) + Main-Agent central verification (adjudications 09-1..09-21, sole committer). Standing discipline §6 honored: the consented-budget line item was NOT obtained at Phase-09 entry (no provider credentials exist in this environment; no owner budget was provided) — therefore NO live probe was executed, and NO capability was upgraded. Every synthetic/mock result below is labeled and is never cited as provider success (row 33).**
+
+### 8.1 Probe-by-probe state
+
+| Probe | State | Evidence |
+|---|---|---|
+| V1 connectivity/auth | **NOT EXECUTED** (needs a real key) | endpoint+auth axes stay `documented` (documentation-level from §2 sources) — never `measured` |
+| V2 mask polarity (live half) | **NOT EXECUTED** (needs a key + 2 budgeted calls) | polarity stays unmeasured; the LaMa hosting-level caveat stands (matrix §7.3) |
+| **V2 local half (converter goldens)** | **EXECUTED** — 24-case golden fixture `tests/fixtures/cleaning/inpaint-golden.json` (SEED 20261210, LCG [1814248701, 2654435761, 1, 0], fixed stamp, raw-RGBA sha256 — never the PNG container, P08 law), generator `scripts/gen-inpaint-golden.mjs` (two-pass byte-identical), mutation-verified (one flipped mask byte changes the hash — H10 A8). Byte-proven: invert-alpha complement (OpenAI α=0=edit), alpha-to-luminance direct (white-edits), threshold boundary 127→0/128→255, 1px-line + dust-speck survival (H05 A2-1), RGB-white/no-alpha traps (alpha-is-the-contract), palette/grayscale PNG parity, double-invert identity | `tests/unit/cleaning-inpaint-converter.test.ts` (27 its) + adversarial A1/A8 |
+| V3 contract round-trip (live) | **NOT EXECUTED** | contract-level proof via synthetic fetch, mock-labeled: 44 adapter tests (per-family request shapes field-by-field, b64/raw/file-URI parsing, dims guards S5-008 incl. ÷16 snap + 4MP resize-back + flux 1440 downscale) |
+| **V4 error injection (synthetic half)** | **EXECUTED** — the merged classifier table (09-7) pinned row-by-row (19 rows incl. 408-retryable, KŌMA 500/501 non-retryable, quota body patterns, content-policy) + Replicate E-codes + Retry-After parsing (central fix 09-20 — H09 caught the header being ignored; now read from the response, clamped [0,10000]) + 300-iteration × 5-family × 9-behavior totality fuzz (every throw AiError ∈ the 12 codes, exactly one fetch per call — the G10-GOLD1 lesson applied) | `tests/unit/cleaning-inpaint-contract.test.ts` (64 its) + `tests/unit/cleaning-inpaint-adversarial.test.ts` A6 |
+| V4 live half (incl. the three open OpenAI questions: dead-model status, `response_format` rejection, `markup`+`mask` exclusion) | **NOT EXECUTED** — remain open questions | — |
+| V5 pricing/usage | **NOT EXECUTED** (needs billing); OpenAI pricing page re-attempted 2026-11-10 → 403 | pricing axes stay `not-available`; community numbers never encoded |
+| V6 rate-limit | **NOT EXECUTED** | KŌMA ≤2 concurrency remains the design value |
+| V7 retention archive | **NOT EXECUTED this phase** (P04 already archived the documentation-level wording; re-fetch with unblocked network later) | retention axes stay `documented`-where-verified / `not-available`-where-uncertain |
+| **V8 Windows parity** | **PARTIAL — construction-level only**: the full test suite (127 files incl. all Phase-09 adapter/converter/orchestrator tests: FormData construction, Blob parts, b64 decode, sharp mask math, dims guards) executes on the real Windows runner via `npm test` in windows-build.yml on this phase's head — run ID recorded retroactively in the ledger per the established pattern. **Wire-level multipart transmission NOT exercised** (synthetic fetch receives the FormData object; the boundary serialization path runs zero times) — full V8 requires a live wire-level call and stays open | ledger session-9 |
+
+### 8.2 Budget & no-double-spend (protocol §3 — substrate shipped and tested)
+
+Ledger-before-send (pending row appended BEFORE the fetch — proven by a fetch-mock that asserts the pending row exists when it fires) → synchronous single-flight (Map set before any await; 5 concurrent same-key calls = 1 fetch, shared promise, reject-cascade, key cleared in finally) → settled rows (settled-ok / settled-error / **settled-timeout-unsettled** — the documented residual vector) → single attempt, no auto-retry on billable timeout → fail-closed budget (null cap refused for real providers, S5-003; NaN/±Infinity/negative refused; overflow-to-Infinity refused) → usage rows (server-cost-first, local pricing on ok only) — 30-iteration ledger-invariant fuzz (H10 A7): every settled row paired, zero orphans, blocked rows only at the consent/budget gates.
+
+### 8.3 Adjudications register (09-1..09-21 — full rationale in the session-9 ledger entry + agent archive)
+
+Tier split & the A1-1 V8 trap (09-1) · adapter set 5+2 refused (09-2) · LaMa polarity provenance + live version pins (09-3) · threshold-resmooth := binary threshold, NO morphology (09-4) · imageDims = post-plan dims (09-5) · per-provider dimsMismatch (09-6) · merged classifier (09-7) · fail-closed budget/synchronous single-flight/append-only ledger (09-8) · consent gate default-closed (09-9) · egress containment (09-10) · SSRF allowlist + caps + limitInputPixels (09-11) · grow_mask=0 (09-12) · stability aspect guard kept frozen (09-13) · testConnection degradation (09-14) · module layout (09-15) · FormData feature-check (09-16) · golden discipline (09-17) · offline-proof scoping (09-18) · usage rows (09-19) · **Retry-After central fix (09-20 — H09's catch: the header was never read; now parsed+clamped, test pin updated)** · H10 UV adjudications: trailing-dot allowlist refusal stays fail-closed (documented limitation — a trailing-dot FQDN redirect would fail loudly, never silently), converter resize ceiling left to the plan-bounded upstream (unreachable via the adapter today) (09-21).
+
+### 8.4 Verdict
+
+**All 7 providers: `not-available` (Tier-2). Row 13's disjunction is satisfied this phase via the "explicitly NOT AVAILABLE" branch at substrate level: the adapter/converter/orchestrator logic itself IS actually tested offline (177 + 52 Phase-09 tests, byte-exact goldens, mutation-verified, zero-network-proven) — but the *provider claims* cannot be tested live without credentials, and no shipped artifact may be cited as provider success (row 33). The Phase-22 path: either the owner provides keys + consented budget (V1–V8 then execute per §2) or the limitation is formally accepted.**

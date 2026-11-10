@@ -125,3 +125,41 @@ In-tree cost substrate (central-verified): `inpaintPolicy.ts:20-23` caps at **$0
 3. **gpt-image-1 shutdown (P05-D04 + P05-D10):** triple-confirmed — openai-node CHANGELOG line 171 fetched and read by the Main Agent verbatim: "gpt-image-1 was shut down on October 23, 2026; replace explicit selections with gpt-image-2.5-sunburst or gpt-image-2.5-flare."
 4. **In-tree spot-checks (also independently confirmed by P05-D10):** `mock.ts` inpaint = identity passthrough with explicit fake-result warning ✓ · `maskOps.ts:295-307` alpha=mask-value (opaque inside) ✓ · `settingsService.ts:8-9` `budgetUsd: null` ✓ · **ERRATUM vs the Phase-03 registry narrative: no commented-out images-edits block exists in `openaiCompat.ts` (zero `images` references in that file) — the images-edits mention is a documentation comment at `providerRegistry.ts:40` (+ `ai.ts:20`) pre-declaring the kind.** The Phase-03 conclusion (zero real image-editing providers) is unaffected; only the citation location is corrected.
 5. **25-category enumeration:** not present in-tree (21/25 pinned by matrix rows) nor in the owner's vision document (central-checked) — provisional reconstruction labeled HYPOTHESIS in `../references/reference-analysis.md` §6.
+
+---
+
+## 7. PHASE-09 AMENDMENT — 2026-11-10 (adapter substrate landed; zero live probes executed — no credentials)
+
+**Executed by the Phase-09 panel (10 real subagents H01..H10 + Main-Agent central verification, adjudications 09-1..09-21). This section is a date-stamped amendment per §6 standing discipline: the frozen rows in §1–§6 above are untouched.**
+
+### 7.1 What landed in-tree (code)
+
+- `src/main/services/ai/providers/providerCapabilities.ts` — this matrix ENCODED as the frozen `ProviderMetadata` records (7 providers × 10 axes) + `INPAINT_MASK_SPECS` (5) + `INPAINT_VALIDATION_VERDICTS` (7) + the merged HTTP classifier (adjudication 09-7) + version pins. **Every axis marked UNCERTAIN above is encoded `not-available` with its failing reason — never `documented`.**
+- `src/main/services/ai/providers/inpaintMaskConverter.ts` — the S5-004 mask-semantics converter (alpha-only read; `threshold-resmooth` := threshold ≥128 to pure binary with NO morphological smoothing — a majority filter provably deletes 1px lines and dust specks, the primary LaMa use case, adjudication 09-4 per H05-A2-1; `passthrough` for Stability's documented grayscale strength).
+- `src/main/services/ai/providers/inpaintingAdapters.ts` — the 5 family adapters (openai-images re-based to `gpt-image-2.5-sunburst` with b64-json-only parsing, no `response_format`, no `markup`; stability with `grow_mask=0` — the exact user mask, FR-T5-002; replicate with pinned version hashes + `Prefer: wait` + SSRF-allowlisted output download; clipdrop pure-B/W). Tiled plans refused loudly until FR-T5-012.
+- `src/main/services/ai/cleaningInpaint.ts` — the single egress orchestrator: consent gate default-closed (FR-T5-016), fail-closed budget (S5-003: null cap ⇒ refusal for real providers), synchronous single-flight (FR-T5-015), pending→settled call ledger, ONE attempt — no auto-retry on billable timeout (protocol §3), egress containment via realpath `isPathInside` (S5-002).
+
+### 7.2 Version pins (live public-page fetches 2026-11-10, no auth)
+
+- `allenhooo/lama` @ `cdac78a1bec5b23c07fd29692fb70baa513ea403a39e643c48ec5edadb15fe72`
+- `black-forest-labs/flux-fill-dev` @ `a053f84125613d83e65328a289e14eb6639e10725c243e8fb0c24128e5573f4c`
+- `lucataco/sdxl-inpainting` @ `a5b13068cc81a89a4fbeefeccc774869fcb34df4dbc92c1555e0f2771d49dde7` (metadata-only — refused)
+- `twn39/lama` @ `2b91ca2340801c2a5be745612356fac36a17f698354a07f48a62d564d3b3a7a0` (landscape alternative, not encoded — `allenhooo/lama` remains the primary per §2.3)
+
+### 7.3 Honest axis-state changes (all DOWNgrades or pins — never silent upgrades)
+
+- **OpenAI pricing/rate-limits/retention: re-attempted 2026-11-10 from this environment → HTTP 403 (Cloudflare) — remain `not-available` (community catalog stays NON-OFFICIAL, never encoded as value).**
+- **fal-ai-mask: REFUSED** — input axis `not-available` (mask polarity undocumented on every schema page; `MaskConversionSpec.to` excludes `undocumented` — the adapter is unconstructible by design until V2).
+- **replicate-lucataco-sdxl: REFUSED** — input axis `not-available` (polarity undocumented on the model page, P04-D06) AND no frozen Phase-06 dims family exists for it (the frozen `PROVIDER_DIMS_POLICIES` table has exactly 6 families; amending it is a documented later-phase decision, never a local copy in an adapter).
+- **Azure OpenAI: named exclusion** (pricing values JS-rendered/opaque — failing axis: pricing; re-based surface identical to openai-images-edits; ranked last by §5).
+- **LaMa polarity (the §2.3/§3 tension resolved, adjudication 09-3):** encoded `white-edits` with provenance `documented` + evidenceRef = LaMa repo `saicinpainting/training/data/masks.py` (algorithm-level convention: mask=1.0=hole) + explicit `polarity-caveat` extraParam: hosting-level mask handling unverified until the V2 live probe (the P04-D06 hypothesis register stands).
+- **windows axis: `not-available` for ALL 7** — the Phase-09 Windows run of the adapter test suite is recorded as **V8-partial (construction-level)** evidence in the ledger only, NEVER as a ProbeEvidence axis flip (adjudication 09-1 — the A1-1 trap: a CI run must never make a never-called provider read as available).
+
+### 7.4 Tier separation (the honesty contract, adjudication 09-1)
+
+- **Tier-1** (`isProviderAvailable`): all 9 axes documented/measured → **false for all 7 today** (each has ≥1 `not-available` axis — this is the intended state, not a gap).
+- **Tier-2** (`INPAINT_VALIDATION_VERDICTS`): the ONLY consumer-facing availability signal → **all 7 `not-available`**: live probes V1–V7 were NOT EXECUTED (no provider credentials exist in this environment; the protocol §6 consented-budget line item was **not obtained at Phase-09 entry** — recorded). No probe, no upgrade — "Documentation drifts; only probes date-stamp the truth" (§1 of the validation protocol).
+
+### 7.5 What remains for any AVAILABLE verdict (unchanged from the protocol)
+
+V1 (auth) → V2 (live polarity — both variants, budgeted) → V3 (contract round-trip) → V4 (live error injection incl. the three open OpenAI questions) → V5 (billed-cost verification) → V6 (rate-limit measurement) → V7 (retention archive) → V8 (wire-level Windows parity) — all requiring owner-provided keys + explicit consented budget per §6.
