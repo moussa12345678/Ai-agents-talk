@@ -658,3 +658,20 @@ export function readCleanupState(db: Database.Database, pageId: string, projectI
     ).map(mapCleanupReview),
   };
 }
+
+// ---- ختم الأخطاء (إضافة PHASE 10 · R-ERR — السماحية الإضافية الوحيدة للطور) ----
+
+/**
+ * setCleanupJobError — ختم نص الخطأ المصنَّف على المهمة: كان المخزن بلا كاتب
+ * خطأ أصلاً (setCleanupJobStatus يختم started_at/ended_at فقط — خطأ المهمة
+ * يبقى NULL عبر الفشل كله)، فدورة حياة إزالة النص (10-11/10-12) كانت ستخسر
+ * تصنيف الفشل. الدالة إضافية نقية: تحديث عمودَي error/updated_at فقط، بلا أي
+ * مساس بآلة الانتقال (دفع الحالة تبقى مسؤولية المنادي عبر setCleanupJobStatus)؛
+ * والمهمة المفقودة تُرفض بصوت عالٍ JOB_NOT_FOUND (نمط المخزن الصاخب).
+ */
+export function setCleanupJobError(db: Database.Database, id: string, error: string): void {
+  const r = db
+    .prepare(`UPDATE cleanup_jobs SET error = ?, updated_at = ? WHERE id = ?`)
+    .run(error, new Date().toISOString(), id);
+  if (r.changes === 0) throw new Error(`JOB_NOT_FOUND:${id}`);
+}

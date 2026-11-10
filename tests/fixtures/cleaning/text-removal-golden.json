@@ -1,0 +1,394 @@
+{
+  "version": 1,
+  "generatedAt": "P10 fixed-stamp (deterministic — no live clock)",
+  "sharpVersion": "0.35.5",
+  "vipsVersion": "8.18.7",
+  "engineVersion": 1,
+  "traditionalEngineVersion": 1,
+  "corpusManifestVersion": 1,
+  "caseCount": 14,
+  "regionCount": 31,
+  "note": "raw-RGBA law: sha256 over the raw output RGBA pre-encode, raw-math verbs only; cloud path NEVER fingerprint-pinned (row 33). Coverage: the full tests/fixtures/corpus/text-removal/ corpus (14 cases / 31 regions) via the live engine core (buildZoneMaskFromGeometry + runTextRemovalCore, fillMode=ink), regions chained on the evolved image per region order (scripts/text-removal-evidence.mjs pattern). TR-07 needs-cloud is GOLDEN-PINNED: route=needs-cloud and outRgbaSha256 equals the input hash (honest refusal never alters the image); its residual measurements certify the refusal (ink intact). PNG container bytes are never pinned (P08 law — cross-platform safety); sharp/vips versions are tripwired by the consumer test.",
+  "cases": [
+    {
+      "caseId": "TR-01",
+      "regions": [
+        {
+          "regionId": "TR-01:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "023bad976fd244d1197dda5dcdf066d70c7fae5f7271fafe58f9ad2c9304e6cb",
+          "affectedPx": 8876,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-02",
+      "regions": [
+        {
+          "regionId": "TR-02:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "e60d6b63472ac4c748be7c1e8399c5952101397b7963af3977bb4658f482a008",
+          "affectedPx": 16884,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-03",
+      "regions": [
+        {
+          "regionId": "TR-03:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "6606b5622a4f6f897abb2c58ae14405351bb46979d76a3c62b1c5106c48d35b2",
+          "affectedPx": 8036,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-04",
+      "regions": [
+        {
+          "regionId": "TR-04:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "8e66f53aac481965933127fb805237781f8483987abe37ad9d4c0019bddec767",
+          "affectedPx": 16064,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-05",
+      "regions": [
+        {
+          "regionId": "TR-05:r1",
+          "route": "gradient-fill",
+          "outRgbaSha256": "0fb379cb74aefe229b5fef28eea6e243bf313a067a71fa72cef4549731b6df0c",
+          "affectedPx": 12900,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 2,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-06",
+      "regions": [
+        {
+          "regionId": "TR-06:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "041e5707c7d8b716af2ff75c19e1adf33c7885970633c3af28fffa15dde7aacd",
+          "affectedPx": 2326,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-07",
+      "regions": [
+        {
+          "regionId": "TR-07:r1",
+          "route": "needs-cloud",
+          "outRgbaSha256": "25f2d32ca9704610bd459326b1c64f9abfe2f71c034e2dbfc131e80fcd5196b2",
+          "affectedPx": 0,
+          "residualCount": 6424,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 215,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-08",
+      "regions": [
+        {
+          "regionId": "TR-08:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "90e651c5706308edc78acbb455af107cc06ee3431f16762506166ffaa522be91",
+          "affectedPx": 10937,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-09",
+      "regions": [
+        {
+          "regionId": "TR-09:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "90e651c5706308edc78acbb455af107cc06ee3431f16762506166ffaa522be91",
+          "affectedPx": 6699,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-10",
+      "regions": [
+        {
+          "regionId": "TR-10:r1",
+          "route": "gradient-fill",
+          "outRgbaSha256": "736e7f2e6c99f943b149357b9ef2d3f6b15e2ba747735abbb661f4e210809ae3",
+          "affectedPx": 42312,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 2,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-11",
+      "regions": [
+        {
+          "regionId": "TR-11:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "90e651c5706308edc78acbb455af107cc06ee3431f16762506166ffaa522be91",
+          "affectedPx": 44720,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-12",
+      "regions": [
+        {
+          "regionId": "TR-12:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "e081e6276dd2f9af3515219546e172627adfb43d18cc3290235b6e6166dfb47b",
+          "affectedPx": 19668,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-13",
+      "regions": [
+        {
+          "regionId": "TR-13:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "e0fd7f2bfce6295e5f5c940c7de9b2f42c6b218c8dcf27401d413eb22b66a059",
+          "affectedPx": 7140,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-13:r2",
+          "route": "flat-fill",
+          "outRgbaSha256": "29dc0a0a2ae9597fcc5080c82beab2571a446884554412eebff24e0bb4bd84dd",
+          "affectedPx": 9632,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-13:r3",
+          "route": "flat-fill",
+          "outRgbaSha256": "f3f60ee3a8ff5a0579e128959c556bf639915ad46cf4b640d2794a1432115060",
+          "affectedPx": 13312,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-13:r4",
+          "route": "flat-fill",
+          "outRgbaSha256": "4e616c6bb118399fed47ade5f457fea0d6662c97d75b563082a9722ab3206a41",
+          "affectedPx": 2590,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-13:r5",
+          "route": "flat-fill",
+          "outRgbaSha256": "9207c687ef6e1e283295642e967f75d1ef2f26d40bdac737a4c1755581580b2a",
+          "affectedPx": 10937,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "TR-14",
+      "regions": [
+        {
+          "regionId": "TR-14:r1",
+          "route": "flat-fill",
+          "outRgbaSha256": "fa627519b107d2302d8f4edcc74cbfe07a774673b52159fa4a76b0e71d37af81",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r2",
+          "route": "flat-fill",
+          "outRgbaSha256": "19b2439751cef6bdb4b1827131c464d05f5033bed7ad36e689659300693951dd",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r3",
+          "route": "flat-fill",
+          "outRgbaSha256": "0df82468ef800ddfe3fc00c988f7474fcc4528a3cb6e75b1940d0db9c7076944",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r4",
+          "route": "flat-fill",
+          "outRgbaSha256": "da06fb87b66f110e04a98d7dc87c1507f843963e21b56514a54eee0803d511e0",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r5",
+          "route": "flat-fill",
+          "outRgbaSha256": "415d76f4730da257e6b916b763c48b988e98385e89954f5ae5356a7835c34ccb",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r6",
+          "route": "flat-fill",
+          "outRgbaSha256": "f033d53a73c0ead2816105d6cc0ccd3bf1ebded97516cad71748a01685853924",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r7",
+          "route": "flat-fill",
+          "outRgbaSha256": "da994e378caa785f2f2d96032c716125153ed6d1120e31e64446a1bdbcbf79a8",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r8",
+          "route": "flat-fill",
+          "outRgbaSha256": "0a1ece559ed512d65814e0fd0d5c5c8ff2dde79bffad50a342f3ce0feac46012",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r9",
+          "route": "flat-fill",
+          "outRgbaSha256": "35400cc7dc987c9f2eb034e71c33c6f2221c8810455b62f6ae8743424327df66",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r10",
+          "route": "flat-fill",
+          "outRgbaSha256": "1232b7c4a1720444c7c7b1e208b644ce5b2e20d36f5045fd8108a99e1169bbcb",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r11",
+          "route": "flat-fill",
+          "outRgbaSha256": "a98824b214328249327c1fecd114757be34520259f4803b332548f6f7f6a4cae",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r12",
+          "route": "flat-fill",
+          "outRgbaSha256": "c2a5cd24ebc25c423d1c762b7baee58ba4b92108e3545608510c366b80fc5cd1",
+          "affectedPx": 792,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r13",
+          "route": "flat-fill",
+          "outRgbaSha256": "479a33567922f3507e1c08644fb20c98f2da486bf6d072e962431da48583205b",
+          "affectedPx": 6664,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        },
+        {
+          "regionId": "TR-14:r14",
+          "route": "flat-fill",
+          "outRgbaSha256": "c21e59522268445c26871a39ff80801fc7e31d56175444cb46446dc5a72798bd",
+          "affectedPx": 12416,
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministic": true
+        }
+      ]
+    }
+  ]
+}

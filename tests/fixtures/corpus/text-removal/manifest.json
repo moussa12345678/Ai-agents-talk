@@ -1,0 +1,1495 @@
+{
+  "version": 1,
+  "generatedAt": "P10 fixed-stamp (deterministic — no live clock)",
+  "sharpVersion": "0.35.5",
+  "vipsVersion": "8.18.7",
+  "caseCount": 14,
+  "cases": [
+    {
+      "caseId": "TR-01",
+      "category": 6,
+      "page": "tr-01.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "f1f83991e3d063a3f6865346725941d0bc07613700fc28f7f0525c685926e8bc",
+      "cleanSha256": "cdd36e9fea1d8de8d20c143aa620dfe5d34d9b4043d78233fcdbe45c6df90bd5",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-01:r1",
+          "regionType": "dialogue",
+          "bbox": [
+            321,
+            344,
+            258,
+            96
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              335,
+              358,
+              230,
+              12
+            ],
+            [
+              366,
+              386,
+              168,
+              12
+            ],
+            [
+              335,
+              414,
+              230,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-02",
+      "category": 6,
+      "page": "tr-02.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "dbb94a1bd28bf8da633cc17278ef8a8313b7addb6bb5479eac7ed207c78253b9",
+      "cleanSha256": "4ef3e74365adfea6bab02c5f581a6fd90b0f53488c88ea3515890f8f96bfb68c",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-02:r1",
+          "regionType": "dialogue",
+          "bbox": [
+            327,
+            328,
+            246,
+            168
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              335,
+              336,
+              230,
+              12
+            ],
+            [
+              366,
+              364,
+              168,
+              12
+            ],
+            [
+              335,
+              392,
+              230,
+              12
+            ],
+            [
+              366,
+              420,
+              168,
+              12
+            ],
+            [
+              335,
+              448,
+              230,
+              12
+            ],
+            [
+              366,
+              476,
+              168,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-03",
+      "category": 6,
+      "page": "tr-03.png",
+      "width": 800,
+      "height": 2400,
+      "pageSha256": "b47bad8bd833d25cf84183ec73d3ed38ebab8438eeb02560df1e15601793aef8",
+      "cleanSha256": "e2afb89f959c02e7df5fd73710d8a08f63371dec12488590bda948f412fd004f",
+      "background": {
+        "kind": "flat",
+        "color": "#dcd2c2"
+      },
+      "regions": [
+        {
+          "regionId": "TR-03:r1",
+          "regionType": "dialogue",
+          "bbox": [
+            284,
+            1146,
+            232,
+            92
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              296,
+              1158,
+              208,
+              12
+            ],
+            [
+              324,
+              1186,
+              152,
+              12
+            ],
+            [
+              296,
+              1214,
+              208,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-04",
+      "category": 7,
+      "page": "tr-04.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "dd07e0dcceabc9d8ebf1b1f1cce757ed36439e2f3c6fe1a5aad9d4fab293cbfb",
+      "cleanSha256": "b46c9caee51cc602e7b89162507a08d070c2738386a30da767683bd93a47680c",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-04:r1",
+          "regionType": "narration",
+          "bbox": [
+            194,
+            213,
+            312,
+            134
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              206,
+              225,
+              288,
+              14
+            ],
+            [
+              245,
+              257,
+              210,
+              14
+            ],
+            [
+              206,
+              289,
+              288,
+              14
+            ],
+            [
+              245,
+              321,
+              210,
+              14
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-05",
+      "category": 7,
+      "page": "tr-05.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "cdae1d0eb369c8676d9e31f2b9cbf9db8b07dbc5acb316c4e495059ded1286c3",
+      "cleanSha256": "e88388d42dafa55fea6bb6c35a4b8b3a2b84284000e2766fec34c04cf5208780",
+      "background": {
+        "kind": "linear-gradient",
+        "from": "#8fa5c0",
+        "to": "#f0d8a8",
+        "x1": 0,
+        "y1": 0,
+        "x2": 1,
+        "y2": 1
+      },
+      "regions": [
+        {
+          "regionId": "TR-05:r1",
+          "regionType": "narration",
+          "bbox": [
+            315,
+            488,
+            270,
+            127
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              327,
+              500,
+              246,
+              13
+            ],
+            [
+              360,
+              530,
+              180,
+              13
+            ],
+            [
+              327,
+              560,
+              246,
+              13
+            ],
+            [
+              360,
+              590,
+              180,
+              13
+            ]
+          ],
+          "expectRoute": "gradient-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": 0.005
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-06",
+      "category": 8,
+      "page": "tr-06.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "4ae2909d3ce47ab02f7bd3c385c6f4f5b69de8416c93dd27efa06799027d4ba8",
+      "cleanSha256": "8151af5a55bb2495b81fe3e6d02837f9a0b8884febb154617054e4181ffd02fe",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-06:r1",
+          "regionType": "caption",
+          "bbox": [
+            747,
+            624,
+            131,
+            52
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              757,
+              634,
+              111,
+              10
+            ],
+            [
+              772,
+              656,
+              81,
+              10
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-07",
+      "category": 8,
+      "page": "tr-07.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "1f0ed49e9b23b2a8c6f413a2efac45df5b3ba406169bb11b5b0ee064f28fc16a",
+      "cleanSha256": "e18d64d9a8ac3d88aad4b9024fc23f2931f15079e7541802ed17846788ff77fe",
+      "background": {
+        "kind": "dot-pattern",
+        "pitch": 12,
+        "dotR": 2.5,
+        "fg": "#3a3a3a",
+        "bg": "#e8e8e8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-07:r1",
+          "regionType": "caption",
+          "bbox": [
+            331,
+            528,
+            238,
+            87
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              343,
+              540,
+              214,
+              11
+            ],
+            [
+              372,
+              566,
+              156,
+              11
+            ],
+            [
+              343,
+              592,
+              214,
+              11
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": null,
+            "residualMaxCount": null,
+            "outsideDiffExact": null,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-08",
+      "category": 9,
+      "page": "tr-08.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "5fef5f5acb484ed6bb5fce956db8e4907f4704543a44c894bb13365b6b1e107b",
+      "cleanSha256": "e6d7dba4d5126b3882d83610ca1a0ca63df6187401fc711a40b721a8432506e8",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-08:r1",
+          "regionType": "sfx",
+          "bbox": [
+            348,
+            507,
+            205,
+            106
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              356,
+              515,
+              189,
+              90
+            ],
+            [
+              385,
+              559,
+              100,
+              11
+            ],
+            [
+              399,
+              583,
+              72,
+              11
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-09",
+      "category": 9,
+      "page": "tr-09.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "0a03417eebf010289f78dae90c350baf1ea1d7666d752e3321d00b4011f2f5b1",
+      "cleanSha256": "e6d7dba4d5126b3882d83610ca1a0ca63df6187401fc711a40b721a8432506e8",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-09:r1",
+          "regionType": "sfx",
+          "bbox": [
+            344,
+            502,
+            217,
+            117
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              352,
+              510,
+              201,
+              101
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-10",
+      "category": 9,
+      "page": "tr-10.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "ac370f9b2db631dfc48900e489a96daa689cd5668a4822d26348dda5359de289",
+      "cleanSha256": "e88388d42dafa55fea6bb6c35a4b8b3a2b84284000e2766fec34c04cf5208780",
+      "background": {
+        "kind": "linear-gradient",
+        "from": "#8fa5c0",
+        "to": "#f0d8a8",
+        "x1": 0,
+        "y1": 0,
+        "x2": 1,
+        "y2": 1
+      },
+      "regions": [
+        {
+          "regionId": "TR-10:r1",
+          "regionType": "sfx",
+          "bbox": [
+            253,
+            501,
+            397,
+            199
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              263,
+              511,
+              377,
+              179
+            ],
+            [
+              321,
+              598,
+              198,
+              21
+            ],
+            [
+              348,
+              646,
+              144,
+              21
+            ]
+          ],
+          "expectRoute": "gradient-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": 0.005
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-11",
+      "category": 18,
+      "page": "tr-11.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "90cce9eab6570da8495f060b33756858435114e486c2dedd2a634a629ccc24fc",
+      "cleanSha256": "e6d7dba4d5126b3882d83610ca1a0ca63df6187401fc711a40b721a8432506e8",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-11:r1",
+          "regionType": "dialogue",
+          "bbox": [
+            268,
+            415,
+            457,
+            270
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              280,
+              427,
+              11,
+              246
+            ],
+            [
+              306,
+              460,
+              11,
+              180
+            ],
+            [
+              332,
+              427,
+              11,
+              246
+            ],
+            [
+              358,
+              460,
+              11,
+              180
+            ],
+            [
+              384,
+              427,
+              11,
+              246
+            ],
+            [
+              410,
+              460,
+              11,
+              180
+            ],
+            [
+              436,
+              427,
+              11,
+              246
+            ],
+            [
+              462,
+              460,
+              11,
+              180
+            ],
+            [
+              520,
+              427,
+              11,
+              246
+            ],
+            [
+              546,
+              460,
+              11,
+              180
+            ],
+            [
+              572,
+              427,
+              11,
+              246
+            ],
+            [
+              598,
+              460,
+              11,
+              180
+            ],
+            [
+              624,
+              427,
+              11,
+              246
+            ],
+            [
+              650,
+              460,
+              11,
+              180
+            ],
+            [
+              676,
+              427,
+              11,
+              246
+            ],
+            [
+              702,
+              460,
+              11,
+              180
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-12",
+      "category": 18,
+      "page": "tr-12.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "cefbe5e9d6748d532532e66c1d2ea39effc5c151fc158fbad8655f9c89fe398b",
+      "cleanSha256": "fb4f3fc9b0e2d04a7451e30d7fd6d2e1a20a749c37e612807490139dad8ef3e5",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-12:r1",
+          "regionType": "dialogue",
+          "bbox": [
+            168,
+            366,
+            320,
+            288
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              180,
+              378,
+              11,
+              264
+            ],
+            [
+              206,
+              414,
+              11,
+              192
+            ],
+            [
+              232,
+              378,
+              11,
+              264
+            ],
+            [
+              258,
+              414,
+              11,
+              192
+            ],
+            [
+              284,
+              378,
+              11,
+              264
+            ],
+            [
+              310,
+              414,
+              11,
+              192
+            ],
+            [
+              470,
+              403,
+              6,
+              214
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-13",
+      "category": 19,
+      "page": "tr-13.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "3fe5cf0433cd8e71af54371023c65c99fa809cf82b40e11743d146d825c846c4",
+      "cleanSha256": "472559d9ca1e07dc3077b67deac7b90b9c9bb85ba4fe4687ccfcba3ef503fbb0",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-13:r1",
+          "regionType": "dialogue",
+          "bbox": [
+            126,
+            206,
+            208,
+            92
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              138,
+              218,
+              184,
+              12
+            ],
+            [
+              162,
+              246,
+              136,
+              12
+            ],
+            [
+              138,
+              274,
+              184,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-13:r2",
+          "regionType": "dialogue",
+          "bbox": [
+            550,
+            232,
+            220,
+            120
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              562,
+              244,
+              196,
+              12
+            ],
+            [
+              588,
+              272,
+              144,
+              12
+            ],
+            [
+              562,
+              300,
+              196,
+              12
+            ],
+            [
+              588,
+              328,
+              144,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-13:r3",
+          "regionType": "narration",
+          "bbox": [
+            159,
+            713,
+            262,
+            134
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              171,
+              725,
+              238,
+              14
+            ],
+            [
+              203,
+              757,
+              174,
+              14
+            ],
+            [
+              171,
+              789,
+              238,
+              14
+            ],
+            [
+              203,
+              821,
+              174,
+              14
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-13:r4",
+          "regionType": "caption",
+          "bbox": [
+            579,
+            692,
+            142,
+            52
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              589,
+              702,
+              122,
+              10
+            ],
+            [
+              605,
+              724,
+              90,
+              10
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-13:r5",
+          "regionType": "sfx",
+          "bbox": [
+            346,
+            945,
+            209,
+            110
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              356,
+              955,
+              189,
+              90
+            ],
+            [
+              385,
+              999,
+              100,
+              11
+            ],
+            [
+              399,
+              1023,
+              72,
+              11
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "TR-14",
+      "category": 19,
+      "page": "tr-14.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "ec60c416b090079cc5619d22650ff89a5dfadcf27d739dd77e354e05956a3c8d",
+      "cleanSha256": "8d42e2bed6e13b652df5d837c934a193a01ea5ecf2570c2203734e1534f753fc",
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "regions": [
+        {
+          "regionId": "TR-14:r1",
+          "regionType": "small-text",
+          "bbox": [
+            100,
+            142,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              108,
+              150,
+              74,
+              4
+            ],
+            [
+              118,
+              159,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r2",
+          "regionType": "small-text",
+          "bbox": [
+            320,
+            142,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              328,
+              150,
+              74,
+              4
+            ],
+            [
+              338,
+              159,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r3",
+          "regionType": "small-text",
+          "bbox": [
+            540,
+            142,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              548,
+              150,
+              74,
+              4
+            ],
+            [
+              558,
+              159,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r4",
+          "regionType": "small-text",
+          "bbox": [
+            760,
+            142,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              768,
+              150,
+              74,
+              4
+            ],
+            [
+              778,
+              159,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r5",
+          "regionType": "small-text",
+          "bbox": [
+            100,
+            442,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              108,
+              450,
+              74,
+              4
+            ],
+            [
+              118,
+              459,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r6",
+          "regionType": "small-text",
+          "bbox": [
+            320,
+            442,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              328,
+              450,
+              74,
+              4
+            ],
+            [
+              338,
+              459,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r7",
+          "regionType": "small-text",
+          "bbox": [
+            540,
+            442,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              548,
+              450,
+              74,
+              4
+            ],
+            [
+              558,
+              459,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r8",
+          "regionType": "small-text",
+          "bbox": [
+            760,
+            442,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              768,
+              450,
+              74,
+              4
+            ],
+            [
+              778,
+              459,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r9",
+          "regionType": "small-text",
+          "bbox": [
+            100,
+            742,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              108,
+              750,
+              74,
+              4
+            ],
+            [
+              118,
+              759,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r10",
+          "regionType": "small-text",
+          "bbox": [
+            320,
+            742,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              328,
+              750,
+              74,
+              4
+            ],
+            [
+              338,
+              759,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r11",
+          "regionType": "small-text",
+          "bbox": [
+            540,
+            742,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              548,
+              750,
+              74,
+              4
+            ],
+            [
+              558,
+              759,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r12",
+          "regionType": "small-text",
+          "bbox": [
+            760,
+            742,
+            90,
+            29
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              768,
+              750,
+              74,
+              4
+            ],
+            [
+              778,
+              759,
+              54,
+              4
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r13",
+          "regionType": "dialogue",
+          "bbox": [
+            131,
+            966,
+            198,
+            92
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              143,
+              978,
+              174,
+              12
+            ],
+            [
+              167,
+              1006,
+              126,
+              12
+            ],
+            [
+              143,
+              1034,
+              174,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        },
+        {
+          "regionId": "TR-14:r14",
+          "regionType": "narration",
+          "bbox": [
+            557,
+            953,
+            246,
+            134
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              569,
+              965,
+              222,
+              14
+            ],
+            [
+              599,
+              997,
+              162,
+              14
+            ],
+            [
+              569,
+              1029,
+              222,
+              14
+            ],
+            [
+              599,
+              1061,
+              162,
+              14
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          }
+        }
+      ]
+    }
+  ]
+}
