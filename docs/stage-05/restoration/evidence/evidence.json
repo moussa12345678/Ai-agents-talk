@@ -1,0 +1,249 @@
+{
+  "version": 1,
+  "engineVersion": 1,
+  "corpusManifestVersion": 1,
+  "cases": [
+    {
+      "caseId": "BG-01",
+      "regionId": "BG-01:sfx",
+      "route": "flat-fill",
+      "reason": null,
+      "affectedPx": 39128,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-02",
+      "regionId": "BG-02:dialogue",
+      "route": "flat-fill",
+      "reason": null,
+      "affectedPx": 19968,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-02",
+      "regionId": "BG-02:small-text",
+      "route": "flat-fill",
+      "reason": null,
+      "affectedPx": 19968,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-03",
+      "regionId": "BG-03:narration",
+      "route": "gradient-fill",
+      "reason": null,
+      "affectedPx": 19968,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 2,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-04",
+      "regionId": "BG-04:caption",
+      "route": "gradient-fill",
+      "reason": null,
+      "affectedPx": 19968,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 7,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-05",
+      "regionId": "BG-05:sfx",
+      "route": "needs-cloud",
+      "reason": "ring-insufficient",
+      "affectedPx": 0,
+      "residualCount": 7936,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-06",
+      "regionId": "BG-06:sfx",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7936,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-07",
+      "regionId": "BG-07:sfx",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7936,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-08",
+      "regionId": "BG-08:sfx",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7936,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-09",
+      "regionId": "BG-09:signature",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7170,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-10",
+      "regionId": "BG-10:signature",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 10040,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-11",
+      "regionId": "BG-11:sfx",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7936,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-12",
+      "regionId": "BG-12:sfx",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7936,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-13",
+      "regionId": "BG-13:sfx",
+      "route": "needs-cloud",
+      "reason": "ring-periodic",
+      "affectedPx": 0,
+      "residualCount": 7936,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-14",
+      "regionId": "BG-14:sfx",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7232,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-15",
+      "regionId": "BG-15:sfx",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7232,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-16",
+      "regionId": "BG-16:outside-bubble",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7232,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-17",
+      "regionId": "BG-17:outside-bubble",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 4608,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-18",
+      "regionId": "BG-18:signature",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 6991,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-19",
+      "regionId": "BG-19:signature",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7147,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-20",
+      "regionId": "BG-20:outside-bubble",
+      "route": "flat-fill",
+      "reason": null,
+      "affectedPx": 728000,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "BG-21",
+      "regionId": "BG-21:outside-bubble",
+      "route": "needs-cloud",
+      "reason": "ring-pattern",
+      "affectedPx": 0,
+      "residualCount": 7936,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 189,
+      "deterministicTwoRun": true
+    }
+  ]
+}

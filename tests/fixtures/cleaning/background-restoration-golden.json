@@ -1,0 +1,470 @@
+{
+  "version": 1,
+  "generatedAt": "P12 fixed-stamp (deterministic — no live clock)",
+  "sharpVersion": "0.35.5",
+  "vipsVersion": "8.18.7",
+  "engineVersion": 1,
+  "traditionalEngineVersion": 1,
+  "corpusManifestVersion": 1,
+  "caseCount": 21,
+  "regionCount": 22,
+  "note": "cloudPractice (BG-21) لا تُستهلك هنا أبداً — السحاب لا يُثبَّت بصمات (صف 33)؛ تستهلكها اختبارات store-path حصراً. raw-RGBA law: sha256 over raw input/output RGBA bytes only — the stored candidate PNG is decoded back (lossless) and hashed over its raw RGBA; the PNG container never enters the hash (P08 law). Coverage: the full tests/fixtures/corpus/background-restoration/ corpus (21 cases / 22 regions) through the LIVE full lifecycle runBackgroundRestoration(db, projectDir, pageId, {regionId, method:'traditional'}) on a real per-case project DB (src/main/db/schema.sql verbatim) with regions chained on the evolved image (P11 pattern — each region output becomes the next page anchor). needs-cloud refusals are TWO-SIDED pinned: outRgbaSha256 == inRgbaSha256 (the anchor is re-read from disk after the refusal — honest refusal never alters the image) and affectedPx == 0 and route+reason must match expectRoute/expectReason verbatim; refusal residuals are recorded honestly (ink intact).",
+  "cases": [
+    {
+      "caseId": "BG-01",
+      "pageInRgbaSha256": "eb4f2646cfb00345afac924716a1f3080dfd981df486db7eef90ad08dd8af249",
+      "regions": [
+        {
+          "regionId": "BG-01:sfx",
+          "route": "flat-fill",
+          "reason": null,
+          "status": "CANDIDATE",
+          "error": null,
+          "affectedPx": 39128,
+          "inRgbaSha256": "eb4f2646cfb00345afac924716a1f3080dfd981df486db7eef90ad08dd8af249",
+          "outRgbaSha256": "90e651c5706308edc78acbb455af107cc06ee3431f16762506166ffaa522be91",
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 39128,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-02",
+      "pageInRgbaSha256": "518f85b39ec5295510c2eca93844718c1c76c8382cbbcd18131471ef86d4b6d7",
+      "regions": [
+        {
+          "regionId": "BG-02:dialogue",
+          "route": "flat-fill",
+          "reason": null,
+          "status": "CANDIDATE",
+          "error": null,
+          "affectedPx": 19968,
+          "inRgbaSha256": "518f85b39ec5295510c2eca93844718c1c76c8382cbbcd18131471ef86d4b6d7",
+          "outRgbaSha256": "5aa441730370342b4e48229ac16f4d7dc88d8533bf76d7b085c05b642fe26246",
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 19968,
+          "deterministic": true
+        },
+        {
+          "regionId": "BG-02:small-text",
+          "route": "flat-fill",
+          "reason": null,
+          "status": "CANDIDATE",
+          "error": null,
+          "affectedPx": 19968,
+          "inRgbaSha256": "5aa441730370342b4e48229ac16f4d7dc88d8533bf76d7b085c05b642fe26246",
+          "outRgbaSha256": "5048634b77f6937634acb10c28f124aab4457247b8ed0823ec76ae7fa1a4f3f0",
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 19968,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-03",
+      "pageInRgbaSha256": "69f0cf1efdf332f27f4f7ac5964f5ced85d6a184cd9830078af1201c6f2426a9",
+      "regions": [
+        {
+          "regionId": "BG-03:narration",
+          "route": "gradient-fill",
+          "reason": null,
+          "status": "CANDIDATE",
+          "error": null,
+          "affectedPx": 19968,
+          "inRgbaSha256": "69f0cf1efdf332f27f4f7ac5964f5ced85d6a184cd9830078af1201c6f2426a9",
+          "outRgbaSha256": "cc1550f1045f6f3c0dbdc3671bd90b258df1d3cb2ab2d3d1c1eabdb9745782d1",
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 2,
+          "zonePx": 19968,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-04",
+      "pageInRgbaSha256": "4655858f736cd2e2c43f830b07074f73758f1b8c24be468a236bcf36bc3e1708",
+      "regions": [
+        {
+          "regionId": "BG-04:caption",
+          "route": "gradient-fill",
+          "reason": null,
+          "status": "CANDIDATE",
+          "error": null,
+          "affectedPx": 19968,
+          "inRgbaSha256": "4655858f736cd2e2c43f830b07074f73758f1b8c24be468a236bcf36bc3e1708",
+          "outRgbaSha256": "c087d5456861e95f2155a4f101123aa02708ff2003206986671feb9c9ab5615d",
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 7,
+          "zonePx": 19968,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-05",
+      "pageInRgbaSha256": "4eff6b622f8bbb083bf9c757387bfc8ea2cad3192515d15afa3ec5746c0da542",
+      "regions": [
+        {
+          "regionId": "BG-05:sfx",
+          "route": "needs-cloud",
+          "reason": "ring-insufficient",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-insufficient",
+          "affectedPx": 0,
+          "inRgbaSha256": "4eff6b622f8bbb083bf9c757387bfc8ea2cad3192515d15afa3ec5746c0da542",
+          "outRgbaSha256": "4eff6b622f8bbb083bf9c757387bfc8ea2cad3192515d15afa3ec5746c0da542",
+          "residualCount": 7936,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 19968,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-06",
+      "pageInRgbaSha256": "75d41f3f1fb46aae4cfbfb218f09dfe30f205f32b65cc9cfd08366201c9919bc",
+      "regions": [
+        {
+          "regionId": "BG-06:sfx",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "75d41f3f1fb46aae4cfbfb218f09dfe30f205f32b65cc9cfd08366201c9919bc",
+          "outRgbaSha256": "75d41f3f1fb46aae4cfbfb218f09dfe30f205f32b65cc9cfd08366201c9919bc",
+          "residualCount": 7936,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 28160,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-07",
+      "pageInRgbaSha256": "6e1d95eaeb882948fd9e24ccd5f11c34a151047c7adc4ad28b99a039fe7d114e",
+      "regions": [
+        {
+          "regionId": "BG-07:sfx",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "6e1d95eaeb882948fd9e24ccd5f11c34a151047c7adc4ad28b99a039fe7d114e",
+          "outRgbaSha256": "6e1d95eaeb882948fd9e24ccd5f11c34a151047c7adc4ad28b99a039fe7d114e",
+          "residualCount": 7936,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 19968,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-08",
+      "pageInRgbaSha256": "62185249c4eadae99d66360a8ba269d0aec81de12ad654a36f8f55bfb7e54abf",
+      "regions": [
+        {
+          "regionId": "BG-08:sfx",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "62185249c4eadae99d66360a8ba269d0aec81de12ad654a36f8f55bfb7e54abf",
+          "outRgbaSha256": "62185249c4eadae99d66360a8ba269d0aec81de12ad654a36f8f55bfb7e54abf",
+          "residualCount": 7936,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 19968,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-09",
+      "pageInRgbaSha256": "f788fd55c6a0fb56cb50c45a2118a9905c614737db9f7674754159e6ba6788db",
+      "regions": [
+        {
+          "regionId": "BG-09:signature",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "f788fd55c6a0fb56cb50c45a2118a9905c614737db9f7674754159e6ba6788db",
+          "outRgbaSha256": "f788fd55c6a0fb56cb50c45a2118a9905c614737db9f7674754159e6ba6788db",
+          "residualCount": 7170,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 18432,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-10",
+      "pageInRgbaSha256": "96826d092216fc017f694965fe14733255c62b7b31a7fe7e48f6267462c20036",
+      "regions": [
+        {
+          "regionId": "BG-10:signature",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "96826d092216fc017f694965fe14733255c62b7b31a7fe7e48f6267462c20036",
+          "outRgbaSha256": "96826d092216fc017f694965fe14733255c62b7b31a7fe7e48f6267462c20036",
+          "residualCount": 10040,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 25376,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-11",
+      "pageInRgbaSha256": "25927fcfe5e0d26ee5e33115537ad96578d4947d213d2c9522a52bebb047578e",
+      "regions": [
+        {
+          "regionId": "BG-11:sfx",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "25927fcfe5e0d26ee5e33115537ad96578d4947d213d2c9522a52bebb047578e",
+          "outRgbaSha256": "25927fcfe5e0d26ee5e33115537ad96578d4947d213d2c9522a52bebb047578e",
+          "residualCount": 7936,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 22880,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-12",
+      "pageInRgbaSha256": "6e142fc84e0c7f02b8bb7c1dc464fa028a5201c69b42888bd874c6df25a041f3",
+      "regions": [
+        {
+          "regionId": "BG-12:sfx",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "6e142fc84e0c7f02b8bb7c1dc464fa028a5201c69b42888bd874c6df25a041f3",
+          "outRgbaSha256": "6e142fc84e0c7f02b8bb7c1dc464fa028a5201c69b42888bd874c6df25a041f3",
+          "residualCount": 7936,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 21120,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-13",
+      "pageInRgbaSha256": "f33055521c92ef60b47d182d36191963c1c3f38e49ec3e3b72610ab76f26bea3",
+      "regions": [
+        {
+          "regionId": "BG-13:sfx",
+          "route": "needs-cloud",
+          "reason": "ring-periodic",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-periodic",
+          "affectedPx": 0,
+          "inRgbaSha256": "f33055521c92ef60b47d182d36191963c1c3f38e49ec3e3b72610ab76f26bea3",
+          "outRgbaSha256": "f33055521c92ef60b47d182d36191963c1c3f38e49ec3e3b72610ab76f26bea3",
+          "residualCount": 7936,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 43500,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-14",
+      "pageInRgbaSha256": "5bc7f3698553f16e914badc451db745ae92ef8d3975accc868bae627044077f3",
+      "regions": [
+        {
+          "regionId": "BG-14:sfx",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "5bc7f3698553f16e914badc451db745ae92ef8d3975accc868bae627044077f3",
+          "outRgbaSha256": "5bc7f3698553f16e914badc451db745ae92ef8d3975accc868bae627044077f3",
+          "residualCount": 7232,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 18432,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-15",
+      "pageInRgbaSha256": "23182b933962c522667326863ff01639e641fc9d2789b881a128c951d3c125be",
+      "regions": [
+        {
+          "regionId": "BG-15:sfx",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "23182b933962c522667326863ff01639e641fc9d2789b881a128c951d3c125be",
+          "outRgbaSha256": "23182b933962c522667326863ff01639e641fc9d2789b881a128c951d3c125be",
+          "residualCount": 7232,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 18432,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-16",
+      "pageInRgbaSha256": "8efd7feb1eb1d4aec67febeba1995fbff10639e848541ae09b21ddb4fb4c7168",
+      "regions": [
+        {
+          "regionId": "BG-16:outside-bubble",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "8efd7feb1eb1d4aec67febeba1995fbff10639e848541ae09b21ddb4fb4c7168",
+          "outRgbaSha256": "8efd7feb1eb1d4aec67febeba1995fbff10639e848541ae09b21ddb4fb4c7168",
+          "residualCount": 7232,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 18432,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-17",
+      "pageInRgbaSha256": "82bc5df22ce7e86dc4ec85b8a4ce4c48c4103f27848ea671335393dbd738ef76",
+      "regions": [
+        {
+          "regionId": "BG-17:outside-bubble",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "82bc5df22ce7e86dc4ec85b8a4ce4c48c4103f27848ea671335393dbd738ef76",
+          "outRgbaSha256": "82bc5df22ce7e86dc4ec85b8a4ce4c48c4103f27848ea671335393dbd738ef76",
+          "residualCount": 4608,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 13440,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-18",
+      "pageInRgbaSha256": "1d3ecdfa6bb8165ab7381a8daee6c48b1ed2490d6b572937c80ef0fadb5fbc74",
+      "regions": [
+        {
+          "regionId": "BG-18:signature",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "1d3ecdfa6bb8165ab7381a8daee6c48b1ed2490d6b572937c80ef0fadb5fbc74",
+          "outRgbaSha256": "1d3ecdfa6bb8165ab7381a8daee6c48b1ed2490d6b572937c80ef0fadb5fbc74",
+          "residualCount": 6991,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 18432,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-19",
+      "pageInRgbaSha256": "8b7617ae97aced3fa7504c32365cdd425ae918499fe881f0f1d1b731ee5e6370",
+      "regions": [
+        {
+          "regionId": "BG-19:signature",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "8b7617ae97aced3fa7504c32365cdd425ae918499fe881f0f1d1b731ee5e6370",
+          "outRgbaSha256": "8b7617ae97aced3fa7504c32365cdd425ae918499fe881f0f1d1b731ee5e6370",
+          "residualCount": 7147,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 18432,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-20",
+      "pageInRgbaSha256": "f15e62b43b58ef65ff97ccbfa18d4b781071f0b716347965767c6357977a055b",
+      "regions": [
+        {
+          "regionId": "BG-20:outside-bubble",
+          "route": "flat-fill",
+          "reason": null,
+          "status": "CANDIDATE",
+          "error": null,
+          "affectedPx": 728000,
+          "inRgbaSha256": "f15e62b43b58ef65ff97ccbfa18d4b781071f0b716347965767c6357977a055b",
+          "outRgbaSha256": "5048634b77f6937634acb10c28f124aab4457247b8ed0823ec76ae7fa1a4f3f0",
+          "residualCount": 0,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 728000,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BG-21",
+      "pageInRgbaSha256": "21c22a2148ff70fc38637b6dcb920b84bf018c8502c05741e7ce9ba51ef064fe",
+      "regions": [
+        {
+          "regionId": "BG-21:outside-bubble",
+          "route": "needs-cloud",
+          "reason": "ring-pattern",
+          "status": "FAILED",
+          "error": "BACKGROUND_RESTORATION_NEEDS_CLOUD:ring-pattern",
+          "affectedPx": 0,
+          "inRgbaSha256": "21c22a2148ff70fc38637b6dcb920b84bf018c8502c05741e7ce9ba51ef064fe",
+          "outRgbaSha256": "21c22a2148ff70fc38637b6dcb920b84bf018c8502c05741e7ce9ba51ef064fe",
+          "residualCount": 7936,
+          "outsideDiffCount": 0,
+          "maxChannelErr": 189,
+          "zonePx": 960000,
+          "deterministic": true
+        }
+      ]
+    }
+  ]
+}
