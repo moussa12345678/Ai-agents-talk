@@ -143,25 +143,6 @@ function tFitBackgroundPlane(samples) {
   return { ok: true, kind, alpha: pass2.alpha, beta: pass2.beta, gamma: pass2.gamma, residual: residual2, rejectedFrac, sampleCount: survivors.length };
 }
 
-/** متتاليات الحلقة (صفوف ثم أعمدة) — مرآة العقد 435-454. */
-function tSeries(samples) {
-  const rows = new Map(), cols = new Map();
-  for (const s of samples) {
-    if (!rows.has(s.y)) rows.set(s.y, []);
-    rows.get(s.y).push({ key: s.x, v: s });
-    if (!cols.has(s.x)) cols.set(s.x, []);
-    cols.get(s.x).push({ key: s.y, v: s });
-  }
-  const seqs = [];
-  for (const y of [...rows.keys()].sort((a, b) => a - b)) {
-    seqs.push(rows.get(y).sort((a, b) => a.key - b.key).map((e) => e.v));
-  }
-  for (const x of [...cols.keys()].sort((a, b) => a - b)) {
-    seqs.push(cols.get(x).sort((a, b) => a.key - b.key).map((e) => e.v));
-  }
-  return seqs; // متتاليات من عينات كاملة
-}
-
 function tSeriesResiduals(samples, plane) {
   const rows = new Map(), cols = new Map();
   for (const s of samples) {
@@ -319,15 +300,6 @@ function inkRectsForRegion(c, idx) {
 // ---------------------------------------------------------------------------
 function makeCase(id, cat, catName, w, h, bgEls, ink, regions) {
   return { id, cat, catName, w, h, bgEls, inkEls: ink.els, inkRects: ink.rects, regions };
-}
-
-function padRect(rects, padTop, padRight, padBottom, padLeft) {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const r of rects) {
-    x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y);
-    x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h);
-  }
-  return { x: x0 - padLeft, y: y0 - padTop, w: x1 - x0 + padLeft + padRight, h: y1 - y0 + padTop + padBottom };
 }
 
 function rectPolygon(r) {
