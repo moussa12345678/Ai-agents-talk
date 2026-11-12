@@ -1,0 +1,431 @@
+{
+  "version": 1,
+  "stamp": "P14 fixed-stamp (deterministic — no live clock)",
+  "generatedNote": "Determinism law: the engine output PNG is hashed over its file bytes (deterministic encoder — filter 0, color type 6, depth 8, stored-deflate IDAT; same pixels = same bytes). ok pins: mergedArtifacts, analytic bandPx (twin mirrors of stampPolygon/stampRect/mask-alpha>=128 union, recomputed in-eval), png sha256 from disk, row pins (engineVersion/liveArtifactIds/originalHash), and a decode roundtrip proving in-band = candidate bytes and out-of-band = original bytes bit-exact. Refusals pinned TWO-SIDED: project-db file sha256 + full project tree fingerprint (paths+sha256) before = after the call (zero writes). Random store-generated ids never enter the output (liveArtifactIds normalized to positional tokens a/b); two tsx-eval passes must be byte-identical.",
+  "engineVersion": 1,
+  "sharpVersion": "aom,archive,cairo,cgif,exif,expat,ffi,fontconfig,freetype,fribidi,glib,harfbuzz,heif,highway,imagequant,lcms,mozjpeg,pango,pixman,png,proxy-libintl,rsvg,tiff,uhdr,vips,webp,xml2,zlib-ng,sharp",
+  "caseCount": 16,
+  "callCount": 17,
+  "outcomeTally": {
+    "ok": 9,
+    "refuse": 8
+  },
+  "codeTally": {
+    "PAGE_NOT_FOUND": 1,
+    "WORKING_DECODE_FAILED": 2,
+    "WORKING_SHA_MISMATCH": 3,
+    "ARTIFACT_NOT_FOUND": 1,
+    "WORKING_DIMS_MISMATCH": 1
+  },
+  "calls": [
+    {
+      "id": "WI-01",
+      "call": 1,
+      "outcome": "ok",
+      "code": null,
+      "merged": 0,
+      "bandPxAnalytic": 0,
+      "pngSha256": null,
+      "rowPins": null,
+      "mixCheck": null,
+      "refusalPin": null,
+      "expectOutcome": "ok",
+      "expectCode": null,
+      "expectMerged": 0,
+      "expectBandPx": null,
+      "expectNoFile": true
+    },
+    {
+      "id": "WI-02",
+      "call": 1,
+      "outcome": "ok",
+      "code": null,
+      "merged": 1,
+      "bandPxAnalytic": 36,
+      "pngSha256": "4df2366bde5a2bef790254b3202d9204762bad13bd09a6c664b3ca9800f154f5",
+      "rowPins": {
+        "engineVersion": 1,
+        "originalHash": true,
+        "liveCount": 1,
+        "liveFirstIsLastAccepted": true,
+        "filePathMatchesConvention": true
+      },
+      "mixCheck": {
+        "inBand": 36,
+        "outBand": 732,
+        "inMismatch": 0,
+        "outMismatch": 0,
+        "deterministicRebuild": true
+      },
+      "refusalPin": null,
+      "expectOutcome": "ok",
+      "expectCode": null,
+      "expectMerged": 1,
+      "expectBandPx": 36,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-03",
+      "call": 1,
+      "outcome": "ok",
+      "code": null,
+      "merged": 1,
+      "bandPxAnalytic": 117,
+      "pngSha256": "b0d9ae209f91cb3d655518eda49ad60d42e8198a5ac9e07083eeb2ced0fe75ec",
+      "rowPins": {
+        "engineVersion": 1,
+        "originalHash": true,
+        "liveCount": 1,
+        "liveFirstIsLastAccepted": true,
+        "filePathMatchesConvention": true
+      },
+      "mixCheck": {
+        "inBand": 117,
+        "outBand": 651,
+        "inMismatch": 0,
+        "outMismatch": 0,
+        "deterministicRebuild": true
+      },
+      "refusalPin": null,
+      "expectOutcome": "ok",
+      "expectCode": null,
+      "expectMerged": 1,
+      "expectBandPx": 117,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-04",
+      "call": 1,
+      "outcome": "ok",
+      "code": null,
+      "merged": 1,
+      "bandPxAnalytic": 76,
+      "pngSha256": "a8d6dc190d92ca2f100428babf8d771950802362deb63a5c6a0c4d6147586a89",
+      "rowPins": {
+        "engineVersion": 1,
+        "originalHash": true,
+        "liveCount": 1,
+        "liveFirstIsLastAccepted": true,
+        "filePathMatchesConvention": true
+      },
+      "mixCheck": {
+        "inBand": 76,
+        "outBand": 692,
+        "inMismatch": 0,
+        "outMismatch": 0,
+        "deterministicRebuild": true
+      },
+      "refusalPin": null,
+      "expectOutcome": "ok",
+      "expectCode": null,
+      "expectMerged": 1,
+      "expectBandPx": 76,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-05",
+      "call": 1,
+      "outcome": "ok",
+      "code": null,
+      "merged": 1,
+      "bandPxAnalytic": 0,
+      "pngSha256": "389888ae13386ad0db6897d7f036ecbcc73fcb5c85b115026d060cfd215fccb3",
+      "rowPins": {
+        "engineVersion": 1,
+        "originalHash": true,
+        "liveCount": 1,
+        "liveFirstIsLastAccepted": true,
+        "filePathMatchesConvention": true
+      },
+      "mixCheck": {
+        "inBand": 0,
+        "outBand": 768,
+        "inMismatch": 0,
+        "outMismatch": 0,
+        "deterministicRebuild": true
+      },
+      "refusalPin": null,
+      "expectOutcome": "ok",
+      "expectCode": null,
+      "expectMerged": 1,
+      "expectBandPx": 0,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-06",
+      "call": 1,
+      "outcome": "ok",
+      "code": null,
+      "merged": 1,
+      "bandPxAnalytic": 36,
+      "pngSha256": "4df2366bde5a2bef790254b3202d9204762bad13bd09a6c664b3ca9800f154f5",
+      "rowPins": {
+        "engineVersion": 1,
+        "originalHash": true,
+        "liveCount": 1,
+        "liveFirstIsLastAccepted": true,
+        "filePathMatchesConvention": true
+      },
+      "mixCheck": {
+        "inBand": 36,
+        "outBand": 732,
+        "inMismatch": 0,
+        "outMismatch": 0,
+        "deterministicRebuild": true
+      },
+      "refusalPin": null,
+      "expectOutcome": "ok",
+      "expectCode": null,
+      "expectMerged": 1,
+      "expectBandPx": 36,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-06",
+      "call": 2,
+      "outcome": "ok",
+      "code": null,
+      "merged": 1,
+      "bandPxAnalytic": 36,
+      "pngSha256": "f861f893528f04c89df7de245f9d99a11c01c9f1ba050b69c0bdfa2a73ce5a28",
+      "rowPins": {
+        "engineVersion": 1,
+        "originalHash": true,
+        "liveCount": 1,
+        "liveFirstIsLastAccepted": true,
+        "filePathMatchesConvention": true
+      },
+      "mixCheck": {
+        "inBand": 36,
+        "outBand": 732,
+        "inMismatch": 0,
+        "outMismatch": 0,
+        "deterministicRebuild": true
+      },
+      "refusalPin": null,
+      "expectOutcome": "ok",
+      "expectCode": null,
+      "expectMerged": 1,
+      "expectBandPx": 36,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-07",
+      "call": 1,
+      "outcome": "ok",
+      "code": null,
+      "merged": 1,
+      "bandPxAnalytic": 36,
+      "pngSha256": "f861f893528f04c89df7de245f9d99a11c01c9f1ba050b69c0bdfa2a73ce5a28",
+      "rowPins": {
+        "engineVersion": 1,
+        "originalHash": true,
+        "liveCount": 1,
+        "liveFirstIsLastAccepted": true,
+        "filePathMatchesConvention": true
+      },
+      "mixCheck": {
+        "inBand": 36,
+        "outBand": 732,
+        "inMismatch": 0,
+        "outMismatch": 0,
+        "deterministicRebuild": true
+      },
+      "refusalPin": null,
+      "expectOutcome": "ok",
+      "expectCode": null,
+      "expectMerged": 1,
+      "expectBandPx": 36,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-08",
+      "call": 1,
+      "outcome": "refuse",
+      "code": "PAGE_NOT_FOUND",
+      "merged": null,
+      "bandPxAnalytic": null,
+      "pngSha256": null,
+      "rowPins": null,
+      "mixCheck": null,
+      "refusalPin": {
+        "dbUnchanged": true,
+        "treeUnchanged": true
+      },
+      "expectOutcome": "refuse",
+      "expectCode": "PAGE_NOT_FOUND",
+      "expectMerged": null,
+      "expectBandPx": null,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-09",
+      "call": 1,
+      "outcome": "refuse",
+      "code": "WORKING_DECODE_FAILED",
+      "merged": null,
+      "bandPxAnalytic": null,
+      "pngSha256": null,
+      "rowPins": null,
+      "mixCheck": null,
+      "refusalPin": {
+        "dbUnchanged": true,
+        "treeUnchanged": true
+      },
+      "expectOutcome": "refuse",
+      "expectCode": "WORKING_DECODE_FAILED",
+      "expectMerged": null,
+      "expectBandPx": null,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-10",
+      "call": 1,
+      "outcome": "refuse",
+      "code": "WORKING_SHA_MISMATCH",
+      "merged": null,
+      "bandPxAnalytic": null,
+      "pngSha256": null,
+      "rowPins": null,
+      "mixCheck": null,
+      "refusalPin": {
+        "dbUnchanged": true,
+        "treeUnchanged": true
+      },
+      "expectOutcome": "refuse",
+      "expectCode": "WORKING_SHA_MISMATCH",
+      "expectMerged": null,
+      "expectBandPx": null,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-11",
+      "call": 1,
+      "outcome": "refuse",
+      "code": "ARTIFACT_NOT_FOUND",
+      "merged": null,
+      "bandPxAnalytic": null,
+      "pngSha256": null,
+      "rowPins": null,
+      "mixCheck": null,
+      "refusalPin": {
+        "dbUnchanged": true,
+        "treeUnchanged": true
+      },
+      "expectOutcome": "refuse",
+      "expectCode": "ARTIFACT_NOT_FOUND",
+      "expectMerged": null,
+      "expectBandPx": null,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-12",
+      "call": 1,
+      "outcome": "refuse",
+      "code": "WORKING_SHA_MISMATCH",
+      "merged": null,
+      "bandPxAnalytic": null,
+      "pngSha256": null,
+      "rowPins": null,
+      "mixCheck": null,
+      "refusalPin": {
+        "dbUnchanged": true,
+        "treeUnchanged": true
+      },
+      "expectOutcome": "refuse",
+      "expectCode": "WORKING_SHA_MISMATCH",
+      "expectMerged": null,
+      "expectBandPx": null,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-13",
+      "call": 1,
+      "outcome": "refuse",
+      "code": "WORKING_DIMS_MISMATCH",
+      "merged": null,
+      "bandPxAnalytic": null,
+      "pngSha256": null,
+      "rowPins": null,
+      "mixCheck": null,
+      "refusalPin": {
+        "dbUnchanged": true,
+        "treeUnchanged": true
+      },
+      "expectOutcome": "refuse",
+      "expectCode": "WORKING_DIMS_MISMATCH",
+      "expectMerged": null,
+      "expectBandPx": null,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-14",
+      "call": 1,
+      "outcome": "refuse",
+      "code": "WORKING_DECODE_FAILED",
+      "merged": null,
+      "bandPxAnalytic": null,
+      "pngSha256": null,
+      "rowPins": null,
+      "mixCheck": null,
+      "refusalPin": {
+        "dbUnchanged": true,
+        "treeUnchanged": true
+      },
+      "expectOutcome": "refuse",
+      "expectCode": "WORKING_DECODE_FAILED",
+      "expectMerged": null,
+      "expectBandPx": null,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-15",
+      "call": 1,
+      "outcome": "refuse",
+      "code": "WORKING_SHA_MISMATCH",
+      "merged": null,
+      "bandPxAnalytic": null,
+      "pngSha256": null,
+      "rowPins": null,
+      "mixCheck": null,
+      "refusalPin": {
+        "dbUnchanged": true,
+        "treeUnchanged": true
+      },
+      "expectOutcome": "refuse",
+      "expectCode": "WORKING_SHA_MISMATCH",
+      "expectMerged": null,
+      "expectBandPx": null,
+      "expectNoFile": false
+    },
+    {
+      "id": "WI-16",
+      "call": 1,
+      "outcome": "ok",
+      "code": null,
+      "merged": 1,
+      "bandPxAnalytic": 736,
+      "pngSha256": "0d04093894c4e3090c30aef3b90e57642f770f8ed8fd90fe77224a45ba8732db",
+      "rowPins": {
+        "engineVersion": 1,
+        "originalHash": true,
+        "liveCount": 1,
+        "liveFirstIsLastAccepted": true,
+        "filePathMatchesConvention": true
+      },
+      "mixCheck": {
+        "inBand": 736,
+        "outBand": 32,
+        "inMismatch": 0,
+        "outMismatch": 0,
+        "deterministicRebuild": true
+      },
+      "refusalPin": null,
+      "expectOutcome": "ok",
+      "expectCode": null,
+      "expectMerged": 1,
+      "expectBandPx": 736,
+      "expectNoFile": false
+    }
+  ]
+}

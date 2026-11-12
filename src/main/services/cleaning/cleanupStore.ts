@@ -793,12 +793,23 @@ export function upsertWorkingImage(
   const id = `wi:${input.pageId}`;
   const rel = workingImagePath(input.pageId, input.engineVersion);
   if (input.pngBytes !== undefined) {
-    // فح الأشباح أولاً: بايتات قرص قائمة لا تطابق بصمة المدخل = أشباح فاسدة
-    // تُرفض قبل الكتابة (لا دهس صامت لملف سليم بآخر فاسد ولا العكس).
+    // فخ الأشباح (تحكيم 14-16 — دفعة الجلسة الثانية): بايتات قرص قائمة لا
+    // تطابق بصمة الصف المسجلة = أشباح فاسدة تُرفض قبل الكتابة (لا دهس صامت
+    // لملف سليم). المقارنة ببصمة الوافد الجديد وحدها كانت تكسر كل استبدال
+    // مشروع (زوج الإزاحة WI-06: الصورة الجديدة تختلف حتماً عن القديمة) —
+    // الشاهد الآن هو ازدواج: (أ) الملف يطابق بصمة الصف المسجلة (صورة العمل
+    // القائمة نفسها) ⇒ دهس حتمي مشروع، أو (ب) الملف يطابق بصمة الوافد
+    // (إعادة كتابة فوق النتيجة نفسها) ⇒ لا-عملية؛ غير ذلك ⇒ شبح فاسد.
     const abs = join(projectDir, rel);
     if (existsSync(abs)) {
-      const existing = new Uint8Array(readFileSync(abs));
-      if (sha256Hex(existing) !== input.sha256.toLowerCase()) {
+      const diskSha = sha256Hex(new Uint8Array(readFileSync(abs)));
+      const existingRow = db
+        .prepare(`SELECT sha256 FROM working_images WHERE id = ?`)
+        .get(id) as { sha256: string } | undefined;
+      const rowSha = existingRow !== undefined ? existingRow.sha256.toLowerCase() : null;
+      const matchesRow = rowSha !== null && diskSha === rowSha;
+      const matchesIncoming = diskSha === input.sha256.toLowerCase();
+      if (!matchesRow && !matchesIncoming) {
         throw new Error(`WORKING_SHA_MISMATCH:${input.pageId}:stale-ghost`);
       }
     }

@@ -255,6 +255,13 @@ export function buildWorkingImage(
   } catch {
     return refuse('WORKING_DECODE_FAILED', `${pageId}:unreadable`);
   }
+  // (تحكيم 14-15 — دفعة الجلسة الثانية) بصمة الأصل = عمود pages.hash حرفياً:
+  // قاع المزج مُرسّى بمعيار العائلة (بوابة ANCHOR في محرك 13: isPathInside +
+  // sha256). الأصل المُزوَّر على القرص لا يُمزج فوقه شيء أبداً — رفض صاخب
+  // WORKING_SHA_MISMATCH (نفس دلالة تدويس المصنوع: البايتات ≠ المسجلة).
+  if (sha256Hex(originalBytes) !== page.hash.toLowerCase()) {
+    return refuse('WORKING_SHA_MISMATCH', `${pageId}:original-anchor`);
+  }
   let original: RgbaImage;
   try {
     original = decodePngSync(originalBytes);
