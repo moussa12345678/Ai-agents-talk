@@ -209,7 +209,8 @@ export interface Review {
 // ---- History (تكامل أنواع فقط — CommandStack لا يُمسّ هذا الطور) ----
 export type CleanupCommandKind =
   | 'cleanup:accept' | 'cleanup:reject' | 'cleanup:retry'
-  | 'cleanup:mask-edit' | 'cleanup:mask-restore' | 'cleanup:manual-repair';
+  | 'cleanup:mask-edit' | 'cleanup:mask-restore' | 'cleanup:manual-repair'
+  | 'working-image:build';
 
 export type CleanupCommandPayload =
   | { kind: 'cleanup:accept'; jobId: string; artifactId: string }
@@ -217,7 +218,8 @@ export type CleanupCommandPayload =
   | { kind: 'cleanup:retry'; jobId: string }
   | { kind: 'cleanup:mask-edit'; documentId: string; version: number }
   | { kind: 'cleanup:mask-restore'; documentId: string; version: number }
-  | { kind: 'cleanup:manual-repair'; jobId: string; ops: Record<string, string | number | boolean>[] };
+  | { kind: 'cleanup:manual-repair'; jobId: string; ops: Record<string, string | number | boolean>[] }
+  | { kind: 'working-image:build'; pageId: string; liveArtifactIds: string[] };
 
 export type CleanupCommandInverse =
   | { kind: 'cleanup:accept'; jobId: string; previousAcceptedArtifactId: string | null }
@@ -225,7 +227,8 @@ export type CleanupCommandInverse =
   | { kind: 'cleanup:retry'; jobId: string }
   | { kind: 'cleanup:mask-edit'; documentId: string; version: number }
   | { kind: 'cleanup:mask-restore'; documentId: string; version: number }
-  | { kind: 'cleanup:manual-repair'; jobId: string };
+  | { kind: 'cleanup:manual-repair'; jobId: string }
+  | { kind: 'working-image:build'; pageId: string };
 
 /** HistoryEntry مضيّق على أوامر التنظيف (types.ts HistoryEntry يقيّد kind). */
 export interface CleanupHistoryEntry extends HistoryEntry { kind: CleanupCommandKind; }

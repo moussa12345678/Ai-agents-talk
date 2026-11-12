@@ -255,10 +255,17 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
       db.close();
     }
 
-    // تشغيل ثانٍ مع تنظيف: إعادة الكشف ثم تنظيف بالمضلع
+    // تشغيل ثانٍ مع تنظيف: إعادة الكشف ثم رفض مرحلة التنظيف (إطفاء الطور 14)
     inpaintCalls.length = 0;
     const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true }));
-    expect(job.status).toBe('completed');
+    // PHASE 14 (S5-005): كتابة work/clean أُطفئت برمي مبكر قبل أي نداء سحابي —
+    // مرحلة cleanup الآن تفشل المهمة بصوت عالٍ (CLEANUP_WRITE_EXTINGUISHED)
+    // حتى لا يُكتب مشتق غير مراجَع؛ صورة العمل تُبنى من المقبولات الحيّة عبر
+    // محرك workingImage.ts. النصف الأول من PL3-119 (حفظ المضلع عبر إعادة
+    // الكشف) ما زال يُختبر هنا؛ نصف «قناع النداء» انتقل مع النداء إلى الطور 16.
+    expect(job.status).toBe('failed');
+    expect(String(job.error)).toContain('CLEANUP_WRITE_EXTINGUISHED');
+    expect(inpaintCalls.length).toBe(0); // رمي قبل أي كلفة سحاب — لا نداءات إطلاقاً
 
     const { db: db2 } = ctx.projects.openProject(meta.id);
     try {
@@ -266,18 +273,15 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
       // P23/PL3-119 (النصف الأول) × P13-E04 (CASE-2): إعادة الكشف تستحدث
       // polygon بمضلع مشتق حتمي حول bbox (لا يبقى NULL أبداً بعد كشف 13)
       // — المضلع الأجنبي المزروع يُستبدل بشرعية (المشتق يعلو ما لم يُقفل).
-      const expectedPolys = regions.map((r) => JSON.stringify(deriveDetectionPolygon(r.bbox)));
       for (const r of regions) {
         expect(r.polygon).not.toBeNull();
         expect(JSON.stringify(r.polygon)).toBe(JSON.stringify(deriveDetectionPolygon(r.bbox)));
       }
-      // P23/PL3-119 (النصف الثاني): قناع التنظيف = المضلع (المشتق — 24 رأساً)
-      // لا مستطيل bbox ذا الرؤوس الأربعة
-      expect(inpaintCalls.length).toBe(regions.length);
-      for (const call of inpaintCalls) {
-        expect(call.maskPolygon.length).toBe(24);
-        expect(expectedPolys).toContain(JSON.stringify(call.maskPolygon));
-      }
+      // PHASE 14: حادث الإطفاء موثّق — warn مرئي للمستخدم لا صمت
+      const events = db2.prepare(`SELECT kind, data FROM job_events WHERE kind = 'warn'`).all() as any[];
+      expect(events.some((e) => String(e.data).includes('cleanup-disabled-working-image-phase14'))).toBe(true);
+      // لا ملف work/clean — الكتابة القديمة ممنوعة (S5-005)
+      expect(existsSync(join(meta.dirPath, 'work', 'clean', `${pageId}.png`))).toBe(false);
     } finally {
       db2.close();
     }
@@ -285,7 +289,7 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
 });
 
 describe('P23/PL3-085: سقف تكلفة التنظيف لكل صفحة — decideInpaint موصول', () => {
-  it('18 منطقة بسقف $0.50 و$0.04/قسمة → 12 نداء فقط + حدث warn (لا تجاوز)', async () => {
+  it('PHASE 14: إطفاء كتابة التنظيف — صفر نداءات سحابية وحدث warn موثّق ومهمة فاشلة بصوت عالٍ', async () => {
     const ctx = makeContext();
     const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
     const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
@@ -331,15 +335,20 @@ describe('P23/PL3-085: سقف تكلفة التنظيف لكل صفحة — deci
 
     inpaintCalls = 0;
     const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true }));
-    expect(job.status).toBe('completed');
-
-    // 0.50 / 0.04 = 12 قسمة كحد أقصى (الثالثة عشرة تجعل الإجمالي 0.52)
-    expect(inpaintCalls).toBe(12);
+    // PHASE 14 (S5-005): إطفاء كتابة التنظيف — الرمي المبكر قبل أي نداء سحابي
+    // يحلّ محل عدّ القسمات القديم (12 نداء). حارس السقف decideInpaint نفسه لم
+    // يُقتل: واجهته الحية الآن engineDispatch.ts:310 خارج الأنبوب؛ مسار الأنبوب
+    // الجديد يُبنى في الطور 16 فوق المراجعة الصريحة (مقبولات → صورة عمل).
+    expect(job.status).toBe('failed');
+    expect(String(job.error)).toContain('CLEANUP_WRITE_EXTINGUISHED');
+    expect(inpaintCalls).toBe(0); // صفر كلفة سحاب — الرمي قبل الحلقة كلها
     const { db: db2 } = ctx.projects.openProject(meta.id);
     try {
       const warns = (db2.prepare(`SELECT data FROM job_events WHERE kind = 'warn'`).all() as any[])
         .map((w) => String(w.data));
-      expect(warns.some((w) => w.includes('inpaint-budget-capped'))).toBe(true);
+      expect(warns.some((w) => w.includes('cleanup-disabled-working-image-phase14'))).toBe(true);
+      const pages = ctx.projects.listPages(db2, chapterId);
+      expect(existsSync(join(meta.dirPath, 'work', 'clean', `${pages[0]!.id}.png`))).toBe(false);
     } finally {
       db2.close();
     }

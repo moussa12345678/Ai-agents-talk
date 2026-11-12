@@ -408,7 +408,7 @@ describe('Persistence soundness (acceptance #17 — PHASE 18)', () => {
       const raw = new Database(dbFile);
       try {
         const v = raw.pragma('user_version', { simple: true }) as number;
-        expect(v).toBe(3);
+        expect(v).toBe(4); // PHASE 14: v4 (working_images)
         raw.pragma('user_version = 1');
         expect(raw.pragma('user_version', { simple: true })).toBe(1);
       } finally {
@@ -419,7 +419,7 @@ describe('Persistence soundness (acceptance #17 — PHASE 18)', () => {
     // إعادة الفتح عبر الخدمة — مُشغّل الهجرات (runProjectMigrations) يعمل ويرقّي
     const reopened = ctx.projects.openProject(meta.id);
     try {
-      expect(reopened.db.pragma('user_version', { simple: true })).toBe(3);
+      expect(reopened.db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
       const after = readPageState(ctx.projects, reopened.db, chapterId, page.id);
       expect(JSON.stringify(after.pages)).toBe(JSON.stringify(before.pages));
       expect(JSON.stringify(after.layers)).toBe(JSON.stringify(before.layers));

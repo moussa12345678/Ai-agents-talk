@@ -109,7 +109,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     // الفتح عبر openProjectDb → المُشغّل يرفع إلى v3 (v2 فارغة + v3 جداول التنظيف) والبيانات باقية
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(3);
+      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
       const row = db.prepare(`SELECT * FROM font_profiles WHERE id = 'fp-legacy'`).get() as any;
       expect(row.name).toBe('قديم');
       expect(row.fallback_chain).toBe('["Noto Sans Arabic"]');
@@ -123,7 +123,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     // إعادة الفتح: لا تكرار هجرة (النسخة محفوظة)
     const again = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(again.pragma('user_version', { simple: true })).toBe(3);
+      expect(again.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
       const count = (again.prepare(`SELECT COUNT(*) c FROM font_profiles`).get() as any).c;
       expect(count).toBe(2);
     } finally {
@@ -138,7 +138,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
       // CREATE يختم 1 (الخط القاعدي) ثم المُشغّل يرفع إلى 3 مباشرة
-      expect(db.pragma('user_version', { simple: true })).toBe(3);
+      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
     } finally {
       db.close();
     }

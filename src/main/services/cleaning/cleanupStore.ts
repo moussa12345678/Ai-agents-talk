@@ -7,7 +7,7 @@
 // المشروع؛ والحالات تتبع آلة الانتقال المجمدة حرفياً (آخر حرّيس للحقيقة).
 import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { jsonParse, newId } from '../../db/database';
 import type {
@@ -674,4 +674,180 @@ export function setCleanupJobError(db: Database.Database, id: string, error: str
     .prepare(`UPDATE cleanup_jobs SET error = ?, updated_at = ? WHERE id = ?`)
     .run(error, new Date().toISOString(), id);
   if (r.changes === 0) throw new Error(`JOB_NOT_FOUND:${id}`);
+}
+
+// ---- مقاعد صورة العمل (إضافة PHASE 14 · S5-005 — إضافية نقية فوق السطح المجمد) ----
+
+/** صف المقبول الحيّ الذي يدخل مزج صورة العمل — القراءة فقط، بلا آثار جانبية. */
+export interface LiveAcceptedArtifactRow {
+  id: string; jobId: string; pageId: string; regionId: string | null;
+  role: string; status: string; maskVersionId: string | null;
+  filePath: string; sha256: string; width: number; height: number;
+  supersededBy: string | null;
+}
+
+/**
+ * getLiveAcceptedArtifacts — المقبولات الحيّة لصفحة (دور 'clean' حصراً هذا
+ * الطور): UPPER(status)='ACCEPTED' AND superseded_by IS NULL — نفس شرط الحيّ
+ * الذي يحرسه الفهرس الفريد الجزئي idx_cleanup_artifacts_live_accepted وفهرس
+ * إزاحة المتجر (recordCleanupReview). واحد لكل (صفحة، دور) بنيوياً؛ يُعاد
+ * الترتيب الحتمي created_at ASC, id ASC (قانون التعداد الموحد للعائلة).
+ * jobId/maskVersionId/regionId يصحبان الصف لأن بناء نطاق المزج (محرك صورة
+ * العمل) يقرأ لقطة إرسال المهمة وقناع نسخة المصنوع — عمودان محايدان هنا.
+ */
+export function getLiveAcceptedArtifacts(
+  db: Database.Database,
+  pageId: string,
+  role: string = 'clean',
+): LiveAcceptedArtifactRow[] {
+  requireValidId(pageId, 'pageId');
+  const rows = db
+    .prepare(
+      `SELECT id, job_id, page_id, region_id, role, status, mask_version_id, file_path, sha256,
+              width, height, superseded_by
+       FROM cleanup_artifacts
+       WHERE page_id = ? AND role = ? AND UPPER(status) = 'ACCEPTED' AND superseded_by IS NULL
+       ORDER BY created_at ASC, id ASC`,
+    )
+    .all(pageId, role) as Array<{
+    id: string; job_id: string; page_id: string; region_id: string | null;
+    role: string; status: string; mask_version_id: string | null;
+    file_path: string; sha256: string; width: number; height: number;
+    superseded_by: string | null;
+  }>;
+  return rows.map((r) => ({
+    id: r.id, jobId: r.job_id, pageId: r.page_id, regionId: r.region_id,
+    role: r.role, status: r.status, maskVersionId: r.mask_version_id,
+    filePath: r.file_path, sha256: r.sha256, width: r.width, height: r.height,
+    supersededBy: r.superseded_by,
+  }));
+}
+
+/** صف صورة العمل كما يُقرأ من القاعدة (snake_case → camelCase كعائلة المخزن). */
+export interface WorkingImageRow {
+  id: string; pageId: string;
+  width: number; height: number; engineVersion: number;
+  originalHash: string; liveArtifactIds: string[];
+  sha256: string; filePath: string;
+  createdAt: string; updatedAt: string;
+}
+
+/** مدخل upsert صورة العمل — كل الحقول المطلوبة يحددها المحرك بعد البناء الناجح. */
+export interface WorkingImageUpsertInput {
+  pageId: string;
+  width: number; height: number; engineVersion: number;
+  originalHash: string; liveArtifactIds: string[];
+  sha256: string;
+  /** البايتات المكتوبة من المحرك إلى file_path قبل النداء (المخزن لا يلمس القرص هنا). */
+  pngBytes?: Uint8Array;
+}
+
+const WORKING_IMAGES_DIR = 'assets/working';
+
+function workingImagePath(pageId: string, engineVersion: number): string {
+  return `${WORKING_IMAGES_DIR}/${pageId}/v${engineVersion}.png`;
+}
+
+/**
+ * upsertWorkingImage — ختم صورة العمل المبنية: صف واحد لكل صفحة (id ثابت
+ * `wi:<pageId>` — upsert بمعنى تحديث الصف الواحد، لا تكديس تاريخ). البايتات
+ * تُكتب كتابة واحدة <file>.tmp ثم rename إن قُدمت (نمط writeOnce) والتصادم
+ * على الملف ليس خطأً — الاستبدال المتعمد (المصدر تغيّر ⇒ إعادة بناء). فخ
+ * الأشباح مقفول: صف يعيد بايتات لا يطابق بصمتها المدخلة يُرفض بصوت عالٍ
+ * WORKING_SHA_MISMATCH — لا ختم فاسد أبداً (نمط CANDIDATE_TAMPERED).
+ */
+export function upsertWorkingImage(
+  db: Database.Database,
+  projectDir: string,
+  input: WorkingImageUpsertInput,
+): WorkingImageRow {
+  requireValidId(input.pageId, 'pageId');
+  const issues: CleanupValidationIssue[] = [];
+  if (!Number.isInteger(input.width) || input.width <= 0) {
+    issues.push({ code: 'ID_INVALID', field: 'width' });
+  }
+  if (!Number.isInteger(input.height) || input.height <= 0) {
+    issues.push({ code: 'ID_INVALID', field: 'height' });
+  }
+  if (!Number.isInteger(input.engineVersion) || input.engineVersion <= 0) {
+    issues.push({ code: 'ID_INVALID', field: 'engineVersion' });
+  }
+  if (!HASH_RE.test(input.originalHash ?? '')) {
+    issues.push({ code: 'HASH_INVALID', field: 'originalHash' });
+  }
+  if (!HASH_RE.test(input.sha256 ?? '')) {
+    issues.push({ code: 'HASH_INVALID', field: 'sha256' });
+  }
+  if (!Array.isArray(input.liveArtifactIds)) {
+    issues.push({ code: 'ID_INVALID', field: 'liveArtifactIds' });
+  } else {
+    for (const aid of input.liveArtifactIds) {
+      if (typeof aid !== 'string' || !ID_SEGMENT_RE.test(aid)) {
+        issues.push({ code: 'ID_INVALID', field: 'liveArtifactIds' });
+        break;
+      }
+    }
+  }
+  requireValid(issues);
+  const now = new Date().toISOString();
+  const id = `wi:${input.pageId}`;
+  const rel = workingImagePath(input.pageId, input.engineVersion);
+  if (input.pngBytes !== undefined) {
+    // فح الأشباح أولاً: بايتات قرص قائمة لا تطابق بصمة المدخل = أشباح فاسدة
+    // تُرفض قبل الكتابة (لا دهس صامت لملف سليم بآخر فاسد ولا العكس).
+    const abs = join(projectDir, rel);
+    if (existsSync(abs)) {
+      const existing = new Uint8Array(readFileSync(abs));
+      if (sha256Hex(existing) !== input.sha256.toLowerCase()) {
+        throw new Error(`WORKING_SHA_MISMATCH:${input.pageId}:stale-ghost`);
+      }
+    }
+    mkdirSync(join(projectDir, WORKING_IMAGES_DIR, input.pageId), { recursive: true });
+    writeOnce(abs, input.pngBytes);
+  }
+  const row: WorkingImageRow = {
+    id, pageId: input.pageId,
+    width: input.width, height: input.height, engineVersion: input.engineVersion,
+    originalHash: input.originalHash, liveArtifactIds: input.liveArtifactIds,
+    sha256: input.sha256, filePath: rel,
+    createdAt: now, updatedAt: now,
+  };
+  db.prepare(
+    `INSERT INTO working_images (id, page_id, width, height, engine_version, original_hash,
+       live_artifact_ids, sha256, file_path, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       width = excluded.width, height = excluded.height,
+       engine_version = excluded.engine_version, original_hash = excluded.original_hash,
+       live_artifact_ids = excluded.live_artifact_ids, sha256 = excluded.sha256,
+       file_path = excluded.file_path, updated_at = excluded.updated_at`,
+  ).run(
+    row.id, row.pageId, row.width, row.height, row.engineVersion, row.originalHash,
+    JSON.stringify(row.liveArtifactIds), row.sha256, row.filePath, row.createdAt, row.updatedAt,
+  );
+  return row;
+}
+
+/** قراءة صف صورة العمل للصفحة — null عند غيابه (بلا حاجة، محرك الطور 14 يبنيها). */
+export function getWorkingImage(
+  db: Database.Database,
+  pageId: string,
+): WorkingImageRow | null {
+  requireValidId(pageId, 'pageId');
+  const r = db
+    .prepare(`SELECT * FROM working_images WHERE page_id = ?`)
+    .get(pageId) as
+    | {
+      id: string; page_id: string; width: number; height: number; engine_version: number;
+      original_hash: string; live_artifact_ids: string; sha256: string; file_path: string;
+      created_at: string; updated_at: string;
+    }
+    | undefined;
+  if (r === undefined) return null;
+  return {
+    id: r.id, pageId: r.page_id, width: r.width, height: r.height,
+    engineVersion: r.engine_version, originalHash: r.original_hash,
+    liveArtifactIds: jsonParse<string[]>(r.live_artifact_ids, []),
+    sha256: r.sha256, filePath: r.file_path, createdAt: r.created_at, updatedAt: r.updated_at,
+  };
 }

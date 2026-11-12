@@ -55,7 +55,7 @@ describe('هجرات التنظيف: الترقية إلى v3 عبر user_versio
 
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(3);
+      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
       expect(cleanupTableNames(db)).toEqual([...SIX_TABLES].sort());
       // صف البذرة سليم بعد الترقية
       const seed = db
@@ -83,7 +83,7 @@ describe('هجرات التنظيف: الترقية إلى v3 عبر user_versio
     // إعادة الفتح: لا تكرار هجرة — النسخة ثابتة والصفوف كما هي
     const again = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(again.pragma('user_version', { simple: true })).toBe(3);
+      expect(again.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
       const jobs = (again.prepare(`SELECT COUNT(*) c FROM cleanup_jobs`).get() as { c: number }).c;
       expect(jobs).toBe(1);
       const pages = (again.prepare(`SELECT COUNT(*) c FROM pages`).get() as { c: number }).c;
@@ -101,7 +101,7 @@ describe('هجرات التنظيف: الترقية إلى v3 عبر user_versio
 
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(3);
+      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
       expect(cleanupTableNames(db)).toEqual([...SIX_TABLES].sort());
       const seed = db.prepare(`SELECT id FROM pages WHERE id = 'pg_seed'`).get() as { id: string } | undefined;
       expect(seed?.id).toBe('pg_seed');
@@ -116,7 +116,7 @@ describe('هجرات التنظيف: الترقية إلى v3 عبر user_versio
     writeFileSync(file, ''); // ملف فارغ — SQLite ينشئ من الصفر
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(3);
+      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
       expect(cleanupTableNames(db)).toEqual([...SIX_TABLES].sort());
     } finally {
       db.close();

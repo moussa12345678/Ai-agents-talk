@@ -332,8 +332,12 @@ function paethPredictor(a: number, b: number, c: number): number {
  * أعلى في السلسلة. Interlace (Adam7) مرفوض (قيد مفك هذا الطور — مدخلات
  * الخط كله غير مبلَّلة أصلاً). أي خلل يرمى PNG_DECODE:<سبب> والنداء
  * المصنِّف أعلى في السلسلة.
+ *
+ * PHASE 14 (د3 معلَنة): صُدِّرت حرفياً (كلمة export وحدها — صفر تعديل منطق)
+ * لمحرك صورة العمل (workingImage.ts) الذي يعيد استعمال المفك المدقّق
+ * المثبت ≡sharp بتّياً بدل نسخ 400 سطر — نفس مبرر zlib في الترويسة.
  */
-function decodePngSync(png: Uint8Array): RgbaImage {
+export function decodePngSync(png: Uint8Array): RgbaImage {
   if (png.length < 8) throw new Error('PNG_DECODE:SHORT');
   for (let i = 0; i < 8; i++) {
     if (png[i] !== PNG_SIGNATURE[i]) throw new Error('PNG_DECODE:SIGNATURE');

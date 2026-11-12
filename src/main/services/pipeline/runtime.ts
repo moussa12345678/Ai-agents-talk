@@ -6,7 +6,10 @@ import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-3أ · B01-7): عقد الإعدادات لعضو deps الاختياري (S08).
 import type { AppSettings, PipelineRunRequest } from '@shared/contracts/ipc';
 import { AiError } from '../ai/errors';
-import { decideInpaint, DEFAULT_INPAINT_BUDGET } from '../ai/inpaintPolicy';
+// PHASE 14 (S5-005): decideInpaint/DEFAULT_INPAINT_BUDGET خرجتا من مرحلة cleanup
+// مع إطفاء كتابة work/clean — عقدهما الحي الآن engineDispatch.ts:310 خارج الأنبوب
+// (حارس سقف التكلفة لم يُقتل: القبض ما زال في p23-085 عبر تلك الواجهة، ومسار
+// الأنبوب الجديد يُبنى في الطور 16 فوق المراجعة الصريحة).
 import { newId } from '../../db/database';
 import type { AiGateway } from '../ai/gateway';
 import type { ProjectService } from '../projects/projectService';
@@ -423,61 +426,25 @@ export class PipelineRuntime {
             return;
           }
           if (regions.length === 0) return;
-          const { readFileSync, writeFileSync, mkdirSync } = await import('node:fs');
-          const { join, dirname } = await import('node:path');
-          // مراجعة R2: تسلسل النتائج — كل منطقة تُنظف على مخرجات سابقتها (لا آخر واحدة فقط)
-          let cleanBuffer: Buffer | null = null;
-          // P23/PL3-085: سقف تكلفة الصفحة — decideInpaint لم يعد كوداً ميتاً؛
-          // كان التنظيف يتجاوز سقف الدولار للصفحة بالكامل
-          let spentUsd = 0;
-          for (const r of regions) {
-            const maskPixels = Math.max(1, Math.round(r.bbox.w * r.bbox.h));
-            const decision = decideInpaint(
-              [{ box: r.bbox, maskPixels }],
-              spentUsd,
-              DEFAULT_INPAINT_BUDGET,
-            );
-            if (!decision.allowed || decision.tiles.length === 0) {
-              const { db: pdb } = projects.openProject(req.projectId);
-              try {
-                projects.addJobEvent(pdb, ctx.jobId, 'warn', {
-                  pageId,
-                  reason: 'inpaint-budget-capped',
-                  detail: decision.reason,
-                  spentUsd: Number(spentUsd.toFixed(4)),
-                });
-              } finally {
-                pdb.close();
-              }
-              break; // سقف الصفحة مستهلك — لا طلبات مدفوعة بعده
-            }
-            spentUsd += decision.estimatedCostUsd;
-            const input: Buffer = cleanBuffer ?? readFileSync(page.originalPath);
-            const result: any = await gateway.call(
-              'inpainting',
-              {
-                image: { data: new Uint8Array(input), mimeType: 'image/png' },
-                // P23/PL3-119: المضلع أصدق من الصندوق — النص خارج bbox لا يُنظف بالصندوق وحده
-                maskPolygon:
-                  r.polygon && r.polygon.length >= 3 ? r.polygon : bboxToPolygon(r.bbox),
-              },
-              { runId, signal: ctx.signal as AbortSignal },
-            );
-            ctx.setProvider(result.providerId);
-            cleanBuffer = Buffer.from(result.image);
+          // STAGE 05 · PHASE 14 (S5-005): إطفاء كتابة work/clean القديمة — رمي
+          // مبكر قبل أي نداء سحابي (لا كلفة تُدفع لمسار نعلم أنه يكتب مشتقاً
+          // غير مراجَع). الكتابة القديمة كانت تدوس الملف كل تشغيلة بلا مراجعة
+          // (خطر S5-005 HIGH المسجّل عند التجميد)؛ صورة العمل الآن مشتقة حتمية
+          // من المقبولات الحيّة عبر محرك workingImage.ts (مراجعة صريحة إلزامية
+          // قبل أي أثر — عقد القبول في الطور 13). حادث warn موثّق ثم خطأ مصنَّف:
+          // التحويل إلى أنبوب المراجعة الكامل موثّح كتسليم الطور 16 (واجهة
+          // المراجعة)؛ الأنبوب هنا يرفض الاستمرار بصمت لا أن يتظاهر بالنجاح.
+          const { db: pdb } = projects.openProject(req.projectId);
+          try {
+            projects.addJobEvent(pdb, ctx.jobId, 'warn', {
+              pageId,
+              reason: 'cleanup-disabled-working-image-phase14',
+              detail: 'work/clean write extinguished (S5-005): derived image = workingImage engine over live accepted artifacts — explicit review required (Phase 16 review UI)',
+            });
+          } finally {
+            pdb.close();
           }
-          if (cleanBuffer) {
-            const outDir = join(dirname(page.originalPath), '..', '..', 'work', 'clean');
-            mkdirSync(outDir, { recursive: true });
-            const out = join(outDir, `${pageId}.png`);
-            writeFileSync(out, cleanBuffer);
-            db.prepare(
-              // P20/PL3-027: ON CONFLICT بدل OR REPLACE — لا حذف كاسكادي لكتل النص التابعة
-              `INSERT INTO layers (id, page_id, kind, name, sort_order, visible, opacity, origin, bbox)
-               VALUES (?, ?, 'clean', 'خلفية منظفة', 1, 1, 1, 'agent', NULL)
-               ON CONFLICT(id) DO UPDATE SET visible = 1, opacity = 1`,
-            ).run(`${pageId}:clean`, pageId);
-          }
+          throw new Error(`CLEANUP_WRITE_EXTINGUISHED:${pageId}:S5-005-phase14`);
         });
         return;
       }
@@ -851,11 +818,6 @@ export class PipelineRuntime {
   }
 }
 
-function bboxToPolygon(b: { x: number; y: number; w: number; h: number }): number[][] {
-  return [
-    [b.x, b.y],
-    [b.x + b.w, b.y],
-    [b.x + b.w, b.y + b.h],
-    [b.x, b.y + b.h],
-  ];
-}
+// PHASE 14 (S5-005): bboxToPolygon حُذفت مع إطفاء مرحلة cleanup — مشتق
+// المضلع الحي للأنبوب الآن deriveDetectionPolygon في maskOps.ts (P13-E04)،
+// وقناع نداء الترميم القادم يُبنى في الطور 16 فوق عقد المراجعة الصريحة.

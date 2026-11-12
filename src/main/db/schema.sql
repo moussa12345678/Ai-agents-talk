@@ -308,3 +308,21 @@ CREATE TABLE IF NOT EXISTS cleanup_reviews (
   reviewed_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_cleanup_reviews_artifact ON cleanup_reviews(artifact_id);
+
+-- STAGE 5 · PHASE 14 (S5-005): طبقة صورة العمل — مراجع وبصمات لا بايتات
+-- (نفس عقيدة «لا BLOB إطلاقاً» أعلاه). صورة العمل مشتقة حتمية من (الأصل +
+-- المقبولات الحيّة + إصدار المحرك) فتُبنى عند الطلب ويختم الصف مصدرها.
+CREATE TABLE IF NOT EXISTS working_images (
+  id TEXT PRIMARY KEY,
+  page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  engine_version INTEGER NOT NULL,
+  original_hash TEXT NOT NULL,
+  live_artifact_ids TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_working_images_page ON working_images(page_id, updated_at);

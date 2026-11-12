@@ -109,6 +109,30 @@ const PROJECT_MIGRATIONS: Array<{ to: number; sql: string[] }> = [
       'CREATE INDEX IF NOT EXISTS idx_cleanup_reviews_artifact ON cleanup_reviews(artifact_id);',
     ],
   },
+  // v4 (STAGE 5 / PHASE 14 — S5-005): طبقة صورة العمل. جدول working_images
+  // يخزّن البصمات والمراجع لا البايتات (نفس عقيدة «لا BLOB إطلاقاً» schema.sql:208):
+  // صورة العمل مشتقة حتمية من (الأصل + المقبولات الحيّة + إصدار المحرك) فتُبنى
+  // عند الطلب؛ الصف يختم مصدرها للتحقق وإعادة البناء المتطابقة. DDL وذن كالعادة
+  // (CREATE IF NOT EXISTS) — لا تغيير أعمدة في جداول قائمة.
+  {
+    to: 4,
+    sql: [
+      `CREATE TABLE IF NOT EXISTS working_images (
+         id TEXT PRIMARY KEY,
+         page_id TEXT NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+         width INTEGER NOT NULL,
+         height INTEGER NOT NULL,
+         engine_version INTEGER NOT NULL,
+         original_hash TEXT NOT NULL,
+         live_artifact_ids TEXT NOT NULL,
+         sha256 TEXT NOT NULL,
+         file_path TEXT NOT NULL,
+         created_at TEXT NOT NULL,
+         updated_at TEXT NOT NULL
+       );`,
+      'CREATE INDEX IF NOT EXISTS idx_working_images_page ON working_images(page_id, updated_at);',
+    ],
+  },
 ];
 
 function runProjectMigrations(db: Database.Database): void {

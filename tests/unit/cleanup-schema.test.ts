@@ -64,7 +64,7 @@ describe('مخطط قاعدة المشروع v3: جداول التنظيف ال�
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
       // النسخة 3 مباشرة (الخط القاعدي يختم 1 ثم المُشغّل يرقّي)
-      expect(db.pragma('user_version', { simple: true })).toBe(3);
+      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
 
       // الجداول الستة موجودة
       const tables = db
