@@ -239,7 +239,11 @@ describe('working-image adversarial · FR-T5-005 (Phase 14 · session 2)', () =>
     expect(codeSeen['WORKING_SHA_MISMATCH']).toBeGreaterThan(15);
     expect(codeSeen['ARTIFACT_NOT_FOUND']).toBeGreaterThan(5);
     expect(codeSeen['WORKING_DIMS_MISMATCH'] ?? 0).toBeGreaterThan(3);
-  }, 300000);
+    // الظرف الزمني (سابقة 52bdcec الموثقة): ملفات SQLite-materialize على
+    // Windows CI تعمل 10-19x أبطأ من Linux — كل تكرار يبني قاعدة مشروع
+    // كاملة + مخطط + دورة P05 + ترميز/فك PNG. Linux محلياً: ~2.5s؛ تقدير
+    // Windows: 75-150s؛ 900s = ≥6x هامش فوق أعلى تقدير. صفر تغيير دلالي.
+  }, 900000);
 
   it('(2) قنابل المفك — كلها رفض مصنّف لا انفجار', async () => {
     // قنبلة IHDR: أبعاد 0x7fffffff
