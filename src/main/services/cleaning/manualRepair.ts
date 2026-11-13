@@ -151,6 +151,42 @@ function readRegionRow(db: Database.Database, regionId: string): RegionRow | nul
   return { id: r.id, pageId: r.page_id, bbox: bbox as BBox, locked: r.locked };
 }
 
+/**
+ * صناديق كل المناطق المقفلة الأخرى على الصفحة (id ASC — أول جار متقاطع
+ * بالترتيب؛ منطقة النطاق نفسها مستثناة — قفلها الذاتي حُسم في البوابة).
+ * الصفوف المشوّهة البِنية تُتخطى بصمت (مرآة readRegionRow المتسامحة).
+ */
+function readLockedRegionBoxes(
+  db: Database.Database,
+  pageId: string,
+  excludeRegionId: string | null,
+): Array<{ id: string; box: BBox }> {
+  const rows = db
+    .prepare(`SELECT id, bbox FROM regions WHERE page_id = ? AND locked = 1 ORDER BY id ASC`)
+    .all(pageId) as Array<{ id: string; bbox: string }>;
+  const out: Array<{ id: string; box: BBox }> = [];
+  for (const r of rows) {
+    if (excludeRegionId !== null && r.id === excludeRegionId) continue;
+    let bbox: unknown;
+    try {
+      bbox = JSON.parse(r.bbox) as unknown;
+    } catch {
+      continue;
+    }
+    if (
+      typeof bbox !== 'object' || bbox === null
+      || typeof (bbox as Record<string, unknown>).x !== 'number'
+      || typeof (bbox as Record<string, unknown>).y !== 'number'
+      || typeof (bbox as Record<string, unknown>).w !== 'number'
+      || typeof (bbox as Record<string, unknown>).h !== 'number'
+    ) {
+      continue;
+    }
+    out.push({ id: r.id, box: bbox as BBox });
+  }
+  return out;
+}
+
 /** ثنينية القناع في مكانه (مرآة 10-9 الحرفية — textRemoval.ts:646). */
 function binarizeInPlace(m: MaskBuffer): void {
   for (let i = 0; i < m.data.length; i++) m.data[i] = m.data[i]! >= 128 ? 255 : 0;
@@ -226,18 +262,37 @@ export async function previewManualRepair(
   const image = await decodeImagePng(originalBytes);
   const issue = validateRepairOps(ops, { width: image.width, height: image.height });
   if (issue !== null) throw new Error(`MANUAL_REPAIR_INVALID:${issue.code}@${issue.field}`);
-  const { image: out, opsApplied, affectedPx } = await foldOps(image, ops, null, patchAssets, null);
+  // المعاينة نقية (15-7): لا متجر ⇒ لا أقفال جيران — قائمة فارغة حرفياً.
+  const { image: out, opsApplied, affectedPx } = await foldOps(image, ops, null, patchAssets, []);
   return { image: out, opsApplied, affectedPx };
 }
 
 // ---- الطي (قانون التسلسل 15-3) ----
+
+/**
+ * حارس الأقفال الجارة داخل الطي (مرآة بوابة 13 NEIGHBOR_LOCKED في P13): قناع
+ * العملية (أو صندوق وجهتها للنسخ/الرقع) يقاطع bbox منطقة مقفلة ⇒ رفض مصنَّف
+ * يحمل معرّف المنطقة. القفل الذاتي (منطقة النطاق نفسها) ترفضه البوابة قبل
+ * RUNNING — هذا الحارس للأقفال الأخرى على الصفحة (id ASC — أول جار متقاطع).
+ */
+function lockedHit(
+  opMask: MaskBuffer | null,
+  dstBox: BBox | null,
+  lockedBoxes: Array<{ id: string; box: BBox }>,
+): string | null {
+  for (const lb of lockedBoxes) {
+    if (opMask !== null && maskIntersectsBox(opMask, lb.box)) return lb.id;
+    if (dstBox !== null && boxesIntersect(dstBox, lb.box)) return lb.id;
+  }
+  return null;
+}
 
 async function foldOps(
   base: RgbaImage,
   ops: RepairOpEnvelope[],
   protectUnion: MaskBuffer | null,
   patchAssets: Map<string, Uint8Array>,
-  lockedRegionBox: BBox | null,
+  lockedBoxes: Array<{ id: string; box: BBox }>,
 ): Promise<{ image: RgbaImage; opsApplied: number; affectedPx: number }> {
   let cur = base;
   let opsApplied = 0;
@@ -249,9 +304,8 @@ async function foldOps(
     switch (op.tool) {
       case 'repair-brush': {
         opMask = strokesToMask(op.params.strokes, { width: cur.width, height: cur.height }, cur);
-        if (lockedRegionBox !== null && maskIntersectsBox(opMask, lockedRegionBox)) {
-          throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${lockedRegionBox.x},${lockedRegionBox.y}`);
-        }
+        const hit = lockedHit(opMask, null, lockedBoxes);
+        if (hit !== null) throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${hit}`);
         const fill = op.params.fill;
         if (fill.kind === 'color') {
           const r = await runTraditionalOp(cur, opMask, { op: 'solid-fill', color: fill.color });
@@ -267,9 +321,8 @@ async function foldOps(
       case 'clone': {
         // نطاق الوجهة للبوابات: صندوق بنفس أبعاد srcBox عند (dstX,dstY).
         const dstBox: BBox = { x: op.params.dstX, y: op.params.dstY, w: op.params.srcBox.w, h: op.params.srcBox.h };
-        if (lockedRegionBox !== null && boxesIntersect(dstBox, lockedRegionBox)) {
-          throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${lockedRegionBox.x},${lockedRegionBox.y}`);
-        }
+        const hit = lockedHit(null, dstBox, lockedBoxes);
+        if (hit !== null) throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${hit}`);
         const r = await runTraditionalOp(cur, null, {
           op: 'clone-stamp',
           srcBox: op.params.srcBox,
@@ -282,8 +335,9 @@ async function foldOps(
       }
       case 'mask-eraser': {
         opMask = strokesToMask(op.params.strokes, { width: cur.width, height: cur.height }, cur);
-        if (lockedRegionBox !== null && maskIntersectsBox(opMask, lockedRegionBox)) {
-          throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${lockedRegionBox.x},${lockedRegionBox.y}`);
+        {
+          const hit = lockedHit(opMask, null, lockedBoxes);
+          if (hit !== null) throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${hit}`);
         }
         const r = await runTraditionalOp(cur, opMask, {
           op: 'masked-blend',
@@ -301,8 +355,9 @@ async function foldOps(
       }
       case 'local-fill': {
         opMask = strokesToMask(op.params.strokes, { width: cur.width, height: cur.height }, cur);
-        if (lockedRegionBox !== null && maskIntersectsBox(opMask, lockedRegionBox)) {
-          throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${lockedRegionBox.x},${lockedRegionBox.y}`);
+        {
+          const hit = lockedHit(opMask, null, lockedBoxes);
+          if (hit !== null) throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${hit}`);
         }
         const fill = op.params.fill;
         if (fill.kind === 'gradient') {
@@ -328,8 +383,9 @@ async function foldOps(
       }
       case 'region-restore': {
         opMask = strokesToMask(op.params.strokes, { width: cur.width, height: cur.height }, cur);
-        if (lockedRegionBox !== null && maskIntersectsBox(opMask, lockedRegionBox)) {
-          throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${lockedRegionBox.x},${lockedRegionBox.y}`);
+        {
+          const hit = lockedHit(opMask, null, lockedBoxes);
+          if (hit !== null) throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${hit}`);
         }
         const r = await runTraditionalOp(cur, opMask, {
           op: 'masked-blend',
@@ -349,13 +405,10 @@ async function foldOps(
           const decoded = await decodeImagePng(bytes);
           patches.push({ patch: decoded, left: p.left, top: p.top });
         }
-        if (lockedRegionBox !== null) {
-          for (const p of patches) {
-            const box: BBox = { x: p.left, y: p.top, w: p.patch.width, h: p.patch.height };
-            if (boxesIntersect(box, lockedRegionBox)) {
-              throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${lockedRegionBox.x},${lockedRegionBox.y}`);
-            }
-          }
+        for (const p of patches) {
+          const box: BBox = { x: p.left, y: p.top, w: p.patch.width, h: p.patch.height };
+          const hit = lockedHit(null, box, lockedBoxes);
+          if (hit !== null) throw new Error(`MANUAL_REPAIR_REGION_LOCKED:${hit}`);
         }
         const r = await runTraditionalOp(cur, null, { op: 'patch', patches });
         cur = r.image;
@@ -465,8 +518,9 @@ export async function runManualRepair(
     setCleanupJobStatus(db, jobId, 'READY');
 
     // ---- (5) البوابات الدلالية ----
-    // TOCTOU: إعادة قراءة المنطقة وقت التنفيذ (مرآة 11-18).
-    let lockedRegionBox: BBox | null = null;
+    // TOCTOU: إعادة قراءة المنطقة وقت التنفيذ (مرآة 11-18) — القفل الذاتي
+    // لمنطقة النطاق يُرفض هنا؛ أقفال الجيران الأخرى يصطادها حارس الطي أدناه
+    // (lockedHit — مرآة بوابة 13 NEIGHBOR_LOCKED) بأقنعة العمليات الفعلية.
     if (params.regionId != null) {
       const row = readRegionRow(db, params.regionId);
       if (row === null || row.pageId !== params.pageId) {
@@ -475,8 +529,9 @@ export async function runManualRepair(
       if (row.locked === 1) {
         return failJob(db, jobId, `MANUAL_REPAIR_REGION_LOCKED:${params.regionId}`);
       }
-      lockedRegionBox = row.bbox;
     }
+    // كل مناطق الصفحة المقفلة الأخرى (id ASC — أول جار متقاطع بالترتيب):
+    const lockedBoxes = readLockedRegionBoxes(db, params.pageId, params.regionId ?? null);
 
     // المرساة (R-ANCHOR).
     const resolvedPath = isAbsolute(page.originalPath) ? page.originalPath : join(projectDir, page.originalPath);
@@ -535,7 +590,7 @@ export async function runManualRepair(
       params.ops,
       protectUnion,
       diskAssets,
-      lockedRegionBox,
+      lockedBoxes,
     );
 
     // مرشح مطابق بالكامل (أثر صفر عبر كل العمليات): مسموح ومسجَّل — مرآة
