@@ -1,0 +1,78 @@
+{
+  "cases": [
+    {
+      "caseId": "MR-01",
+      "dims": "480x640",
+      "opsApplied": 1,
+      "affectedPx": 197,
+      "changedPx": 197,
+      "triSha256": "8ae271e3baba5ee030234c0b472de32533d6cbde0f17922349244641da254e31"
+    },
+    {
+      "caseId": "MR-02",
+      "dims": "480x640",
+      "opsApplied": 1,
+      "affectedPx": 1200,
+      "changedPx": 1200,
+      "triSha256": "5a96698c75e80828a1c0b0d4f920117cc026503a5cff38e09969633c2b8ea78a"
+    },
+    {
+      "caseId": "MR-03",
+      "dims": "480x640",
+      "opsApplied": 2,
+      "affectedPx": 977,
+      "changedPx": 751,
+      "triSha256": "96f7a4028b57f3dbbb7c52f0ec09c9acc144a6247fce7b3bdc2b1445ce888f16"
+    },
+    {
+      "caseId": "MR-04",
+      "dims": "480x640",
+      "opsApplied": 2,
+      "affectedPx": 2240,
+      "changedPx": 1890,
+      "triSha256": "089db6d2a5400fbf7f81cbb3efe7db079bba7c837fdbb5becb60809a752a9e4f"
+    },
+    {
+      "caseId": "MR-05",
+      "dims": "480x640",
+      "opsApplied": 1,
+      "affectedPx": 792,
+      "changedPx": 0,
+      "triSha256": "a43284dddf3e5db18a87eb2c57b6062ed1b60862ae37e628a57d2fb1cd604ef1"
+    },
+    {
+      "caseId": "MR-06",
+      "dims": "480x640",
+      "opsApplied": 1,
+      "affectedPx": 9,
+      "changedPx": 9,
+      "triSha256": "b010f0898491a0c7e61357b38ac9178ccce775e45b88a05d5db166653ff3b7f0"
+    },
+    {
+      "caseId": "MR-07",
+      "dims": "480x640",
+      "opsApplied": 2,
+      "affectedPx": 453,
+      "changedPx": 453,
+      "triSha256": "60435ccf188345d5853d717b3d21869132d43f9790b4d20a525b3efa61e80da9"
+    },
+    {
+      "caseId": "MR-08",
+      "dims": "480x640",
+      "opsApplied": 3,
+      "affectedPx": 0,
+      "changedPx": 0,
+      "triSha256": "1970e6372b40839926d81c0d429074628ba98bf95595ab74f78fee73da5cd44f"
+    }
+  ],
+  "integrity": [
+    "MR-01: changed=197 = affectedPx=197 ✓",
+    "MR-02: changed=1200 = affectedPx=1200 ✓",
+    "MR-03: changed=751 = affectedPx=977 ✓",
+    "MR-04: changed=1890 = affectedPx=2240 ✓",
+    "MR-05: changed=0 = affectedPx=792 ✓",
+    "MR-06: changed=9 = affectedPx=9 ✓",
+    "MR-07: changed=453 = affectedPx=453 ✓",
+    "MR-08: changed=0 = affectedPx=0 ✓"
+  ]
+}
