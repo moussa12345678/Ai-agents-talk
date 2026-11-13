@@ -196,7 +196,10 @@ describe('working-image store-path · FR-T5-005 (Phase 14 · session 2)', () => 
       const row = getWorkingImage(fx.db, fx.pageId);
       expect(row).not.toBeNull();
       expect(row!.liveArtifactIds).toEqual([live[0]!.id]);
-      expect(row!.engineVersion).toBe(1);
+      // الطور 18 (تحكيم 18-3): إصدار المحرك 2 — بُعد ترتيب الأدوار في قانون
+      // المزج؛ على مدخلات clean-only البايتات مطابقة لv1 (الهوية الرجعية
+      // مثبتة في الذهب — backwardIdentity)
+      expect(row!.engineVersion).toBe(2);
       const diskSha = sha256File(join(fx.projDir, row!.filePath));
       expect(diskSha).toBe(row!.sha256);
       // فك الملف المكتوب والتحقق من المزج البتّي عبر sharp (فك مستقل)

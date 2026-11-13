@@ -63,6 +63,9 @@ const api: ZenithApiP17 = {
   cleanupReview: (req) => ipcRenderer.invoke(IPC.cleanupReview, req),
   cleanupRun: (req) => ipcRenderer.invoke(IPC.cleanupRun, req),
   cleanupWorkingImage: (req) => ipcRenderer.invoke(IPC.cleanupWorkingImage, req),
+  // PHASE 18 (تحكيم 18-8): جسر التراجع/الإعادة — النمط الحرفي نفسه
+  cleanupUndo: (req) => ipcRenderer.invoke(IPC.cleanupUndo, req),
+  cleanupRedo: (req) => ipcRenderer.invoke(IPC.cleanupRedo, req),
   maskCreate: (req) => ipcRenderer.invoke(IPC.maskCreate, req),
   maskEdit: (req) => ipcRenderer.invoke(IPC.maskEdit, req),
   maskPreview: (req) => ipcRenderer.invoke(IPC.maskPreview, req),

@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // src/main/services/cleaning/cleanupIpc.ts — STAGE 05 · PHASE 16
 // ═══════════════════════════════════════════════════════════════════════════
-// معالجات قنوات عائلة التنظيف الإحدى عشرة (تحكيم 16-3) — وحدة خالية من
+// معالجات قنوات عائلة التنظيف الثلاث عشرة (11 للطور 16 · تحكيم 16-3
+// + قناتا التراجع/الإعادة للطور 18 · تحكيم 18-8) — وحدة خالية من
 // Electron قابلة للاختبار في Node مباشرة (نمط C06-§6 من computeTextLayout):
 // كل معالج يأخذ (db, projectDir, [deps]) ويعيد مسقط العقد المشترك. التسجيل
 // في ipc.ts يبقى رقيقاً: مدقق العقد النقي ← فتح المشروع ← نداء المعالج ←
@@ -33,6 +34,8 @@ import type {
   CleanupReviewResponse,
   CleanupRunRequest,
   CleanupRunResponse,
+  CleanupUndoRedoRequest,
+  CleanupUndoRedoResponse,
   CleanupWorkingImageRequest,
   CleanupWorkingImageResponse,
   MaskCreateRequest,
@@ -58,6 +61,8 @@ import {
 import { runCompositionAccept } from './composition';
 import type { CompositionHistorySeed } from './composition';
 import { buildWorkingImage } from './workingImage';
+import { runCleanupRedo, runCleanupUndo } from './cleanupUndo';
+import type { CleanupUndoRedoOutcome } from './cleanupUndo';
 import { createMaskDocument, applyMaskEdit, getMaskPreview, listMaskVersions, getMaskDocumentState } from './maskEditor';
 import { runTextRemoval } from './textRemoval';
 import { runBubbleCleanup } from './bubbleCleanup';
@@ -299,6 +304,63 @@ export async function handleCleanupWorkingImage(
     ok: true, pageId: row.pageId, width: row.width, height: row.height,
     mergedArtifacts: row.liveArtifactIds.length, pngBase64: toBase64(bytes),
   };
+}
+
+// ---- 6-ج. cleanup:undo / cleanup:redo — قناتا التراجع/الإعادة (PHASE 18) ----
+
+/**
+ * مسقط النتيجة الموحدة إلى عقد القناة (تحكيم 18-8): الانتقال الناجح يرمّز
+ * RGBA الخام لصورة العمل الجديدة عبر encodeImagePng الموحّد (مسقل نقل فقط —
+ * البصمة على القرص ختمها buildWorkingImage داخل المحرك)؛ الرفض يمر كما هو.
+ */
+async function projectUndoRedoOutcome(
+  outcome: CleanupUndoRedoOutcome,
+): Promise<CleanupUndoRedoResponse> {
+  if (!outcome.ok) {
+    return { ok: false, code: outcome.refusal.code, detail: outcome.refusal.detail };
+  }
+  let pngBase64: string | null = null;
+  if (outcome.workingImage !== null) {
+    const png = await encodeImagePng({
+      width: outcome.workingImage.width,
+      height: outcome.workingImage.height,
+      rgba: outcome.workingImage.data,
+    });
+    pngBase64 = toBase64(png);
+  }
+  return {
+    ok: true,
+    kind: outcome.kind,
+    pageId: outcome.pageId,
+    artifactId: outcome.artifactId,
+    restoredArtifactId: outcome.restoredArtifactId,
+    undoDepth: outcome.undoDepth,
+    redoDepth: outcome.redoDepth,
+    pngBase64,
+    width: outcome.workingImage?.width ?? 0,
+    height: outcome.workingImage?.height ?? 0,
+    mergedArtifacts: outcome.workingImage?.mergedArtifacts ?? 0,
+    workingImageRefusal: outcome.workingImageRefusal,
+  };
+}
+
+export async function handleCleanupUndo(
+  db: Database.Database,
+  projectDir: string,
+  req: CleanupUndoRedoRequest,
+): Promise<CleanupUndoRedoResponse> {
+  // projectDir يمر عبر محرك التراجع (قراءة بصمة الهدف/السابق وإعادة البناء)
+  const outcome = runCleanupUndo(db, projectDir, req.pageId);
+  return projectUndoRedoOutcome(outcome);
+}
+
+export async function handleCleanupRedo(
+  db: Database.Database,
+  projectDir: string,
+  req: CleanupUndoRedoRequest,
+): Promise<CleanupUndoRedoResponse> {
+  const outcome = runCleanupRedo(db, projectDir, req.pageId);
+  return projectUndoRedoOutcome(outcome);
 }
 
 // ---- 7. قنوات القناع — المراسي main-side (تحكيم 16-5) ----

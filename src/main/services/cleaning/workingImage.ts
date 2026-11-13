@@ -1,11 +1,13 @@
 // WorkingImageEngine — STAGE 05 · PHASE 14 · FR-T5-005 (S5-005: استمرارية المشتقات)
 // ============================================================================
 // محرك بناء صورة العمل المحروس: يقرأ الأصل المرسّى (pages.original_path بعد
-// احتواء isPathInside) والمقبولات الحيّة (getLiveAcceptedArtifacts — دور 'clean'
-// حصراً هذا الطور)، يبني نطاق كل مصنوع من لقطة إرسال مهمته (نفس قانون اتحاد
-// النطاق في محرك التركيب 13-4: مضلع اللقطة ∪ bbox اللقطة ∪ قناع نسخة المصنوع
-// الثنائي)، يمزج بتّياً عبر workingImageCompose (المرجع الرياضي النقي)، ويختم
-// النتيجة في working_images عبر upsertWorkingImage.
+// احتواء isPathInside) والمقبولات الحيّة (**الطور 18 · تحكيم 18-1/18-2:
+// الدوران clean وrepair معاً — نداءان على getLiveAcceptedArtifacts وترتيب
+// رتبة-الدور-ثم-الزمن**؛ أدوار mask/diff تبقى مرفوضة ARTIFACT_ROLE_UNSUPPORTED)،
+// يبني نطاق كل مصنوع من لقطة إرسال مهمته (نفس قانون اتحاد النطاق في محرك
+// التركيب 13-4: مضلع اللقطة ∪ bbox اللقطة ∪ قناع نسخة المصنوع الثنائي)،
+// يمزج بتّياً عبر workingImageCompose (المرجع الرياضي النقي)، ويختم النتيجة
+// في working_images عبر upsertWorkingImage.
 //
 // علاقة الإطفاء: هذا المحرك هو الوريث الصريح لكتابة work/clean القديمة في
 // مرحلة cleanup بالأنبوب (runtime.ts) — الكتابة القديمة أُطفئت برمي مبكر
@@ -29,15 +31,19 @@
 //      المفك المتزامن يُستورد من composition.ts (تصدير-فقط — انحراف معلَن
 //      د-إ1: إعادة استعمال المفك المدقّق المثبت ≡sharp بتّياً أفضل من نسخه؛
 //      صفر تعديل على منطق composition نفسه).
-//  (6) بوابة الأدوار: دور المصنوع ≠ 'clean' ⇒ ARTIFACT_ROLE_UNSUPPORTED —
-//      أدوار repair/text = أطوار 18/19 (مزج متعدد الأدوار خارج نطاق هذا الطور).
+//  (6) بوابة الأدوار (تحكيم 18-1): دور المصنوع خارج اتحاد المزج
+//      {clean, repair} ⇒ ARTIFACT_ROLE_UNSUPPORTED — أدوار mask/diff بلا
+//      منتج في الشجرة كلها وتبقى مرفوضة (لا فتح تخميني).
 //  (7) لا بناء من العدم: صفحة بلا مقبولات حيّة ⇒ صورة العمل = الأصل حرفياً
 //      (مررَّر بلا كتابة ملف — لا ملف للأصل النقي؛ الصف يُكتب فقط عند مزج
 //      فعلي). هذا ليس رفضاً: النتيجة ok مع merged=0 وfilePath فارغ الدلالة.
 //  (8) أبعاد ثلاثية: مفكوك المصنوع = المسجل = الصفحة — لا تصغير أبداً
 //      (S5-008)، بصمة بايتات المصنوع = المسجلة (تدويس = رفض WORKING_SHA_MISMATCH).
-//  (9) ترتيب المزج حتمي: created_at ASC, id ASC (ترتيب getLiveAcceptedArtifacts)
-//      — «آخر مقبول يفوز» داخل تقاطع النطاقات (J8b الموروث موثّقاً).
+//  (9) ترتيب المزج حتمي (تحكيم 18-2): رتبة الدور أولاً (clean قبل repair —
+//      WORKING_IMAGE_MERGE_ROLES بترتيبه) ثم created_at ASC, id ASC داخل
+//      الدور (ترتيب getLiveAcceptedArtifacts) — «آخر مقبول يفوز» داخل الدور
+//      (J8b الموروث موثّقاً)، وrepair يغلب clean في تقاطع النطاقات (الإصلاح
+//      فوق التنظيف — مسوّغ 18-2 الدلالي). حدّ maxLiveArtifacts على المجموع.
 //
 // الانحرافات المعلنة (غير المعلن يفسد الطور):
 //  (د1) التراجع الرشيق عند فشل قراءة/فك الأصل: بدل رفض الصفحة كلياً نرمي
@@ -61,6 +67,7 @@ import type { RgbaImage } from '../../../shared/cleaning/composition';
 import {
   WORKING_IMAGE_BOUNDS,
   WORKING_IMAGE_ENGINE_VERSION,
+  WORKING_IMAGE_MERGE_ROLES,
   workingImageCompose,
 } from '../../../shared/cleaning/workingImage';
 import type {
@@ -222,8 +229,11 @@ export function buildWorkingImage(
   if (page === undefined) return refuse('PAGE_NOT_FOUND', pageId);
   const { width, height } = page;
 
-  // ---- (2) المقبولات الحيّة (دور 'clean' حصراً — بوابة الأدوار داخل القراءة) ----
-  const live = getLiveAcceptedArtifacts(db, pageId, 'clean');
+  // ---- (2) المقبولات الحيّة (تحكيم 18-1: الدوران معاً بترتيب 18-2) ----
+  const live: LiveAcceptedArtifactRow[] = [];
+  for (const role of WORKING_IMAGE_MERGE_ROLES) {
+    live.push(...getLiveAcceptedArtifacts(db, pageId, role));
+  }
   if (live.length === 0) {
     // (د2) لا مقبولات حيّة: صورة العمل = الأصل النقي — نتيجة ok بلا كتابة ملف.
     return {
@@ -272,10 +282,17 @@ export function buildWorkingImage(
     return refuse('WORKING_DIMS_MISMATCH', `${original.width}x${original.height}vs${width}x${height}`);
   }
 
-  // ---- (4..7) المصنوعات الحيّة واحداً-واحداً بالترتيب الحتمي ----
+  // ---- (4..7) المصنوعات الحيّة واحداً-واحداً بالترتيب الحتمي (18-2) ----
+  const roleRank = new Map<string, number>(WORKING_IMAGE_MERGE_ROLES.map((r, i) => [r, i]));
+  const ordered = [...live].sort((a, b) => {
+    const ra = roleRank.get(a.role) ?? WORKING_IMAGE_MERGE_ROLES.length;
+    const rb = roleRank.get(b.role) ?? WORKING_IMAGE_MERGE_ROLES.length;
+    if (ra !== rb) return ra - rb; // رتبة الدور أولاً (clean قبل repair)
+    return 0; // داخل الدور الواحد: ترتيب القراءة created_at ASC, id ASC محفوظ (فرز مستقر)
+  });
   const artifacts: Array<LiveArtifactRef & { rgba: RgbaImage }> = [];
-  for (const a of live as LiveAcceptedArtifactRow[]) {
-    if (a.role !== 'clean') {
+  for (const a of ordered as LiveAcceptedArtifactRow[]) {
+    if (a.role !== 'clean' && a.role !== 'repair') {
       return refuse('ARTIFACT_ROLE_UNSUPPORTED', `${a.id}:${a.role}`);
     }
     if (a.width !== width || a.height !== height) {
@@ -329,7 +346,9 @@ export function buildWorkingImage(
       });
     }
     artifacts.push({
-      artifactId: a.id, role: 'clean', sha256: a.sha256,
+      artifactId: a.id,
+      role: a.role === 'repair' ? 'repair' : 'clean',
+      sha256: a.sha256,
       width: a.width, height: a.height, band, rgba: decoded,
     });
   }

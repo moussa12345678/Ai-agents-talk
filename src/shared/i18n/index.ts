@@ -279,6 +279,10 @@ export const ar = {
   'editor.cleanup.workingImage.merged': 'مصنوعات مدموجة',
   'editor.cleanup.selectArtifact': 'اختر مرشّحاً لعرض المقارنة',
   'editor.cleanup.job': 'مهمة',
+  'editor.cleanup.undo': 'تراجع',
+  'editor.cleanup.redo': 'إعادة',
+  'editor.cleanup.undoError': 'فشل التراجع',
+  'editor.cleanup.redoError': 'فشل الإعادة',
   // PHASE 16: لوحة تحرير الأقنعة (محرك P07 فوق IPC)
   'editor.maskEditor.toggle': 'تحرير القناع',
   'editor.maskEditor.title': 'محرّر القناع',
@@ -574,6 +578,10 @@ export const en: Record<MessageKey, string> = {
   'editor.cleanup.workingImage.merged': 'merged artifacts',
   'editor.cleanup.selectArtifact': 'Select a candidate to compare',
   'editor.cleanup.job': 'Job',
+  'editor.cleanup.undo': 'Undo',
+  'editor.cleanup.redo': 'Redo',
+  'editor.cleanup.undoError': 'Undo failed',
+  'editor.cleanup.redoError': 'Redo failed',
   // PHASE 16: mask editor panel (P07 engine over IPC)
   'editor.maskEditor.toggle': 'Mask editor',
   'editor.maskEditor.title': 'Mask editor',

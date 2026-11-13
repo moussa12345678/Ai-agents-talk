@@ -1,11 +1,13 @@
 // عقد صورة العمل — STAGE 05 · PHASE 14 · FR-T5-005 (S5-005: استمرارية المشتقات)
 // ============================================================================
 // صورة العمل = المشهد الحي للصفحة كما يُرسم/يُصدَّر: الأصل المرسّى مُدمَجاً مع
-// نطاقات المصنوعات المقبولة الحيّة (دور 'clean' حصراً هذا الطور — أدوار أخري
-// الطور 18/19). بيانات خالصة لا عمليات: كل الدوال نقية، صفر استيرادات Node،
-// صفر وصول قاعدة/قرص — هذا الملف هو المرجع الرياضي الوحيد لقانون المزج الذي
-// يطابق compositeBand في composition.ts بتّياً (الهوية compositeBand≡candidate
-// ⟺ outsidePx=0 المثبتة ذهبياً في الطور 13).
+// نطاقات المصنوعات المقبولة الحيّة. **الطور 18 (تحكيم 18-1/18-2): مزج متعدد
+// الأدوار — الدوران `clean` و`repair` حصراً** (أدوار mask/diff بلا منتج في
+// الشجرة كلها — تظل ARTIFACT_ROLE_UNSUPPORTED). بيانات خالصة لا عمليات: كل
+// الدوال نقية، صفر استيرادات Node، صفر وصول قاعدة/قرص — هذا الملف هو
+// المرجع الرياضي الوحيد لقانون المزج الذي يطابق compositeBand في
+// composition.ts بتّياً (الهوية compositeBand≡candidate ⟺ outsidePx=0
+// المثبتة ذهبياً في الطور 13).
 //
 // العقيدة الملزمة لهذا العقد (تحكيمات الطور 14 المجمّدة):
 //  (1) الإلحاق فقط فوق السطح المجمد للطور 05: CleanupCommandKind/CleanupStatus
@@ -24,8 +26,18 @@
 // ============================================================================
 
 // ---- إصدار المحرك (يتغير فقط بتغير قانون المزج — كل تغيير يعني إعادة توليد) ----
+// الطور 18: 1 ← 2 — قانون المزج دخله بُعد ترتيب الأدوار (تحكيم 18-2/18-3):
+// رتبة الدور (clean قبل repair) ثم created_at ASC, id ASC داخل الدور.
+// على النطاق القديم (clean حصراً) القانون لم يتغير — إثبات الهوية الرجعية
+// (pngSha للحالات أحادية الدور مطابقة للمانيفست v1) مقرَّن في إعادة التوليد.
 
-export const WORKING_IMAGE_ENGINE_VERSION = 1;
+export const WORKING_IMAGE_ENGINE_VERSION = 2;
+
+/** الأدوار المسموح مزجها وترتيبها الملزم (تحكيم 18-1/18-2) — مصدر وحيد. */
+export const WORKING_IMAGE_MERGE_ROLES = ['clean', 'repair'] as const;
+
+/** نوع دور المصنوع داخل مزج صورة العمل (اتحاد مغلق — تحكيم 18-1). */
+export type WorkingImageMergeRole = (typeof WORKING_IMAGE_MERGE_ROLES)[number];
 
 /** حدود صورة العمل المجمدة (مرآة COMPOSITION_BOUNDS حيث تتقاطع الدلالات). */
 export const WORKING_IMAGE_BOUNDS = {
@@ -47,7 +59,7 @@ export type WorkingImageRefusalCode =
   | 'PAGE_NOT_FOUND'            // (1) الصفحة مفقودة — لا مرساة ولا أبعاد
   | 'ARTIFACT_NOT_FOUND'        // (2) مصنوع مقبول حيّ مُعلن اختفى بين التحديد والبناء
   | 'ARTIFACT_NOT_LIVE'         // (3) مصنوع ليس مقبولاً حياً (أُزيح أو رُفض بعد التحديد)
-  | 'ARTIFACT_ROLE_UNSUPPORTED' // (4) دور غير 'clean' هذا الطور (الأدوار الأخرى 18/19)
+  | 'ARTIFACT_ROLE_UNSUPPORTED' // (4) دور خارج اتحاد المزج (تحكيم 18-1: mask/diff يظل مرفوضاً)
   | 'WORKING_DECODE_FAILED'     // (5) بايتات مصنوع/أصل غير قابلة للفك
   | 'WORKING_DIMS_MISMATCH'     // (6) أبعاد مصنوع ≠ أبعاد الصفحة — لا تصغير أبداً (S5-008)
   | 'WORKING_SHA_MISMATCH'      // (7) بصمة بايتات المصنوع ≠ المسجلة — مصنوع مدوَّس
@@ -65,7 +77,7 @@ export interface WorkingImageRefusal {
 /** مرجع مصنوع مقبول حيّ يدخل مزج صورة العمل (يحدده المنادى من المتجر). */
 export interface LiveArtifactRef {
   artifactId: string;          // معرف صف cleanup_artifacts
-  role: 'clean';               // حرفياً 'clean' هذا الطور (بوابة 4 تحرس الاتحاد)
+  role: WorkingImageMergeRole; // اتحاد المزج المجمد (تحكيم 18-1) — clean | repair
   sha256: string;              // البصمة المسجلة (بوابة 7 تطابق بايتات القرص)
   width: number;
   height: number;
@@ -147,7 +159,7 @@ export function validateWorkingImageInput(p: unknown): { code: WorkingImageRefus
     if (typeof a.artifactId !== 'string' || !ID_RE.test(a.artifactId)) {
       return { code: 'WORKING_BOUNDS_INVALID', field: `liveArtifacts[${i}].artifactId` };
     }
-    if (a.role !== 'clean') {
+    if (a.role !== 'clean' && a.role !== 'repair') {
       return { code: 'ARTIFACT_ROLE_UNSUPPORTED', field: `liveArtifacts[${i}].role` };
     }
     if (typeof a.sha256 !== 'string' || !SHA_RE.test(a.sha256)) {
@@ -176,10 +188,11 @@ export function isBinaryBand(band: Uint8Array): boolean {
 
 /**
  * workingImageCompose — القلب النقي لقانون المزج:
- * لكل مصنوع حيّ (بترتيب الإدخال): داخل نطاقه يستبدل البكسل بتّياً (4 قنوات
- * شاملة alpha)، وخارجه يبقى كما كان. المصنوعات المتأخرة تغلب المتقدمة داخل
- * تقاطع نطاقاتها (نمط «آخر مقبول يفوز» الموروث من إزاحة المتجر J8b — متسق
- * مع اتحاد النطاقات في الطور 13 حيث لا تقاطع إلا بشرعية).
+ * لكل مصنوع حيّ (بترتيب الإدخال — والمنادى يفرض ترتيب 18-2: رتبة الدور ثم
+ * created_at ASC, id ASC): داخل نطاقه يستبدل البكسل بتّياً (4 قنوات شاملة
+ * alpha)، وخارجه يبقى كما كان. المصنوعات المتأخرة تغلب المتقدمة داخل
+ * تقاطع نطاقاتها (نمط «آخر مقبول يفوز» الموروث من إزاحة المتجر J8b داخل
+ * الدور — وعبر الأدوار: repair فوق clean بتحكيم 18-2).
  *
  * هذه الدالة هي المرجع الرياضي: أي تنفيذ محرك (متزامن أو غيره) يجب أن
  * يطابقها بتّياً على نفس المدخلات — والذهب (working-image-golden) يثبّتها.

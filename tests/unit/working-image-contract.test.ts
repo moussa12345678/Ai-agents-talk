@@ -63,7 +63,11 @@ const NINE_CODES: readonly WorkingImageRefusalCode[] = [
 
 describe('working-image contract · FR-T5-005 (S5-005 · Phase 14)', () => {
   it('يثبّت إصدار المحرك والحدود المجمدة', () => {
-    expect(WORKING_IMAGE_ENGINE_VERSION).toBe(1);
+    // الطور 18 (تحكيم 18-3): 1 ← 2 — قانون المزج دخله بُعد ترتيب الأدوار
+    // (رتبة الدور ثم created_at/id داخل الدور — 18-2)؛ الهوية الرجعية على
+    // نطاق v1 (clean حصراً) مثبتة في الذهب (backwardIdentity — 8 نداءات
+    // clean-only مطابقة بتّياً).
+    expect(WORKING_IMAGE_ENGINE_VERSION).toBe(2);
     expect(WORKING_IMAGE_BOUNDS).toEqual({
       maskAlphaThreshold: 128,
       maxLiveArtifacts: 16,
@@ -139,8 +143,14 @@ describe('working-image contract · FR-T5-005 (S5-005 · Phase 14)', () => {
       });
       expect(validateWorkingImageInput(mk({ artifactId: 'x y' })))
         .toEqual({ code: 'WORKING_BOUNDS_INVALID', field: 'liveArtifacts[0].artifactId' });
-      expect(validateWorkingImageInput(mk({ role: 'repair' })))
+      // الطور 18 (تحكيم 18-1): دور repair صار داخل اتحاد المزج — الرفض
+      // يثبّت الآن للأدوار الخارجة حصراً (mask/diff بلا منتج في الشجرة)
+      expect(validateWorkingImageInput(mk({ role: 'mask' })))
         .toEqual({ code: 'ARTIFACT_ROLE_UNSUPPORTED', field: 'liveArtifacts[0].role' });
+      expect(validateWorkingImageInput(mk({ role: 'diff' })))
+        .toEqual({ code: 'ARTIFACT_ROLE_UNSUPPORTED', field: 'liveArtifacts[0].role' });
+      // وrepair مقبول الآن (تحكيم 18-1 — المزج متعدد الأدوار)
+      expect(validateWorkingImageInput(mk({ role: 'repair' }))).toBeNull();
       expect(validateWorkingImageInput(mk({ sha256: 'zz' })))
         .toEqual({ code: 'WORKING_BOUNDS_INVALID', field: 'liveArtifacts[0].sha256' });
       expect(validateWorkingImageInput(mk({ width: 1.5 })))

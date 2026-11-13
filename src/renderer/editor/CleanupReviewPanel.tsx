@@ -42,6 +42,7 @@ import type {
   CleanupReviewRequest,
   CleanupRunRequest,
   CleanupRunResponse,
+  CleanupUndoRedoResponse,
   CleanupWorkingImageResponse,
 } from '@shared/contracts/cleanupChannels';
 import { t } from '@shared/i18n/index';
@@ -49,7 +50,7 @@ import type { CleanupReviewPanelProps } from './cleanupPanelTypes';
 
 /** الوجه الحرسي — موك jsdom قد يفتقد الأعضاء (نمط FindReplacePanel.tsx:35) */
 type CleanupBridge = Partial<
-  Pick<ZenithApi, 'cleanupPageState' | 'cleanupCandidateImage' | 'cleanupReview' | 'cleanupRun' | 'cleanupWorkingImage'>
+  Pick<ZenithApi, 'cleanupPageState' | 'cleanupCandidateImage' | 'cleanupReview' | 'cleanupRun' | 'cleanupWorkingImage' | 'cleanupUndo' | 'cleanupRedo'>
 >;
 
 /** اتحاد القضايا المجمد (P05 · تحكيم 16-6) — نسخة عرض مرتبة؛ النوع هو الحاكم:
@@ -137,11 +138,20 @@ export function CleanupReviewPanel({ onClose }: CleanupReviewPanelProps) {
   const [workingImage, setWorkingImage] = useState<CleanupWorkingImageResponse | null>(null);
   const [rebuilding, setRebuilding] = useState(false);
 
+  // ── التراجع/الإعادة (cleanup:undo / cleanup:redo — PHASE 18 · تحكيم 18-8) ──
+  const [undoRedoBusy, setUndoRedoBusy] = useState<'undo' | 'redo' | null>(null);
+  const [undoRedoError, setUndoRedoError] = useState<string | null>(null);
+  const [undoDepth, setUndoDepth] = useState<number | null>(null);
+  const [redoDepth, setRedoDepth] = useState<number | null>(null);
+
   // عدّادات seq منفصلة لكل اتجاه — الفعل الأحدث يبطل ردود اتجاهه المتأخرة
   const pageSeqRef = useRef(0); // تحميل حالة الصفحة + المرشّح (كلاهما يملك راية loading)
   const sendSeqRef = useRef(0);
   const decideSeqRef = useRef(0);
   const workingSeqRef = useRef(0);
+  // الطور 18 (اصطياد 18-W3/B1 — تحكيم مركزي 18-15): اتجاه التراجع/الإعادة
+  // يمتلك عدّاده — رد متقادم (تبدّل صفحة أثناء الطيران) لا يُطبّق أبداً.
+  const undoRedoSeqRef = useRef(0);
 
   /** تحميل حالة الصفحة — pid/pgId فارغ ⇒ تصفير بلا استدعاء ولا خطأ */
   const load = async (pid: string | null, pgId: string | null): Promise<void> => {
@@ -211,6 +221,7 @@ export function CleanupReviewPanel({ onClose }: CleanupReviewPanelProps) {
     sendSeqRef.current += 1;
     decideSeqRef.current += 1;
     workingSeqRef.current += 1;
+    undoRedoSeqRef.current += 1; // اصطياد 18-W3/B1: تبدّل الصفحة يبطل رحلة التراجع الجارية
     setSelectedArtifactId(null);
     setCandidateImg(null);
     void load(projectId, pageId);
@@ -388,6 +399,60 @@ export function CleanupReviewPanel({ onClose }: CleanupReviewPanelProps) {
     }
   };
 
+  // ── التراجع/الإعادة (تحكيم 18-8): نداء القناة ثم تحديث الحالة المحلية من الرد
+  // (صورة العمل الجديدة مدمجة في رد القناة) + إعادة تحميل حالة الصفحة (الحالات
+  // تغيّرت) — نمط التحديث اليدوي الموروث 16-أ لا قناة دفع. الأعماق تعرض من آخر
+  // رد؛ الأزرار لا تُعطّل على عمق صفر مفترض — الرفض الصادق (UNDO_EMPTY/REDO_EMPTY)
+  // يُعرض inline حرفياً (لا نجاح مزيف ولا تعطيل كاذب — انحراف 18-14 الموثّق).
+  // حارس seq (اصطياد 18-W3/B1 — تحكيم 18-15): رد الصفحة السابقة لا يلمس حالة
+  // الصفحة الجارية (لا أعماق فحسب — حتى راية الانشغال تُحرَس). ──
+  const performUndoRedo = async (which: 'undo' | 'redo'): Promise<void> => {
+    if (projectId === null || pageId === null) return;
+    const bridge = zenithWin.zenith as CleanupBridge | undefined;
+    const fn = which === 'undo' ? bridge?.cleanupUndo : bridge?.cleanupRedo;
+    const seq = ++undoRedoSeqRef.current;
+    // بادئة الخطأ لفعل بعينه (اصطياد 18-W3/B2 — تحكيم 18-15): رفض الإعادة
+    // يُعرض ببادئته لا ببادئة التراجع (كان مفتاح redoError بلا مستهلك).
+    const errPrefix = t(which === 'undo' ? 'editor.cleanup.undoError' : 'editor.cleanup.redoError', locale);
+    if (typeof fn !== 'function') {
+      setUndoRedoError(t('editor.cleanup.noChannel', locale));
+      return;
+    }
+    setUndoRedoBusy(which);
+    setUndoRedoError(null);
+    try {
+      const res: CleanupUndoRedoResponse = await fn({ projectId, pageId });
+      if (undoRedoSeqRef.current !== seq) return; // رد متقادم — الصفحة تبدّلت (B1)
+      setUndoDepth(res.ok ? res.undoDepth : undoDepth);
+      setRedoDepth(res.ok ? res.redoDepth : redoDepth);
+      if (!res.ok) {
+        // رفض مصنَّف صادق — يُعرض حرفياً (UNDO_EMPTY/REDO_EMPTY حالات طبيعية)
+        setUndoRedoError(`${errPrefix}: ${res.code}: ${res.detail}`);
+      } else {
+        // لا مقبولات حيّة بعد الانتقال ⇒ pngBase64 فارغ والأصل هو المعروض (د2)
+        setWorkingImage({
+          ok: true, pageId: res.pageId, width: res.width, height: res.height,
+          mergedArtifacts: res.mergedArtifacts, pngBase64: res.pngBase64,
+        });
+        if (res.workingImageRefusal !== null) {
+          // انتقال ناجح + رفض بناء منفصل (فصل صادق 18-4/6) — يُعرض كلاهما
+          setUndoRedoError(
+            `${errPrefix}: ${res.workingImageRefusal.code}: ${res.workingImageRefusal.detail}`,
+          );
+        }
+        // الحالات تغيّرت — إعادة تحميل حالة الصفحة (تحديث يدوي — نمط 16-أ)
+        void load(projectId, pageId);
+      }
+    } catch (e) {
+      if (undoRedoSeqRef.current !== seq) return; // B1
+      setUndoRedoError(`${errPrefix}: ${e instanceof Error ? e.message : t('error.generic', locale)}`);
+    } finally {
+      // الراية تُحرَس بالعدّاد نفسه: نداء أحدث (أو تبدّل صفحة) يملكها الآن —
+      // finally المتقادم لا يُصفّر انشغال النداء الجاري (B1).
+      if (undoRedoSeqRef.current === seq) setUndoRedoBusy(null);
+    }
+  };
+
   const toggleIssue = (kind: CleanupIssueKind, checked: boolean): void => {
     const next = new Set(selectedIssues);
     if (checked) next.add(kind);
@@ -426,6 +491,23 @@ export function CleanupReviewPanel({ onClose }: CleanupReviewPanelProps) {
     <div className="find-replace-panel" data-testid="cleanup-panel">
       <div className="find-replace-row">
         <h4>{t('editor.cleanup.title', locale)}</h4>
+        {/* التراجع/الإعادة (PHASE 18 · تحكيم 18-8) — عمقان من آخر رد */}
+        <button
+          data-testid="cleanup-undo"
+          disabled={!ready || undoRedoBusy !== null}
+          onClick={() => void performUndoRedo('undo')}
+        >
+          {t('editor.cleanup.undo', locale)}
+          {undoDepth !== null ? ` (${undoDepth})` : ''}
+        </button>
+        <button
+          data-testid="cleanup-redo"
+          disabled={!ready || undoRedoBusy !== null}
+          onClick={() => void performUndoRedo('redo')}
+        >
+          {t('editor.cleanup.redo', locale)}
+          {redoDepth !== null ? ` (${redoDepth})` : ''}
+        </button>
         <button
           data-testid="cleanup-refresh"
           disabled={loading || !ready}
@@ -439,6 +521,11 @@ export function CleanupReviewPanel({ onClose }: CleanupReviewPanelProps) {
           </button>
         )}
       </div>
+      {undoRedoError !== null && (
+        <div className="find-replace-result error" data-testid="undo-redo-error">
+          {undoRedoError}
+        </div>
+      )}
 
       {/* الحالة — سطر inline بأسلوب i18n (لا toast — نمط FindReplacePanel) */}
       {loading && (

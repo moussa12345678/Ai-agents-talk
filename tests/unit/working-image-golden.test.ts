@@ -47,6 +47,8 @@ const SCHEMA_SQL = readFileSync(SCHEMA_PATH, 'utf8');
 const EXPECTED_CASE_ORDER = [
   'WI-01', 'WI-02', 'WI-03', 'WI-04', 'WI-05', 'WI-06', 'WI-07', 'WI-08',
   'WI-09', 'WI-10', 'WI-11', 'WI-12', 'WI-13', 'WI-14', 'WI-15', 'WI-16',
+  // الطور 18 (تحكيم 18-3أ): الحالات متعددة الأدوار
+  'WI-17', 'WI-18', 'WI-19', 'WI-20',
 ];
 
 interface WiCall {
@@ -59,6 +61,8 @@ interface WiCall {
   rowPins: {
     engineVersion: number; originalHash: boolean; liveCount: number;
     liveFirstIsLastAccepted: boolean; filePathMatchesConvention: boolean;
+    // الطور 18: تثبيتات الحالات متعددة الأدوار (بديل liveCount) + WI-20
+    liveClean?: number; liveRepair?: number; maskRoleLiveRows?: number;
   } | null;
   mixCheck: { inBand: number; outBand: number; inMismatch: number; outMismatch: number; deterministicRebuild?: boolean } | null;
   refusalPin: { dbUnchanged: boolean; treeUnchanged: boolean } | null;
@@ -156,12 +160,18 @@ interface CorpusCase {
   pageFile: string; pageW: number; pageH: number; pageSha256: string;
   candidateFile?: string; candidateW?: number; candidateH?: number; candidateSha256?: string;
   candidate2File?: string; candidate2W?: number; candidate2H?: number; candidate2Sha256?: string;
+  candidate2Role?: string;
+  candidate3File?: string; candidate3W?: number; candidate3H?: number; candidate3Sha256?: string;
+  candidate3Role?: string;
   maskFile?: string; maskW?: number; maskH?: number; maskSha256?: string; maskWrongDims?: boolean;
   snapshot?: { bbox: unknown; polygon: unknown };
+  snapshot2?: { bbox: unknown; polygon: unknown };
+  snapshot3?: { bbox: unknown; polygon: unknown };
   missingPage?: boolean; originalNotPng?: boolean; originalTampered?: boolean;
   artifactDeleted?: boolean; artifactTampered?: boolean; artifactShaLiedInDb?: boolean;
   twoCalls?: boolean;
-  expect: { outcome: string; code?: string; merged?: number; bandPx?: number; noFile?: boolean };
+  dualRole?: boolean; threeWay?: boolean; injectMaskRole?: boolean;
+  expect: { outcome: string; code?: string; merged?: number; bandPx?: number; noFile?: boolean; overlapPx?: number };
   followUp?: { outcome: string; code?: string; merged?: number; bandPx?: number; supersedesFirst?: boolean };
 }
 
@@ -181,6 +191,94 @@ async function recomputeCase(c: CorpusCase): Promise<LiveRecord[]> {
       `INSERT INTO pages (id, chapter_id, sort_order, file_name, original_path, width, height, hash, mode, status) ` +
       `VALUES (?, 'ch', 0, 'wi.png', ?, ?, ?, ?, NULL, 'imported')`,
     ).run(pageId, pageRel, c.pageW, c.pageH, pageHash);
+
+    // ══ الطور 18 — الحالات متعددة الأدوار (مرآة المولّد حرفياً): قبول كل ══
+    // الأدوار (clean ثم repair ثم repair لاحق — لقطة كل من حقله) ثم بناء واحد.
+    if (c.dualRole === true) {
+      const specs18 = [
+        { f: c.candidateFile!, w: c.candidateW!, h: c.candidateH!, job: 'cj-a', role: 'clean', snapshot: c.snapshot ?? { bbox: null, polygon: null } },
+        { f: c.candidate2File!, w: c.candidate2W!, h: c.candidate2H!, job: 'cj-b', role: c.candidate2Role ?? 'repair', snapshot: c.snapshot2 ?? { bbox: null, polygon: null } },
+      ];
+      if (c.threeWay === true) {
+        specs18.push({ f: c.candidate3File!, w: c.candidate3W!, h: c.candidate3H!, job: 'cj-c', role: c.candidate3Role ?? 'repair', snapshot: c.snapshot3 ?? { bbox: null, polygon: null } });
+      }
+      const accepted18: Array<{ spec: (typeof specs18)[number]; bytes: Uint8Array }> = [];
+      for (const sp of specs18) {
+        const jobId = `${sp.job}-${c.id.toLowerCase()}`;
+        const bytes = new Uint8Array(readFileSync(join(CORPUS_DIR, sp.f)));
+        insertCleanupJob(db, {
+          id: jobId, projectId: 'prj', pageId, scope: 'region', regionIds: ['r1'],
+          intent: 'background-restoration', method: 'traditional', imageHash: pageHash,
+          request: {
+            zone: 'region', regionId: 'r1', regionType: 'dialogue',
+            bbox: (sp.snapshot.bbox as { x: number; y: number; w: number; h: number }) ?? null,
+            polygon: (sp.snapshot.polygon as number[][]) ?? null, locked: false,
+          },
+        });
+        setCleanupJobStatus(db, jobId, 'READY');
+        setCleanupJobStatus(db, jobId, 'RUNNING');
+        const art = storeCleanupArtifact(db, projDir, {
+          jobId, pageId, regionId: 'r1', role: sp.role as 'clean' | 'repair',
+          png: bytes, width: sp.w, height: sp.h, inputHash: pageHash,
+          maskVersionId: null, providerId: null,
+        });
+        setCleanupJobStatus(db, jobId, 'CANDIDATE');
+        setCleanupJobStatus(db, jobId, 'REVIEW_REQUIRED');
+        recordCleanupReview(db, projDir, art.id, { decision: 'ACCEPTED', reviewer: 'user', reason: 'wi-golden' });
+        accepted18.push({ spec: sp, bytes });
+      }
+      const dbPath18 = join(projDir, 'project.db');
+      const res18 = buildWorkingImage(db, projDir, pageId);
+      let rec18: LiveRecord;
+      if (!res18.ok) {
+        rec18 = { outcome: 'refuse', code: res18.refusal.code, merged: null, bandPxAnalytic: null, pngSha256: null, rowPins: null, mixCheck: null, refusalPin: null };
+      } else {
+        const live18 = c.threeWay === true ? [accepted18[0]!, accepted18[accepted18.length - 1]!] : accepted18;
+        const twins18 = live18.map((a) => twinBand(c.pageW, c.pageH, a.spec.snapshot as { bbox: unknown; polygon: unknown }, null));
+        const union18 = new Uint8Array(c.pageW * c.pageH);
+        for (const t of twins18) for (let i = 0; i < union18.length; i++) if (t.band[i] === 1) union18[i] = 1;
+        let n18 = 0; for (let i = 0; i < union18.length; i++) if (union18[i] === 1) n18++;
+        const row18 = db.prepare(`SELECT * FROM working_images WHERE page_id = ?`).get(pageId) as
+          { engine_version: number; original_hash: string; file_path: string } | undefined;
+        let pngSha18: string | null = null;
+        let rowPins18: WiCall['rowPins'] = null;
+        let mix18: WiCall['mixCheck'] = null;
+        if (row18 !== undefined) {
+          pngSha18 = sha256File(join(projDir, row18.file_path));
+          rowPins18 = {
+            engineVersion: row18.engine_version,
+            originalHash: row18.original_hash === pageHash,
+            liveCount: -1, liveFirstIsLastAccepted: false, // غير مثبت لل multi-role (يُستعمل liveClean/liveRepair)
+            filePathMatchesConvention: row18.file_path === `assets/working/${pageId}/v${row18.engine_version}.png`,
+            liveClean: getLiveAcceptedArtifacts(db, pageId, 'clean').length,
+            liveRepair: getLiveAcceptedArtifacts(db, pageId, 'repair').length,
+          };
+          const data18 = (await sharp(join(projDir, row18.file_path)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })).data;
+          const origRgba18 = (await sharp(join(projDir, 'pages/wi.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true })).data;
+          const cand18: Uint8Array[] = [];
+          for (const a of live18) {
+            cand18.push((await sharp(Buffer.from(a.bytes)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })).data);
+          }
+          let inBand = 0; let outBand = 0; let inMismatch = 0; let outMismatch = 0;
+          for (let i = 0; i < c.pageW * c.pageH; i++) {
+            let winner = -1;
+            for (let k = 0; k < live18.length; k++) if (twins18[k]!.band[i] === 1) winner = k;
+            const src = winner === -1 ? origRgba18 : cand18[winner]!;
+            let okPx = true;
+            for (let ch = 0; ch < 4; ch++) if (data18[i * 4 + ch]! !== src[i * 4 + ch]!) { okPx = false; break; }
+            if (union18[i] === 1) { inBand++; if (!okPx) inMismatch++; } else { outBand++; if (!okPx) outMismatch++; }
+          }
+          mix18 = { inBand, outBand, inMismatch, outMismatch, deterministicRebuild: true };
+        }
+        rec18 = {
+          outcome: 'ok', code: null, merged: res18.result.mergedArtifacts, bandPxAnalytic: n18,
+          pngSha256: pngSha18, rowPins: rowPins18, mixCheck: mix18, refusalPin: null,
+        };
+      }
+      void dbPath18;
+      records.push(rec18);
+      return records;
+    }
 
     // قناع النسخة إن لزم
     let maskVersionId: string | null = null;
@@ -238,6 +336,20 @@ async function recomputeCase(c: CorpusCase): Promise<LiveRecord[]> {
         setCleanupJobStatus(db, jobId, 'CANDIDATE');
         setCleanupJobStatus(db, jobId, 'REVIEW_REQUIRED');
         recordCleanupReview(db, projDir, art.id, { decision: 'ACCEPTED', reviewer: 'user', reason: 'wi-golden' });
+        // الطور 18 (WI-20): حقن صف دور 'mask' مقبول حيّ مباشرة (مرآة المولّد —
+        // لا-مرئية بنيوية: خارج اتحاد قراءات المحرك 18-1)
+        if (c.injectMaskRole === true) {
+          const rel18 = `assets/cleanup/injected/mask-role-${pageId}.png`;
+          mkdirSync(join(projDir, 'assets/cleanup/injected'), { recursive: true });
+          writeFileSync(join(projDir, rel18), candBytes);
+          const nowIso = new Date('2026-01-01T00:00:00Z').toISOString();
+          db.prepare(
+            `INSERT INTO cleanup_jobs (id, page_id, scope, region_ids, intent, method, status, image_hash, request, provider_meta, created_at, updated_at) VALUES (?, ?, 'region', '["r1"]', 'background-restoration', 'traditional', 'ACCEPTED', ?, '{}', '{}', ?, ?)`,
+          ).run(`cj-mask-${pageId}`, pageId, pageHash, nowIso, nowIso);
+          db.prepare(
+            `INSERT INTO cleanup_artifacts (id, job_id, page_id, region_id, role, status, file_path, sha256, width, height, mime, input_hash, provider_meta, created_at, accepted_at) VALUES (?, ?, ?, 'r1', 'mask', 'ACCEPTED', ?, ?, ?, ?, 'image/png', ?, '{}', ?, ?)`,
+          ).run(`art-mask-${pageId}`, `cj-mask-${pageId}`, pageId, rel18, createHash('sha256').update(candBytes).digest('hex'), spec.w, spec.h, pageHash, nowIso, nowIso);
+        }
         // التحويرات الخاصة (مرآة المولّد حرفياً)
         if (c.artifactDeleted) {
           const row = db.prepare(`SELECT file_path FROM cleanup_artifacts WHERE id = ?`).get(art.id) as { file_path: string };
@@ -298,6 +410,9 @@ async function recomputeCase(c: CorpusCase): Promise<LiveRecord[]> {
             liveCount: live.length,
             liveFirstIsLastAccepted: live.length === 1,
             filePathMatchesConvention: row.file_path === `assets/working/${pageId}/v${row.engine_version}.png`,
+            ...(c.injectMaskRole === true ? {
+              maskRoleLiveRows: (db.prepare(`SELECT COUNT(*) AS n FROM cleanup_artifacts WHERE page_id = ? AND role = 'mask' AND UPPER(status) = 'ACCEPTED' AND superseded_by IS NULL`).get(pageId) as { n: number }).n,
+            } : {}),
           };
           const { data } = await sharp(join(projDir, row.file_path)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
           const origRgba = (await sharp(join(projDir, 'pages/wi.png')).ensureAlpha().raw().toBuffer({ resolveWithObject: true })).data;
@@ -333,7 +448,8 @@ let RECOMPUTED: Map<string, LiveRecord[]> | null = null;
 async function recomputeOnce(): Promise<Map<string, LiveRecord[]>> {
   if (RECOMPUTED !== null) return RECOMPUTED;
   const map = new Map<string, LiveRecord[]>();
-  for (const id of ['WI-02', 'WI-06', 'WI-08', 'WI-10']) {
+  // الطور 18: الحالات التمثيلية موسّعة — ال multi-role الثلاث + اللا-مرئية
+  for (const id of ['WI-02', 'WI-06', 'WI-08', 'WI-10', 'WI-17', 'WI-18', 'WI-19', 'WI-20']) {
     const c = (MANIFEST.cases as CorpusCase[]).find((x) => x.id === id)!;
     map.set(id, await recomputeCase(c));
   }
@@ -341,14 +457,14 @@ async function recomputeOnce(): Promise<Map<string, LiveRecord[]>> {
   return map;
 }
 
-describe('working-image golden · FR-T5-005 (Phase 14 · session 2)', () => {
+describe('working-image golden · FR-T5-005 (Phase 14 · session 2 + Phase 18 multi-role)', () => {
   it('(1) الشكل: العدّ والترتيب والتطابق مع البيان حرفياً', () => {
-    expect(GOLDEN.caseCount).toBe(16);
-    expect(GOLDEN.callCount).toBe(17);
-    expect(MANIFEST.caseCount).toBe(16);
-    expect(MANIFEST.callCount).toBe(17);
+    expect(GOLDEN.caseCount).toBe(20);
+    expect(GOLDEN.callCount).toBe(21);
+    expect(MANIFEST.caseCount).toBe(20);
+    expect(MANIFEST.callCount).toBe(21);
     expect(GOLDEN.engineVersion).toBe(WORKING_IMAGE_ENGINE_VERSION);
-    expect(GOLDEN.outcomeTally).toEqual({ ok: 9, refuse: 8 });
+    expect(GOLDEN.outcomeTally).toEqual({ ok: 13, refuse: 8 });
     expect(GOLDEN.codeTally).toEqual({
       PAGE_NOT_FOUND: 1, WORKING_DECODE_FAILED: 2, WORKING_SHA_MISMATCH: 3,
       ARTIFACT_NOT_FOUND: 1, WORKING_DIMS_MISMATCH: 1,
@@ -384,7 +500,7 @@ describe('working-image golden · FR-T5-005 (Phase 14 · session 2)', () => {
     }
   });
 
-  it('(3) إعادة الحساب الحية — ثلاث حالات تمثيلية حقلاً-حقلاً', async () => {
+  it('(3) إعادة الحساب الحية — ثماني حالات تمثيلية حقلاً-حقلاً (الطور 18: + الأدوار الثلاثة واللا-مرئية)', async () => {
     const recomputed = await recomputeOnce();
     const fields: Array<readonly [string, unknown, unknown]> = [];
     for (const g of GOLDEN.calls as WiCall[]) {
@@ -443,5 +559,30 @@ describe('working-image golden · FR-T5-005 (Phase 14 · session 2)', () => {
   it('(5) استقرار الملف: قراءتان متطابقتان', () => {
     const again = JSON.parse(readFileSync(GOLDEN_PATH, 'utf8'));
     expect(JSON.stringify(again)).toBe(JSON.stringify(GOLDEN));
+  });
+
+  it('(6) الطور 18 — الهوية الرجعية وتثبيتات الأدوار في الذهب', () => {
+    // الهوية الرجعية (تحكيم 18-3/2): كل نداء ok له نظير v1 بصمة غير فارغة —
+    // بصمته في الذهب الجديد مطابقة حرفياً (قانون المزج على نطاق v1 لم يتغير)
+    expect(GOLDEN.backwardIdentity).toEqual({ compared: 8, identical: true, ids: [] });
+    // تثبيتات الأدوار: الحالات الثلاث multi-role — clean/repair حيّ واحد لكل
+    for (const id of ['WI-17', 'WI-18', 'WI-19']) {
+      const r = (GOLDEN.calls as WiCall[]).find((x) => x.id === id)!;
+      expect(r.outcome).toBe('ok');
+      expect(r.merged).toBe(2);
+      expect(r.rowPins?.liveClean).toBe(1);
+      expect(r.rowPins?.liveRepair).toBe(1);
+      expect(r.mixCheck?.inMismatch).toBe(0);
+      expect(r.mixCheck?.outMismatch).toBe(0);
+    }
+    // WI-18: التقاطع موثّق في البيان (overlapPx) — repair يغلب داخل التقاطع
+    // (مثبت بالتدقيق الطبقي في (3) — صفر عدم مطابقة)
+    const c18 = (MANIFEST.cases as CorpusCase[]).find((x) => x.id === 'WI-18')!;
+    expect(c18.expect.overlapPx).toBeGreaterThan(0);
+    // WI-20: صف mask مقبول حيّ موجود (1) ومع ذلك merged=1 — اللا-مرئية البنيوية
+    const r20 = (GOLDEN.calls as WiCall[]).find((x) => x.id === 'WI-20')!;
+    expect(r20.merged).toBe(1);
+    expect(r20.rowPins?.maskRoleLiveRows).toBe(1);
+    expect(r20.rowPins?.liveCount).toBe(1);
   });
 });

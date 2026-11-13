@@ -27,6 +27,7 @@ import {
   validateCleanupReviewRequest,
   validateCleanupRunRequest,
   validateCleanupWorkingImageRequest,
+  validateCleanupUndoRedoRequest,
   validateMaskCreateRequest,
   validateMaskEditRequest,
   validateMaskDocumentTargetRequest,
@@ -38,6 +39,7 @@ import type {
   CleanupCandidateImageRequest,
   CleanupReviewRequest,
   CleanupRunRequest,
+  CleanupUndoRedoRequest,
   CleanupWorkingImageRequest,
   MaskCreateRequest,
   MaskEditRequest,
@@ -51,6 +53,8 @@ import {
   handleCleanupReview,
   handleCleanupRun,
   handleCleanupWorkingImage,
+  handleCleanupUndo,
+  handleCleanupRedo,
   handleMaskCreate,
   handleMaskEdit,
   handleMaskPreview,
@@ -620,6 +624,22 @@ export class ZenithBackend {
       const { db } = this.projects.openProject(r.projectId);
       try {
         return await handleCleanupWorkingImage(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    // STAGE 05 · PHASE 18 (تحكيم 18-8): قناتا التراجع/الإعادة — النمط الرقيق
+    // الموحد نفسه (مدقق ← فتح ← معالج بلا Electron ← إغلاق) — صفر منطق أعمال.
+    ipcMain.handle(IPC.cleanupUndo, async (_e, req: unknown) => {
+      const r = this.cleanupReq<CleanupUndoRedoRequest>(validateCleanupUndoRedoRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return await handleCleanupUndo(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.cleanupRedo, async (_e, req: unknown) => {
+      const r = this.cleanupReq<CleanupUndoRedoRequest>(validateCleanupUndoRedoRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return await handleCleanupRedo(db, this.projectDirOf(r.projectId), r);
       } finally { db.close(); }
     });
     ipcMain.handle(IPC.maskCreate, async (_e, req: unknown) => {

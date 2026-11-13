@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // src/shared/contracts/cleanupChannels.ts — STAGE 05 · PHASE 16
 // ═══════════════════════════════════════════════════════════════════════════
-// عقود قنوات عائلة التنظيف (11 قناة) + جدار النار النقي — تحكيم 16-3.
+// عقود قنوات عائلة التنظيف (13 قناة: 11 للطور 16 · تحكيم 16-3 + قناتا
+// التراجع/الإعادة للطور 18 · تحكيم 18-8) + جدار النار النقي — تحكيم 16-3.
 // هذا الملف نقية صفر اعتمادات تشغيلية: أنواع من نموذج P05 المجمد +
 // مدققات صرفة تُستدعى قبل أي فتح قاعدة (نمط P07-F07 حرفياً — الرفض
 // المصنَّف INVALID_INPUT:<code>@<field> قبل لمس أي خدمة). الرندرر يبني
@@ -32,6 +33,8 @@ export const CLEANUP_IPC = {
   cleanupReview: 'cleanup:review',
   cleanupRun: 'cleanup:run',
   cleanupWorkingImage: 'cleanup:working-image',
+  cleanupUndo: 'cleanup:undo',
+  cleanupRedo: 'cleanup:redo',
   maskCreate: 'mask:create',
   maskEdit: 'mask:edit',
   maskPreview: 'mask:preview',
@@ -262,6 +265,21 @@ export function validateCleanupWorkingImageRequest(req: unknown): CleanupValidat
     return issue('NOT_A_BOOLEAN', 'rebuild', 'إعادة البناء ليست منطقية');
   }
   return ok;
+}
+
+// ---- 4-ج. قناتا التراجع/الإعادة (STAGE 05 · PHASE 18 · تحكيم 18-8) ----
+// الطلب على شكل page-state نفسه؛ الرد يحمل الانتقال + صورة العمل الجديدة
+// (إعادة البناء داخل النداء — تحكيم 18-4/6) + عمقَي الكومتين الجاريين.
+
+export interface CleanupUndoRedoRequest {
+  projectId: string;
+  pageId: string;
+}
+export function validateCleanupUndoRedoRequest(req: unknown): CleanupValidation {
+  if (!isPlainObject(req)) return issue('NOT_AN_OBJECT', 'req', 'الطلب ليس كائناً');
+  const projectId = isIdString(req.projectId, 'projectId');
+  if (!projectId.ok) return projectId;
+  return isIdString(req.pageId, 'pageId');
 }
 
 // ---- 5. قنوات القناع: إنشاء/تحرير/معاينة/حالة ----
@@ -655,6 +673,30 @@ export interface CleanupWorkingImageRefusal {
   detail: string;
 }
 export type CleanupWorkingImageResponse = CleanupWorkingImageOk | CleanupWorkingImageRefusal;
+
+/** رد قناتي التراجع/الإعادة (تحكيم 18-8) — صورة العمل الجديدة مدمجة. */
+export interface CleanupUndoRedoOk {
+  ok: true;
+  kind: 'cleanup:undo-accept' | 'cleanup:redo-accept';
+  pageId: string;
+  artifactId: string;
+  restoredArtifactId: string | null;
+  undoDepth: number;
+  redoDepth: number;
+  /** null ⇒ لا مقبولات حيّة بعد الانتقال — الرندرر يعرض الأصل مباشرة. */
+  pngBase64: string | null;
+  width: number;
+  height: number;
+  mergedArtifacts: number;
+  /** رفض إعادة بناء صورة العمل بعد انتقال ناجح (فصل صادق — تحكيم 18-4/6). */
+  workingImageRefusal: { code: string; detail: string } | null;
+}
+export interface CleanupUndoRedoRefusalResponse {
+  ok: false;
+  code: string;
+  detail: string;
+}
+export type CleanupUndoRedoResponse = CleanupUndoRedoOk | CleanupUndoRedoRefusalResponse;
 
 export interface MaskDocumentView {
   id: string;

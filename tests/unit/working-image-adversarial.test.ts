@@ -16,10 +16,10 @@
 //      لا يستورد المحركات الثلاثة ولا محرك التركيب (استثناء decodePngSync
 //      المعلن د3)؛ لا process.env ولا Math.random في الوحدتين.
 //  (6) بوابة الأدوار عبر التوأم النقي: دور ≠ clean يرفض في المدقق النقي
-//      (ARTIFACT_ROLE_UNSUPPORTED) — الفجوة البنيوية الموثقة (getLiveAccepted
-//      يرشّح دور 'clean' حصراً فالبوابة كود ميت على المسار الحي) تُثبَّت
-//      هنا: حقن صف ACCEPTED دور 'repair' مباشرة في SQL ⇒ لا يظهر في
-//      getLiveAcceptedArtifacts إطلاقاً (الرشّحة تحرس) — السلوك الموثق.
+//      (ARTIFACT_ROLE_UNSUPPORTED) — الطور 18 (تحكيم 18-1): repair صار داخل
+//      اتحاد المزج (يُقرأ ويدخل المزج)؛ الفجوة البنيوية الموثقة تبقى لmask/diff
+//      حصراً (لا منتج لهما في الشجرة — انحراف 18-13): حقهنا SQL مباشر يثبت
+//      اللا-مرئية البنيوية لل mask والرفض ملك المدقق النقي حصراً.
 // ═══════════════════════════════════════════════════════════════════════════
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -377,11 +377,11 @@ describe('working-image adversarial · FR-T5-005 (Phase 14 · session 2)', () =>
     expect(compImports.length).toBeGreaterThan(0); // الاستثناء المعلن د3
   });
 
-  it('(6) الفجوة البنيوية الموثقة: صف ACCEPTED دور repair لا يظهر في القراءة الحية', async () => {
+  it('(6) الطور 18: repair صار مرئياً للمحرك (18-1) والفجوة البنيوية تبقى لmask/diff حصراً', async () => {
     const pagePng = await encodePng(originalRgba(), PW, PH);
     const fx = await makeProject(pagePng);
     try {
-      // مهمة حقيقية أولاً (FK على cleanup_jobs) ثم حقن صف repair فوقها
+      // مهمة حقيقية أولاً (FK على cleanup_jobs) ثم حقن صفين فوقها: repair + mask
       insertCleanupJob(fx.db, {
         id: 'cj-x', projectId: 'prj', pageId: fx.pageId, scope: 'page', regionIds: [],
         intent: 'background-restoration', method: 'traditional', imageHash: fx.pageHash,
@@ -391,19 +391,31 @@ describe('working-image adversarial · FR-T5-005 (Phase 14 · session 2)', () =>
         `INSERT INTO cleanup_artifacts (id, job_id, page_id, region_id, role, status, file_path, sha256, width, height, mime, input_hash, created_at, superseded_by) ` +
         `VALUES ('cart-repair-1', 'cj-x', ?, NULL, 'repair', 'ACCEPTED', 'pages/wi.png', ?, ?, ?, 'image/png', ?, ?, NULL)`,
       ).run(fx.pageId, sha256Bytes(pagePng), PW, PH, fx.pageHash, new Date().toISOString());
-      // القراءة الحية ترشّح دور 'clean' حصراً — صف repair غير مرئي
+      fx.db.prepare(
+        `INSERT INTO cleanup_artifacts (id, job_id, page_id, region_id, role, status, file_path, sha256, width, height, mime, input_hash, created_at, superseded_by) ` +
+        `VALUES ('cart-mask-1', 'cj-x', ?, NULL, 'mask', 'ACCEPTED', 'pages/wi.png', ?, ?, ?, 'image/png', ?, ?, NULL)`,
+      ).run(fx.pageId, sha256Bytes(pagePng), PW, PH, fx.pageHash, new Date().toISOString());
+      // القراءة الحية: مرشّح الدور دقيق لكل نداء — repair يُقرأ وmask لا
       expect(getLiveAcceptedArtifacts(fx.db, fx.pageId, 'clean')).toHaveLength(0);
       expect(getLiveAcceptedArtifacts(fx.db, fx.pageId, 'repair')).toHaveLength(1);
-      // وبناء صورة العمل فوق الصفحة: لا مقبولات حية ⇒ ok/merged=0 (د2)
+      expect(getLiveAcceptedArtifacts(fx.db, fx.pageId, 'mask')).toHaveLength(1);
+      // الطور 18 (تحكيم 18-1): المحرك يقرأ clean+repair — صف repair يدخل المزج
+      // (merged=1 — لقطة بلا هندسة ⇒ نطاق فارغ: دخول بلا تغيير بكسل) بينما
+      // صف mask بنيوياً غير مرئي (خارج اتحاد القراءات — الفجوة الباقية،
+      // انحراف 18-13: الرفض ملك المدقق النقي حصراً)
       const res = buildWorkingImage(fx.db, fx.projDir, fx.pageId);
       expect(res.ok).toBe(true);
-      if (res.ok) expect(res.result.mergedArtifacts).toBe(0);
-      // البوابة النقية تحرس الاتحاد من الجهة الأخرى
-      const v = validateWorkingImageInput({
+      if (res.ok) expect(res.result.mergedArtifacts).toBe(1);
+      // البوابة النقية تحرس الاتحاد من الجهة الأخرى: repair داخل، mask/diff خارج
+      const mkInput = (role: string) => ({
         anchor: { pageId: 'pg:x', width: 2, height: 2, originalRgba: { width: 2, height: 2, data: new Uint8Array(16) } },
-        liveArtifacts: [{ artifactId: 'cart:r', role: 'repair', sha256: 'a'.repeat(64), width: 2, height: 2, band: new Uint8Array(4) }],
+        liveArtifacts: [{ artifactId: 'cart:r', role, sha256: 'a'.repeat(64), width: 2, height: 2, band: new Uint8Array(4) }],
       });
-      expect(v).toEqual({ code: 'ARTIFACT_ROLE_UNSUPPORTED', field: 'liveArtifacts[0].role' });
+      expect(validateWorkingImageInput(mkInput('mask')))
+        .toEqual({ code: 'ARTIFACT_ROLE_UNSUPPORTED', field: 'liveArtifacts[0].role' });
+      expect(validateWorkingImageInput(mkInput('diff')))
+        .toEqual({ code: 'ARTIFACT_ROLE_UNSUPPORTED', field: 'liveArtifacts[0].role' });
+      expect(validateWorkingImageInput(mkInput('repair'))).toBeNull();
     } finally {
       fx.db.close();
       rmSync(fx.projDir, { recursive: true, force: true });

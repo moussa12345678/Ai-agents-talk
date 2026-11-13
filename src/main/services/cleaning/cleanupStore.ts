@@ -862,3 +862,97 @@ export function getWorkingImage(
     sha256: r.sha256, filePath: r.file_path, createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
+
+// ---- STAGE 05 · PHASE 18 (تحكيم 18-10): انتقالا التراجع/الإعادة المصغّران ----
+// إضافات المتجر الوحيدة للطور: انتقالان صريحان مسمّيان (لا SQL مبعثر في
+// المحرك) بنتميط أخطاء العائلة. كلاهما يُستدعى داخل معاملة المنادى
+// (محرك cleanupUndo.ts) فتصبح معاملته الداخلية savepoint (تعشيش
+// better-sqlite3 — نفس سابقة recordCleanupReview داخل runCompositionAccept).
+// صفوف cleanup_reviews لا تُمسّ أبداً (تحكيم 18-4/4 — سجل تدقيق إلحاقي)؛
+// نسخة القرص المقبولة (assets/cleanup/accepted/...) تبقى أثراً كذلك.
+
+/**
+ * demoteAcceptedArtifact — خفض مصنوع مقبول حيّ إلى REVIEW_REQUIRED (عكس
+ * القبول — تحكيم 18-4/1): status وaccepted_at فقط؛ superseded_by يبقى NULL
+ * (المقبول الحيّ لا يُزاح أبداً). مهمة الملك تُردّ بدورها إلى REVIEW_REQUIRED
+ * (قرارها عُكس — تنتظر قراراً جديداً) **كتابة مباشرة موثّقة** (انحراف 18-12):
+ * آلة الانتقال المجمدة للطور 05 أمامية حصراً (ACCEPTED: []) ولا تحوي حواف
+ * رجعية بالتصميم — العكس ليس انتقالاً أمامياً بل بُعدُ التراجعِ الذي يملكه
+ * هذا الانتقال المسمّى حصراً؛ وكتابتها عبر setCleanupJobStatus ترمي
+ * ILLEGAL_TRANSITION حتماً. الشرط UPPER(status)='ACCEPTED' يحرس الكتابة
+ * (مهمة بغير ACCEPTED تُترك كما هي — توثيقاً لا صمتاً).
+ */
+export function demoteAcceptedArtifact(db: Database.Database, artifactId: string): void {
+  requireValidId(artifactId, 'artifactId');
+  const artifact = db
+    .prepare(`SELECT id, job_id, status, superseded_by FROM cleanup_artifacts WHERE id = ?`)
+    .get(artifactId) as
+    | { id: string; job_id: string; status: string; superseded_by: string | null }
+    | undefined;
+  if (!artifact) throw new Error(`ARTIFACT_NOT_FOUND:${artifactId}`);
+  if (artifact.status.toUpperCase() !== 'ACCEPTED' || artifact.superseded_by !== null) {
+    throw new Error(`UNDO_TARGET_NOT_LIVE:${artifact.status}:${artifact.superseded_by ?? '-'}`);
+  }
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE cleanup_artifacts SET status = 'REVIEW_REQUIRED', accepted_at = NULL WHERE id = ?`,
+  ).run(artifactId);
+  db.prepare(
+    `UPDATE cleanup_jobs SET status = 'REVIEW_REQUIRED', updated_at = ?, ended_at = NULL
+     WHERE id = ? AND UPPER(status) = 'ACCEPTED'`,
+  ).run(now, artifact.job_id);
+}
+
+/**
+ * restoreAcceptedArtifact — استعادة حيّية مصنوع مُزاح (تحكيم 18-4/2): كان
+ * ACCEPTED حيّاً فأزيح (superseded_by ≠ NULL) عند قبول الوافد — التراجع عن
+ * الوافد يعيده حيّاً: superseded_by ← NULL (status يبقى ACCEPTED كما هو —
+ * الإزاحة لا تغيّر الحالة). accepted_at يُجدَّد إلى الآن (ختم عرض جارٍ أصدق
+ * من قيمة ميتة — تحكيم 18-4/2). يرفض غير المُزاح المقبول.
+ */
+export function restoreAcceptedArtifact(db: Database.Database, artifactId: string): void {
+  requireValidId(artifactId, 'artifactId');
+  const artifact = db
+    .prepare(`SELECT id, job_id, status, superseded_by FROM cleanup_artifacts WHERE id = ?`)
+    .get(artifactId) as
+    | { id: string; job_id: string; status: string; superseded_by: string | null }
+    | undefined;
+  if (!artifact) throw new Error(`ARTIFACT_NOT_FOUND:${artifactId}`);
+  if (artifact.status.toUpperCase() !== 'ACCEPTED' || artifact.superseded_by === null) {
+    throw new Error(`RESTORE_TARGET_NOT_SUPERSEDED:${artifact.status}:${artifact.superseded_by ?? '-'}`);
+  }
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE cleanup_artifacts SET superseded_by = NULL, accepted_at = ? WHERE id = ?`,
+  ).run(now, artifactId);
+}
+
+/**
+ * promoteArtifactToAccepted — الترقية المباشرة لإعادة التطبيق (تحكيم 18-5):
+ * المصنوع REVIEW_REQUIRED (خُفض بالتراجع) يعود ACCEPTED حيّاً: إزاحة الحيّ
+ * الجاري لنفس (الصفحة، الدور) غير الهدف (إعادة اشتقاق «السابق» من الحالة
+ * الجارية — تحكيم 18-5) ثم status/accepted_at. نسخة القرص المقبولة للهدف
+ * قائمة من القبول الأول والبصمة حُرست قبلها (REDO_TARGET_STALE) — لا نسخ
+ * جديداً ولا ACCEPTED_EXISTS (المسار لا يمرّ عبر recordCleanupReview).
+ */
+export function promoteArtifactToAccepted(db: Database.Database, artifactId: string): void {
+  requireValidId(artifactId, 'artifactId');
+  const artifact = db
+    .prepare(`SELECT id, job_id, page_id, role, status FROM cleanup_artifacts WHERE id = ?`)
+    .get(artifactId) as
+    | { id: string; job_id: string; page_id: string; role: string; status: string }
+    | undefined;
+  if (!artifact) throw new Error(`ARTIFACT_NOT_FOUND:${artifactId}`);
+  if (artifact.status.toUpperCase() !== 'REVIEW_REQUIRED') {
+    throw new Error(`REDO_TARGET_NOT_REVIEWABLE:${artifact.status}`);
+  }
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE cleanup_artifacts SET superseded_by = ?
+     WHERE page_id = ? AND role = ? AND UPPER(status) = 'ACCEPTED' AND superseded_by IS NULL AND id <> ?`,
+  ).run(artifactId, artifact.page_id, artifact.role, artifactId);
+  db.prepare(
+    `UPDATE cleanup_artifacts SET status = 'ACCEPTED', accepted_at = ? WHERE id = ?`,
+  ).run(now, artifactId);
+  setCleanupJobStatus(db, artifact.job_id, 'ACCEPTED');
+}

@@ -1,8 +1,16 @@
 #!/usr/bin/env node
 // gen-working-image-corpus.mjs — STAGE 05 · PHASE 14 · FR-T5-005 (S5-005 · الجلسة 2)
+//                    · STAGE 05 · PHASE 18 (تحكيم 18-3/18-3أ — الإصدار 2)
 // ============================================================================
-// مولّد مجموعة صورة العمل — 16 حالة WI-01..WI-16 (17 نداءً: WI-06 نداءان —
-// زوج الإزاحة على صفحة واحدة). التوزيع:
+// مولّد مجموعة صورة العمل — 20 حالة WI-01..WI-20 (21 نداءً: WI-06 نداءان —
+// زوج الإزاحة على صفحة واحدة). **الطور 18: إصدار المحرك 1←2 (بُعد ترتيب
+// الأدوار في قانون المزج — تحكيم 18-2/18-3) + أربع حالات متعددة الأدوار:**
+//   WI-17 (clean+repair بنطاقين منفصلين — merged=2) · WI-18 (clean+repair
+//   بنطاقين متقاطعين — repair يغلب داخل التقاطع، مسوّغ 18-2) · WI-19 (clean
+//   ثم repair ثم repair لاحق يزيحه — الحي = clean+repair2) · WI-20 (clean
+//   + صف دور 'mask' مقبول محقون مباشرة — خارج اتحاد المزج 18-1 فبنيوياً
+//   غير مرئي للمحرك: merged=1 والرفض ARTIFACT_ROLE_UNSUPPORTED ملك المدقق
+//   النقي حصراً — انحراف 18-13 الموثّق عن مسودة 18-3أ).
 //   ok:      WI-01 (بلا مقبولات — الأصل النقي د2) · WI-02 (مزج bbox خالص —
 //            36px) · WI-03 (مزج مضلع خالص — مضلع 5 رؤوس) · WI-04 (مزج bbox ∪
 //            قناع نسخة ≥128 — 36+40−تقاطع) · WI-05 (نطاق فارغ — مرشح سليم لكن
@@ -61,17 +69,17 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 
-const STAMP = 'P14 fixed-stamp (deterministic — no live clock)';
+const STAMP = 'P14+P18 fixed-stamp (deterministic — no live clock)';
 const OUT = 'tests/fixtures/corpus/working-image';
 
 const PW = 32;
 const PH = 24;
 const BOUNDS = { maskAlphaThreshold: 128, maxLiveArtifacts: 16, maxImageSidePx: 12000 };
-const ENGINE_VERSION = 1;
+const ENGINE_VERSION = 2;
 
-const CASE_COUNT = 16;
-const CALL_COUNT = 17;
-const OUTCOME_TALLY = { ok: 9, refuse: 8 };
+const CASE_COUNT = 20;
+const CALL_COUNT = 21;
+const OUTCOME_TALLY = { ok: 13, refuse: 8 };
 const CODE_TALLY = {
   PAGE_NOT_FOUND: 1, WORKING_DECODE_FAILED: 2, WORKING_SHA_MISMATCH: 3,
   ARTIFACT_NOT_FOUND: 1, WORKING_DIMS_MISMATCH: 1,
@@ -162,6 +170,11 @@ const POLY_5 = [[6, 2], [14, 4], [16, 12], [10, 15], [4, 10]];    // مضلع WI
 const ZONE_MASK = { x: 14, y: 8, w: 8, h: 5 };                    // قناع WI-04 (40px)
 const BLUE = [30, 60, 220, 255];
 const GREEN = [30, 200, 60, 255];
+const RED = [220, 50, 50, 255];                                   // لون الإصلاح — الطور 18
+// الطور 18 (تحكيم 18-3أ): نطاق إصلاح منفصل (WI-17) — لا تقاطع مع ZONE_B
+const ZONE_R = { x: 20, y: 12, w: 7, h: 6 };
+// نطاق إصلاح متقاطع (WI-18): يغطي النصف الأيمن-السفلي من ZONE_B ويمتد خارجها
+const ZONE_O = { x: 7, y: 6, w: 8, h: 6 };
 
 // ── بناء الحالات ──
 const cases = [];
@@ -262,10 +275,79 @@ cases.push({ id: 'WI-15', kind: 'refuse', artifactShaLiedInDb: true, snapshot: {
   });
 }
 
+// ── حالات الطور 18 متعددة الأدوار (تحكيم 18-3أ — إصدار المحرك 2) ──
+
+// WI-17: clean + repair بنطاقين منفصلين — المزج مستقل (merged=2)
+{
+  const bandC = unionBand(PW, PH, { polygon: null, bboxRect: ZONE_B, maskAlpha: null });
+  const bandR = unionBand(PW, PH, { polygon: null, bboxRect: ZONE_R, maskAlpha: null });
+  const union = new Uint8Array(PW * PH);
+  for (let i = 0; i < union.length; i++) union[i] = bandC[i] || bandR[i] ? 255 : 0;
+  cases.push({
+    id: 'WI-17', kind: 'ok', dualRole: true,
+    candidate: { band: bandC, color: BLUE },
+    candidate2: { band: bandR, color: RED, role: 'repair' },
+    snapshot: { bbox: ZONE_B, polygon: null },
+    snapshot2: { bbox: ZONE_R, polygon: null },
+    expect: { outcome: 'ok', merged: 2, bandPx: countBand(union) },
+  });
+}
+
+// WI-18: clean + repair بنطاقين متقاطعين — repair يغلب داخل التقاطع (18-2)
+{
+  const bandC = unionBand(PW, PH, { polygon: null, bboxRect: ZONE_B, maskAlpha: null });
+  const bandR = unionBand(PW, PH, { polygon: null, bboxRect: ZONE_O, maskAlpha: null });
+  const union = new Uint8Array(PW * PH);
+  for (let i = 0; i < union.length; i++) union[i] = bandC[i] || bandR[i] ? 255 : 0;
+  let inter = 0;
+  for (let i = 0; i < union.length; i++) if (bandC[i] && bandR[i]) inter++;
+  cases.push({
+    id: 'WI-18', kind: 'ok', dualRole: true,
+    candidate: { band: bandC, color: BLUE },
+    candidate2: { band: bandR, color: RED, role: 'repair' },
+    snapshot: { bbox: ZONE_B, polygon: null },
+    snapshot2: { bbox: ZONE_O, polygon: null },
+    expect: { outcome: 'ok', merged: 2, bandPx: countBand(union), overlapPx: inter },
+  });
+}
+
+// WI-19: clean ثم repair ثم repair لاحق يزيحه — الحي = clean + repair2 (merged=2)
+{
+  const bandC = unionBand(PW, PH, { polygon: null, bboxRect: ZONE_B, maskAlpha: null });
+  const bandR1 = unionBand(PW, PH, { polygon: null, bboxRect: ZONE_R, maskAlpha: null });
+  const bandR2 = unionBand(PW, PH, { polygon: null, bboxRect: ZONE_O, maskAlpha: null });
+  const union = new Uint8Array(PW * PH);
+  for (let i = 0; i < union.length; i++) union[i] = bandC[i] || bandR2[i] ? 255 : 0;
+  cases.push({
+    id: 'WI-19', kind: 'ok', dualRole: true, threeWay: true,
+    candidate: { band: bandC, color: BLUE },
+    candidate2: { band: bandR1, color: GREEN, role: 'repair' },
+    candidate3: { band: bandR2, color: RED, role: 'repair' },
+    snapshot: { bbox: ZONE_B, polygon: null },
+    snapshot2: { bbox: ZONE_R, polygon: null },
+    snapshot3: { bbox: ZONE_O, polygon: null },
+    expect: { outcome: 'ok', merged: 2, bandPx: countBand(union) },
+  });
+}
+
+// WI-20: clean + صف دور 'mask' مقبول محقون مباشرة (SQL) — خارج اتحاد المزج
+// (تحكيم 18-1) فبنيوياً غير مرئي لقراءتي المحرك: merged=1 (انحراف 18-13 —
+// الرفض ARTIFACT_ROLE_UNSUPPORTED ملك المدقق النقي حصراً، مرآة 14-20).
+{
+  const bandC = unionBand(PW, PH, { polygon: null, bboxRect: ZONE_B, maskAlpha: null });
+  cases.push({
+    id: 'WI-20', kind: 'ok', injectMaskRole: true,
+    candidate: { band: bandC, color: BLUE },
+    snapshot: { bbox: ZONE_B, polygon: null },
+    expect: { outcome: 'ok', merged: 1, bandPx: countBand(bandC) },
+  });
+}
+
 // ── الحرّاس الشكلية ──
 const EXPECTED_CASE_ORDER = [
   'WI-01', 'WI-02', 'WI-03', 'WI-04', 'WI-05', 'WI-06', 'WI-07', 'WI-08',
   'WI-09', 'WI-10', 'WI-11', 'WI-12', 'WI-13', 'WI-14', 'WI-15', 'WI-16',
+  'WI-17', 'WI-18', 'WI-19', 'WI-20',
 ];
 if (cases.length !== CASE_COUNT) { console.error(`case count ${cases.length} ≠ ${CASE_COUNT}`); process.exit(1); }
 if (cases.some((c, i) => c.id !== EXPECTED_CASE_ORDER[i])) { console.error('ترتيب الحالات انزاح'); process.exit(1); }
@@ -295,6 +377,9 @@ async function buildCase(c) {
   // كل أعلام التصميم تدخل البيان حرفياً — مولّد الذهب يقرأ البيان وحده
   if (c.twoCalls) entry.twoCalls = true;
   if (c.followUp) entry.followUp = c.followUp;
+  if (c.dualRole) entry.dualRole = true;
+  if (c.threeWay) entry.threeWay = true;
+  if (c.injectMaskRole) entry.injectMaskRole = true;
   if (c.missingPage) entry.missingPage = true;
   if (c.originalNotPng) entry.originalNotPng = true;
   if (c.originalTampered) entry.originalTampered = true;
@@ -320,14 +405,31 @@ async function buildCase(c) {
     entry.candidateFile = candRel;
     entry.candidateW = PW; entry.candidateH = PH;
     entry.candidateSha256 = sha256(candPng);
-    // الحرّاس: التغيير موجود فعلاً داخل النطاق (ليس فراغاً) وخارجه صفر
-    const changed = countChanged(orig, candRgba, c.candidate.band);
-    if (c.expect.bandPx > 0 && changed.bandChanged === 0) { console.error(`${c.id}: لا تغيير داخل النطاق`); process.exit(1); }
-    if (changed.outsideChanged > 0) { console.error(`${c.id}: تغيير خارج النطاق!`); process.exit(1); }
-    if (c.expect.bandPx > 0 && changed.bandChanged !== c.expect.bandPx) {
-      console.error(`${c.id}: bandPx تحليلي ${changed.bandChanged} ≠ متوقع ${c.expect.bandPx}`); process.exit(1);
+    // الحرّاس: التغيير موجود فعلاً داخل النطاق (ليس فراغاً) وخارجه صفر.
+    // حالات الطور 18 متعددة الأدوار: المرجع هو الصورة المدمجة النهائية فوق
+    // الحيّ حصراً (clean ثم آخر repair — المُزاح خارج الحساب)، وbandPx
+    // المتوقع = عدد المتغير فعلاً داخل اتحاد نطاقات الحيّ.
+    const liveLayers = c.dualRole
+      ? [c.candidate, c.threeWay ? c.candidate3 : c.candidate2]
+      : [c.candidate];
+    const guardBand = new Uint8Array(PW * PH);
+    for (const layer of liveLayers) {
+      for (let i = 0; i < guardBand.length; i++) if (layer.band[i]) guardBand[i] = 1;
     }
-    if (c.twoCalls) {
+    let mergedRgba = new Uint8Array(orig);
+    for (const layer of liveLayers) {
+      mergedRgba = candidateOverBand(mergedRgba, layer.band, layer.color);
+    }
+    const changedSelf = countChanged(orig, candRgba, c.candidate.band);
+    const changedFinal = countChanged(orig, mergedRgba, guardBand);
+    if (c.expect.bandPx > 0 && changedFinal.bandChanged === 0) { console.error(`${c.id}: لا تغيير داخل النطاق`); process.exit(1); }
+    if (changedSelf.outsideChanged > 0) { console.error(`${c.id}: تغيير خارج النطاق!`); process.exit(1); }
+    if (changedFinal.outsideChanged > 0) { console.error(`${c.id}: تغيير خارج اتحاد الحيّ!`); process.exit(1); }
+    if (c.expect.bandPx > 0 && changedFinal.bandChanged !== c.expect.bandPx) {
+      console.error(`${c.id}: bandPx تحليلي ${changedFinal.bandChanged} ≠ متوقع ${c.expect.bandPx}`);
+      process.exit(1);
+    }
+    if (c.twoCalls || c.dualRole) {
       const cand2Rgba = candidateOverBand(orig, c.candidate2.band, c.candidate2.color);
       const cand2Png = await encodePng(cand2Rgba, PW, PH);
       const cand2Rel = `${c.id.toLowerCase()}-candidate2.png`;
@@ -335,6 +437,17 @@ async function buildCase(c) {
       entry.candidate2File = cand2Rel;
       entry.candidate2W = PW; entry.candidate2H = PH;
       entry.candidate2Sha256 = sha256(cand2Png);
+      entry.candidate2Role = c.candidate2.role ?? 'clean';
+    }
+    if (c.threeWay) {
+      const cand3Rgba = candidateOverBand(orig, c.candidate3.band, c.candidate3.color);
+      const cand3Png = await encodePng(cand3Rgba, PW, PH);
+      const cand3Rel = `${c.id.toLowerCase()}-candidate3.png`;
+      outputs.set(join(OUT, cand3Rel), cand3Png);
+      entry.candidate3File = cand3Rel;
+      entry.candidate3W = PW; entry.candidate3H = PH;
+      entry.candidate3Sha256 = sha256(cand3Png);
+      entry.candidate3Role = c.candidate3.role ?? 'repair';
     }
   }
   if (c.kind === 'refuse' && c.candidateDims) {
@@ -383,6 +496,8 @@ async function buildCase(c) {
     entry.pageSha256 = sha256(notPng);
   }
   if (c.snapshot) entry.snapshot = c.snapshot;
+  if (c.snapshot2) entry.snapshot2 = c.snapshot2;
+  if (c.snapshot3) entry.snapshot3 = c.snapshot3;
   return entry;
 }
 
@@ -426,9 +541,13 @@ async function regenerateAll() {
       const candRgba = candidateOverBand(orig, c.candidate.band, c.candidate.color);
       const candPng = await encodePng(candRgba, PW, PH);
       again.set(join(OUT, entry.candidateFile), candPng);
-      if (c.twoCalls) {
+      if (c.twoCalls || c.dualRole) {
         const c2 = candidateOverBand(orig, c.candidate2.band, c.candidate2.color);
         again.set(join(OUT, entry.candidate2File), await encodePng(c2, PW, PH));
+      }
+      if (c.threeWay) {
+        const c3 = candidateOverBand(orig, c.candidate3.band, c.candidate3.color);
+        again.set(join(OUT, entry.candidate3File), await encodePng(c3, PW, PH));
       }
     }
     if (c.kind === 'refuse' && c.candidateDims) {
@@ -472,4 +591,4 @@ for (const [rel, buf] of outputs) {
 }
 writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log(`✓ مجموعة صورة العمل: ${CASE_COUNT} حالة / ${CALL_COUNT} نداءً — ${outputs.size} ملفاً + manifest`);
-console.log(`  ok=9 (WI-01..07,06b,16) · refuse=8 (WI-08..15)`);
+console.log(`  ok=13 (WI-01..07,06b,16,17,18,19,20) · refuse=8 (WI-08..15)`);

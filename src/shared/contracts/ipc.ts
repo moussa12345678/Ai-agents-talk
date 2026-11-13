@@ -28,6 +28,8 @@ import type {
   CleanupReviewResponse,
   CleanupRunRequest,
   CleanupRunResponse,
+  CleanupUndoRedoRequest,
+  CleanupUndoRedoResponse,
   CleanupWorkingImageRequest,
   CleanupWorkingImageResponse,
   MaskCreateRequest,
@@ -112,6 +114,9 @@ export const IPC = {
   cleanupReview: 'cleanup:review',
   cleanupRun: 'cleanup:run',
   cleanupWorkingImage: 'cleanup:working-image',
+  // STAGE 05 · PHASE 18 (تحكيم 18-8): قناتا التراجع/الإعادة — العائلة ثلاث عشرة
+  cleanupUndo: 'cleanup:undo',
+  cleanupRedo: 'cleanup:redo',
   maskCreate: 'mask:create',
   maskEdit: 'mask:edit',
   maskPreview: 'mask:preview',
@@ -400,6 +405,9 @@ export interface ZenithApi {
   cleanupReview(req: CleanupReviewRequest): Promise<CleanupReviewResponse>;
   cleanupRun(req: CleanupRunRequest): Promise<CleanupRunResponse>;
   cleanupWorkingImage(req: CleanupWorkingImageRequest): Promise<CleanupWorkingImageResponse>;
+  // PHASE 18 (تحكيم 18-8): وجه التراجع/الإعادة
+  cleanupUndo(req: CleanupUndoRedoRequest): Promise<CleanupUndoRedoResponse>;
+  cleanupRedo(req: CleanupUndoRedoRequest): Promise<CleanupUndoRedoResponse>;
   maskCreate(req: MaskCreateRequest): Promise<MaskCreateResponse>;
   maskEdit(req: MaskEditRequest): Promise<MaskEditResponse>;
   maskPreview(req: MaskDocumentTargetRequest): Promise<MaskPreviewResponse>;
