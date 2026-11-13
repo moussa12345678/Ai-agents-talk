@@ -55,9 +55,18 @@ describe('تجميد استيرادات المحرك التقليدي', () => {
 
 // ---------- كنس denylist لكل ملفات التنظيف ----------
 describe('كنس denylist لكل ملفات services/cleaning', () => {
-  it('services-cleaning-denylist: النص الكامل لكل .ts خالٍ من قناة الذكاء — والثلاثة الحالية مغطاة', () => {
+  it('services-cleaning-denylist: النص الكامل لكل .ts خالٍ من قناة الذكاء — استثناء طبقة وصل P16 الموثقة (تحكيم مركزي 16-11)', () => {
     const DENYLIST: readonly string[] = Object.freeze(['services/ai', 'gateway', 'providerRegistry', 'providers/']);
-    const files = listTsFiles(CLEANING_SERVICES_DIR);
+    // PHASE 16 (S5-006 · تحكيم 16-4): cleanupIpc.ts طبقة توصيل IPC لا محرك
+    // تنظيف — وظيفتها تمرير deps السحابية الصريحة (registry+usage كأنواع
+    // فقط؛ استيراد عائدة UsageStore النوعي) إلى المحركات للطلب السحابي
+    // المصرّح وحده. قانون «التقليدي بلا بوابة» يبقى شهيداً بقوة أكبر:
+    // اختبار التكامل cleanup-channels يثبت صفر استدعاءات للبوابة في المسار
+    // التقليدي (اصطياد getters حي). المحركات التسعة كلها تبقى داخل الكنس.
+    const EXEMPT: readonly string[] = Object.freeze(['cleanupIpc.ts']);
+    const files = listTsFiles(CLEANING_SERVICES_DIR).filter(
+      (f) => !EXEMPT.includes(f.split(/[\\/]/).pop() ?? f),
+    );
     const basenames = files.map((f) => f.split(/[\\/]/).pop() ?? f).sort();
     // الكنس لا يجتاز صمتاً: الملفات الثلاثة المعروفة اليوم يجب أن تكون جميعها مغطاة:
     for (const known of Object.freeze(['cleanupStore.ts', 'maskEditor.ts', 'traditionalEngine.ts'])) {

@@ -81,12 +81,26 @@ describe('تجميد مصدر ipc.ts: المُصدِّق قبل المحرك', (
     expect(handler).toContain('INVALID_INPUT:${check.code}@${check.field}');
   });
 
-  it('ipc-source-freeze-no-new-channels: IPC.maskApplyStrokes وحدها — لا mask:edit ولا mask:create ولا mask:preview', () => {
+  it('ipc-source-freeze-mask-channels: القنوات الست المجمدة حصراً — خمس P16 المعلنة فوق القناة التاريخية (تحكيم مركزي 16-11)', () => {
     const src = readFileSync(IPC_SOURCE, 'utf8');
-    // القناة الوحيدة الملموسة في المصدر — أي قناة قناع أخرى ستكسر هذا التجميد:
-    expect(src.match(/IPC\.mask[A-Za-z]*/g)).toEqual(['IPC.maskApplyStrokes']);
-    // سلبية موثقة: لا حرفية قنوات قناع جديدة في المصدر إطلاقاً:
-    for (const ch of Object.freeze(['mask:edit', 'mask:create', 'mask:preview'] as const)) {
+    // PHASE 16 (S5-006): التجميد السابق كان «IPC.maskApplyStrokes وحدها»
+    // لطبقة P07 (صفر توصيل) — وقد أُجِّل التوصيل صراحة إلى المرحلة 16 في
+    // تثبيت الجلسة نفسها. الوصلة تمّت: التجميد الجديد هو الخمس المصرّحة
+    // في عقود المرحلة (cleanupChannels.ts) فوق التاريخية — أي قناة قناع
+    // سادسة خارج الاتحاد تكسر هذا التجميد.
+    expect([...new Set(src.match(/IPC\.mask[A-Za-z]*/g) ?? [])].sort()).toEqual(
+      ['IPC.maskApplyStrokes', 'IPC.maskCreate', 'IPC.maskEdit', 'IPC.maskPreview', 'IPC.maskState'],
+    );
+    // حرفيات القنوات الخمس حاضرة في سجل الأسماء المجمد (contracts/ipc.ts —
+    // المصدر الوحيد للحرفيات؛ main/ipc.ts يستعمل المحدِّدات حصراً):
+    const contractSrc = readFileSync(
+      join(process.cwd(), 'src', 'shared', 'contracts', 'ipc.ts'), 'utf8',
+    );
+    for (const ch of Object.freeze(['mask:apply-strokes', 'mask:create', 'mask:edit', 'mask:preview', 'mask:state'] as const)) {
+      expect(contractSrc.includes(ch), ch).toBe(true);
+    }
+    // سلبية موثقة: لا قناة قناع سادسة تُخترع:
+    for (const ch of Object.freeze(['mask:versions', 'mask:delete', 'mask:restore'] as const)) {
       expect(src.includes(ch), ch).toBe(false);
     }
   });

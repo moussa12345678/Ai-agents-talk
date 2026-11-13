@@ -19,6 +19,45 @@ import { validateEffectStackV2 } from '@shared/typesetting/effectsContract';
 // رفض مصنَّف بصوت INVALID_INPUT:<code>@<field> قبل لمس المحرك (إغلاق ثغرة 1e10:
 // Number.isInteger(1e10)===true — فالسقف ≤12000 هو الفحص الحامل للحمل).
 import { validateMaskStrokesRequest } from '@shared/cleaning/maskStrokes';
+// STAGE 05 · PHASE 16 (S5-006 · تحكيم 16-3): مدققات عائلة التنظيف النقية +
+// المعالجات الخالية من Electron — التسجيل رقيق (تحقق ← فتح ← نداء ← إغلاق).
+import {
+  validateCleanupPageStateRequest,
+  validateCleanupCandidateImageRequest,
+  validateCleanupReviewRequest,
+  validateCleanupRunRequest,
+  validateCleanupWorkingImageRequest,
+  validateMaskCreateRequest,
+  validateMaskEditRequest,
+  validateMaskDocumentTargetRequest,
+  validateRepairPreviewRequest,
+  validateRepairRunRequest,
+} from '@shared/contracts/cleanupChannels';
+import type {
+  CleanupPageStateRequest,
+  CleanupCandidateImageRequest,
+  CleanupReviewRequest,
+  CleanupRunRequest,
+  CleanupWorkingImageRequest,
+  MaskCreateRequest,
+  MaskEditRequest,
+  MaskDocumentTargetRequest,
+  RepairPreviewRequest,
+  RepairRunRequest,
+} from '@shared/contracts/cleanupChannels';
+import {
+  handleCleanupPageState,
+  handleCleanupCandidateImage,
+  handleCleanupReview,
+  handleCleanupRun,
+  handleCleanupWorkingImage,
+  handleMaskCreate,
+  handleMaskEdit,
+  handleMaskPreview,
+  handleMaskState,
+  handleRepairPreview,
+  handleRepairRun,
+} from './services/cleaning/cleanupIpc';
 import { openAppDb, newId } from './db/database';
 import { ProjectService } from './services/projects/projectService';
 import { ImportService, SUPPORTED_ARCHIVE_EXTENSIONS } from './services/import/importService';
@@ -95,6 +134,22 @@ export class ZenithBackend {
   gateway: AiGateway;
   settings: SettingsService;
   usageStore = new InMemoryUsageStore();
+
+  /** PHASE 16 (S5-006): مسار مشروع من الخدمة — للمعالجات الرقيقة (dirPath
+   *  مصدر الحقيقة الوحيد؛ getMeta يرمي PROJECT_NOT_FOUND بنفسه عند الغياب). */
+  private projectDirOf(projectId: string): string {
+    const meta = this.projects.getMeta(projectId);
+    if (!meta) throw new Error(`PROJECT_NOT_FOUND:${projectId}`);
+    return meta.dirPath;
+  }
+
+  /** PHASE 16: تضييق الطلب بعد نجاح مدقق العقد — نقطة الرفض الوحيدة أعلاه */
+  private cleanupReq<T>(check: { ok: boolean; code?: string; field?: string; detail?: string }, req: unknown): T {
+    if (!check.ok) {
+      throw new Error(`INVALID_INPUT:${check.code}@${check.field}: ${check.detail}`);
+    }
+    return req as T;
+  }
   shaper: ShapingService | null = null;
   pipelineRuntime: PipelineRuntime;
   agent: ZenithAgent;
@@ -519,6 +574,96 @@ export class ZenithBackend {
       (_e, projectId: string, opts?: { limit?: number }) =>
         this.projects.listJobEvents(projectId, opts ?? {}),
     );
+
+    // ══════════════════════════════════════════════════════════════════════
+    // STAGE 05 · PHASE 16 (S5-006 · تحكيم 16-3): قنوات عائلة التنظيف الإحدى
+    // عشرة. النمط الرقيق الموحد: المدقق النقي من العقد المشترك أولاً (رفض
+    // مصنَّف INVALID_INPUT:<code>@<field> قبل أي فتح قاعدة — نمط P07-F07)،
+    // ثم فتح المشروع، ثم نداء المعالج الخالي من Electron (cleanupIpc —
+    // C06-§6)، ثم الإغلاق في finally. صفر منطق أعمال هنا.
+    // ══════════════════════════════════════════════════════════════════════
+    ipcMain.handle(IPC.cleanupPageState, (_e, req: unknown) => {
+      const r = this.cleanupReq<CleanupPageStateRequest>(validateCleanupPageStateRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return handleCleanupPageState(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.cleanupCandidateImage, (_e, req: unknown) => {
+      const r = this.cleanupReq<CleanupCandidateImageRequest>(validateCleanupCandidateImageRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return handleCleanupCandidateImage(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.cleanupReview, (_e, req: unknown) => {
+      const r = this.cleanupReq<CleanupReviewRequest>(validateCleanupReviewRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return handleCleanupReview(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.cleanupRun, async (_e, req: unknown) => {
+      const r = this.cleanupReq<CleanupRunRequest>(validateCleanupRunRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        // تحكيم 16-4: السحابي الصريح وحده يلمس البوابة (registry+usage من
+        // الخلفية) — التقليدي يصل المعالج بdeps السحابية دون تشغيلها قط.
+        return await handleCleanupRun(db, this.projectDirOf(r.projectId), r, {
+          registry: this.registry,
+          usage: this.usageStore,
+        });
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.cleanupWorkingImage, async (_e, req: unknown) => {
+      const r = this.cleanupReq<CleanupWorkingImageRequest>(validateCleanupWorkingImageRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return await handleCleanupWorkingImage(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.maskCreate, async (_e, req: unknown) => {
+      const r = this.cleanupReq<MaskCreateRequest>(validateMaskCreateRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return await handleMaskCreate(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.maskEdit, async (_e, req: unknown) => {
+      const r = this.cleanupReq<MaskEditRequest>(validateMaskEditRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return await handleMaskEdit(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.maskPreview, async (_e, req: unknown) => {
+      const r = this.cleanupReq<MaskDocumentTargetRequest>(validateMaskDocumentTargetRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return await handleMaskPreview(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.maskState, (_e, req: unknown) => {
+      const r = this.cleanupReq<MaskDocumentTargetRequest>(validateMaskDocumentTargetRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return handleMaskState(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.repairPreview, async (_e, req: unknown) => {
+      const r = this.cleanupReq<RepairPreviewRequest>(validateRepairPreviewRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return await handleRepairPreview(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
+    ipcMain.handle(IPC.repairRun, async (_e, req: unknown) => {
+      const r = this.cleanupReq<RepairRunRequest>(validateRepairRunRequest(req), req);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return await handleRepairRun(db, this.projectDirOf(r.projectId), r);
+      } finally { db.close(); }
+    });
 
     // الوكيل
     ipcMain.handle(IPC.agentCommand, async (_e, req) => {

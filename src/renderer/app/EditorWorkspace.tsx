@@ -20,6 +20,11 @@ import { FindReplacePanel } from '../editor/FindReplacePanel';
 // الأنابيب من job_events تصل مساحة التحرير عبر jobs:events — شقيق ثالث بنمط
 // FindReplacePanel (حالة محلية + منتقيات قراءة فقط + جسر Partial حارسي).
 import { ReviewListPanel } from '../editor/ReviewListPanel';
+// PHASE 16 (S5-006 · rows 17/18): لوحتا عائلة التنظيف — المراجعة (قبل/بعد +
+// قبول/رفض مثبّت) ومحرّر الأقنعة؛ شقيقان رابع وخامس بنمط FindReplacePanel
+// (حالة محلية + منتقيات قراءة فقط + جسر Partial حارسي — تحكيم 16-7).
+import { CleanupReviewPanel } from '../editor/CleanupReviewPanel';
+import { MaskEditorPanel } from '../editor/MaskEditorPanel';
 import { ensureBundledFonts } from '@renderer/fonts/fontLoader';
 import { isVisuallyNeutral } from '@shared/typesetting/effectsContract';
 
@@ -48,6 +53,9 @@ export function EditorWorkspace() {
   const [showFindReplace, setShowFindReplace] = useState(false);
   // P19-R3: تبديل قائمة مراجعة المحرر — حالة عرض محلية (بلا متجر) بنمط showFindReplace
   const [showReviewList, setShowReviewList] = useState(false);
+  // PHASE 16: تبديل لوحتي التنظيف — حالة عرض محلية (بلا متجر) بنمط showFindReplace
+  const [showCleanup, setShowCleanup] = useState(false);
+  const [showMaskEditor, setShowMaskEditor] = useState(false);
   const selectedFxBlock = useMemo(() => {
     if (!selectedLayerId || !currentProject || !currentPageId) return null;
     const block = textBlocks.find((b) => b.layerId === selectedLayerId);
@@ -135,6 +143,13 @@ export function EditorWorkspace() {
           <button data-testid="review-list-toggle" onClick={() => setShowReviewList((v) => !v)}>
             {t('editor.reviewList.toggle', locale)}
           </button>
+          {/* PHASE 16 (S5-006): زرا تبديل لوحتي التنظيف — النمط نفسه */}
+          <button data-testid="cleanup-toggle" onClick={() => setShowCleanup((v) => !v)}>
+            {t('editor.cleanup.toggle', locale)}
+          </button>
+          <button data-testid="mask-editor-toggle" onClick={() => setShowMaskEditor((v) => !v)}>
+            {t('editor.maskEditor.toggle', locale)}
+          </button>
           <span className="badge gray">{Math.round(zoom * 100)}%</span>
           {/* P17-R2 (قرار D7): حالة جسر المحرك + الخطوط — مفاتيح i18n المهبوطة من R1؛
               ثلاثة مفاتيح فقط (fxBridgeActive/fxPreviewFallback/fontsReady) — الحد الأدنى غير الكاسب */}
@@ -202,6 +217,9 @@ export function EditorWorkspace() {
         {showFindReplace && <FindReplacePanel onClose={() => setShowFindReplace(false)} />}
         {/* P19-R3: قائمة المراجعة بجوار اللوحة الشريكة تحت الشريط مباشرة — النمط نفسه */}
         {showReviewList && <ReviewListPanel onClose={() => setShowReviewList(false)} />}
+        {/* PHASE 16 (rows 17/18): لوحة مراجعة التنظيف بجوار إخوتها تحت الشريط */}
+        {showCleanup && <CleanupReviewPanel onClose={() => setShowCleanup(false)} />}
+        {showMaskEditor && <MaskEditorPanel onClose={() => setShowMaskEditor(false)} />}
         <div className="canvas-scroll" ref={scrollRef}>
           {page ? (
             <div
