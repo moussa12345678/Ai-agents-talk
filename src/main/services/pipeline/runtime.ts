@@ -6,6 +6,9 @@ import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-3أ · B01-7): عقد الإعدادات لعضو deps الاختياري (S08).
 import type { AppSettings, PipelineRunRequest } from '@shared/contracts/ipc';
 import { AiError } from '../ai/errors';
+// STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002 · D9-ب): كل قراءة AI-bound عبر
+// القارئ المحتوى الواحد — الرفض قبل البوابة (صفر شبكة/كلفة/صفوف استخدام عند الهروب).
+import { readImageRefContained } from '../ai/containedImage';
 // PHASE 14 (S5-005): decideInpaint/DEFAULT_INPAINT_BUDGET خرجتا من مرحلة cleanup
 // مع إطفاء كتابة work/clean — عقدهما الحي الآن engineDispatch.ts:310 خارج الأنبوب
 // (حارس سقف التكلفة لم يُقتل: القبض ما زال في p23-085 عبر تلك الواجهة، ومسار
@@ -242,11 +245,17 @@ export class PipelineRuntime {
         return;
       }
       case 'detection': {
+        // STAGE 06 · PHASE 02 (FR-T6-005 · L14): جذر المشروع من مصدر الحقيقة الوحيد
+        // (getMeta().dirPath — نمط ipc.ts projectDirOf) للقارئ المحتوى أدناه.
+        const projectRoot = projects.getMeta(req.projectId)?.dirPath;
+        // (سابقتا الشكل: run:97 بلا معرف وipc.ts:146 Error بمعرف — هنا مضموم للرسالة
+        // تشخيصاً مع بقاء AiError غير القابل لإعادة المحاولة — تحكيم V02-6/م1)
+        if (!projectRoot) throw new AiError('AI_PROVIDER_ERROR', `PROJECT_NOT_FOUND:${req.projectId}`, false);
         await withDb(async (_db, pageId) => {
           const page = this.deps.projects.getPageById(_db, pageId);
           if (page?.mode === 'editing') return; // إيقاف ترجمة صفحة منفردة (Mode A صفحة)
           if (!page) return;
-          const result = await gateway.call('detection', { image: { path: page.originalPath } }, { runId, signal: ctx.signal as AbortSignal });
+          const result = await gateway.call('detection', { image: await readImageRefContained(projectRoot, { path: page.originalPath }) }, { runId, signal: ctx.signal as AbortSignal });
           ctx.setProvider(result.providerId);
           const { db } = projects.openProject(req.projectId);
           try {
@@ -289,6 +298,9 @@ export class PipelineRuntime {
         return;
       }
       case 'ocr': {
+        // STAGE 06 · PHASE 02 (FR-T6-005 · L14): نفس القارئ المحتوى لمسار OCR
+        const projectRoot = projects.getMeta(req.projectId)?.dirPath;
+        if (!projectRoot) throw new AiError('AI_PROVIDER_ERROR', `PROJECT_NOT_FOUND:${req.projectId}`, false);
         await withDb(async (db, pageId) => {
           const page = projects.getPageById(db, pageId)!;
           if (page.mode === 'editing') return; // Mode A صفحة: لا OCR
@@ -297,7 +309,7 @@ export class PipelineRuntime {
           const result = await gateway.call(
             'ocr',
             {
-              image: { path: page.originalPath },
+              image: await readImageRefContained(projectRoot, { path: page.originalPath }),
               regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, language: r.language })),
             },
             { runId, signal: ctx.signal as AbortSignal },
@@ -702,6 +714,10 @@ export class PipelineRuntime {
         return;
       }
       case 'qc': {
+        // STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002): قراءة vision-qc كانت readFile
+        // خاماً بلا احتواء — الآن عبر القارئ المحتوى (الرفض قبل النداء بصفر شبكة)
+        const projectRoot = projects.getMeta(req.projectId)?.dirPath;
+        if (!projectRoot) throw new AiError('AI_PROVIDER_ERROR', `PROJECT_NOT_FOUND:${req.projectId}`, false);
         await withDb(async (db, pageId) => {
           const page = projects.getPageById(db, pageId)!;
           const blocks = projects.getTextBlocks(db, pageId);
@@ -737,7 +753,9 @@ export class PipelineRuntime {
               await gateway.call(
                 'vision-qc',
                 {
-                  image: { data: new Uint8Array(await (await import('node:fs')).promises.readFile(page.originalPath)), mimeType: 'image/png' },
+                  // (القراءة قبل حل القدرة مقصودة — فشل-مرئي L14 حتى في خطوة اختيارية:
+                  // الابتلاع الحصري لAI_CAPABILITY_MISSING عند :764 يبقى كما هو)
+                  image: await readImageRefContained(projectRoot, { path: page.originalPath }),
                   pageId,
                   regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, text: null })),
                 },

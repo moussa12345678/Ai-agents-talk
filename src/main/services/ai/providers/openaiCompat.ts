@@ -208,15 +208,23 @@ export function createOpenAiCompatProvider(cfg: RuntimeCfg, opts: OpenAiCompatOp
   };
 }
 
-/** يصغّر الصورة لأطول ضلع ≤ limit (نمط سياق بصري موثق) ويعيد PNG */
+/** يصغّر الصورة لأطول ضلع ≤ limit (نمط سياق بصري موثق) ويعيد PNG — بايتات فقط (L14) */
 async function normalizeImageForVision(
   img: { path?: string; data?: Uint8Array; mimeType?: string },
   limit: number,
 ): Promise<{ data: Uint8Array; mimeType: string }> {
+  // STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002 · D9-ب): المهايئ يستقبل بايتات
+  // فقط — المسار يُرفض فوراً (PATH_FORBIDDEN) حتى لو رافقه data؛ القراءة المحتواة
+  // مسؤولية المتصل عبر readImageRefContained قبل البوابة (صفر شبكة/كلفة عند الرفض).
+  if (img.path != null) {
+    throw new AiError('AI_PROVIDER_ERROR', 'PATH_FORBIDDEN:المهايئ يستقبل بايتات فقط — اقرأ الصورة عبر readImageRefContained عند المتصل (L14/FR-T6-005)', false);
+  }
+  if (!img.data) {
+    throw new AiError('AI_PROVIDER_ERROR', 'IMAGE_BYTES_MISSING:لا data — عقد الصورة مكسور', false);
+  }
   const sharpMod = await import('sharp');
   const sharp = sharpMod.default;
-  const input = img.data ? Buffer.from(img.data) : img.path!;
-  const buf = await sharp(input as never)
+  const buf = await sharp(Buffer.from(img.data))
     .resize({ width: limit, height: limit, fit: 'inside', withoutEnlargement: true })
     .png()
     .toBuffer();

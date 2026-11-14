@@ -11,6 +11,9 @@ import type BetterSqlite3 from 'better-sqlite3';
 import type { ParsedAgentCommand } from '@shared/contracts/ipc';
 import type { AiGateway } from '../ai/gateway';
 import { AiError } from '../ai/errors';
+// STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002 · D9-ب): كل قراءة AI-bound عبر
+// القارئ المحتوى الواحد — الرفض قبل البوابة (صفر شبكة/كلفة عند الهروب).
+import { readImageRefContained } from '../ai/containedImage';
 import { ShapingService } from '../typesetting/shaping';
 import { FontRegistry } from '../typesetting/fontRegistry';
 import { TextLayoutEngine } from '../typesetting/layout';
@@ -172,11 +175,16 @@ export class ZenithAgent {
         }
         try {
           const pages = this.scopePages(projectId, ctx, parsed.scope);
+          // STAGE 06 · PHASE 02 (FR-T6-005 · L14): جذر المشروع للقارئ المحتوى —
+          // من نفس getMeta المستدعى أعلاه لحرس الوضع (لا أسلاك جديدة).
+          const projectRoot = metaDetect?.dirPath;
+          // (شكل موحد مع حراس الأنبوب الثلاثة — معرف المشروع مضموم تشخيصاً: V02-6/م1)
+          if (!projectRoot) throw new AiError('AI_PROVIDER_ERROR', `PROJECT_NOT_FOUND:${projectId}`, false);
           for (const pageId of pages) {
             await this.withRetry('detect', async () => {
               const page = this.projects.getPageDb(projectId, pageId);
               if (!page || page.mode === 'editing') return; // Mode A صفحة: تخطي صامت موثق
-              const result = await this.gateway.call('detection', { image: { path: page.originalPath } }, { runId: `agent:${projectId}` });
+              const result = await this.gateway.call('detection', { image: await readImageRefContained(projectRoot, { path: page.originalPath }) }, { runId: `agent:${projectId}` });
               const { db } = this.projects.openProject(projectId);
               try {
                 for (const r of result.regions) {

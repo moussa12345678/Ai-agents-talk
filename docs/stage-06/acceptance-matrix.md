@@ -8,7 +8,7 @@
 | 2 | Baseline frozen | وسم + عدّ بطارية الأساس | `audit/repository-baseline.md` | **PASSED** (Phase 01: 173/2661+1skip مقيسة) |
 | 3 | Opening analysis wave (6 agents) | أرشيف الموجة الافتتاحية | `agents/phase-01-reports.md` | **PASSED** (Phase 01 — ستة وكلاء W1-A..F) |
 | 4 | Requirements frozen pre-implementation | وثيقة التجميد بالقوانين L1-L14 والمتطلبات الـ25 | `requirements-freeze.md` | **PASSED** (Phase 01) |
-| 5 | S5-002 residue CONTAINED (D9-ب) | انحدار أمني: خارج-الجذر/symlink/نسبي/مفقود + حارس grep معماري | اختبارات `egress-translation-pipeline-*` | NOT STARTED (FR-T6-005 · Phase 02) |
+| 5 | S5-002 residue CONTAINED (D9-ب) | انحدار أمني: خارج-الجذر/symlink/نسبي/مفقود + حارس grep معماري | اختبارات `egress-translation-pipeline-*` | **PASSED** (Phase 02 · تحكيم 02-1 + موجة تدقيق V02-1..6: 16 اختباراً — انحدار الأنبوب 4 + الوكيل 6 + الحارس 2 + PATH_FORBIDDEN 4 + تثبيت منقولب — البطارية 177/2677+1skip) |
 | 6 | Per-page failure isolation | فشل مزروع في صفحة K ⇒ إنهاء + N-1 سليمة | تكامل عزل الصفحات | NOT STARTED (FR-T6-001 · Phase 03) |
 | 7 | Crash resumability (idempotent steps) | SIGKILL حقيقي + استئناف ⇒ صفر ازدواج | اختبار انهيار-استئناف | NOT STARTED (FR-T6-002 · Phase 03) |
 | 8 | Live supervision (stop/skip/resume) | مزود بطيء + stop منتصفاً بدقة صفحة | اختبار إشراف | NOT STARTED (FR-T6-003 · Phase 04) |
@@ -37,7 +37,7 @@
 | 31 | Performance baseline (chapter runs) | وسائط مقيسة | `testing/performance` | NOT STARTED (Phase 19) |
 | 32 | Regression: stage-5 floors unbroken | الأصول30/الذهبية bitwise/الانحدار14 خضراء | CI + محلي | ACTIVE GUARD (كل فازة) |
 | 33 | Mock ≠ real discipline (memory included) | صدى mock لا يُحسب نجاحاً/تعلمّاً؛ وسم في كل تقرير | بطاقات الأمانة | ACTIVE RULE (من المرحلة 1) |
-| 34 | Zero open CRITICAL · zero unresolved HIGH (سجل S6) | تحليل نهائي | `audit/current-defects.md` | NOT STARTED (يُفتتح Phase 02 بالبذور) |
+| 34 | Zero open CRITICAL · zero unresolved HIGH (سجل S6) | تحليل نهائي | `audit/current-defects.md` | **ACTIVE** (افتُتح Phase 02: 24 صفاً — 12 HIGH مفتوحة كلها بفازة مستهدفة · 11 MEDIUM · S6-B CLOSED-02 · صفر CRITICAL) |
 | 35 | Windows CI + Linux CI at final head | عدّاءان على كل هبوط (D8) | أرقام التشغيل في الدفتر | ACTIVE from Phase 01 |
 | 36 | Independent final panel + final report + PR to main | لوحة V مستقلة تعيد الاشتقاق | تقرير المرحلة النهائي | NOT STARTED (Phase 22) |
 
