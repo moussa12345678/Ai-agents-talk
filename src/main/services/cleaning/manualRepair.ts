@@ -71,7 +71,9 @@ interface PageRow {
 interface RegionRow {
   id: string;
   pageId: string;
+  type: string | null;
   bbox: BBox;
+  polygon: number[][] | null;
   locked: number;
 }
 
@@ -130,12 +132,16 @@ function readPageRow(db: Database.Database, pageId: string): PageRow | null {
 
 function readRegionRow(db: Database.Database, regionId: string): RegionRow | null {
   const r = db
-    .prepare(`SELECT id, page_id, bbox, locked FROM regions WHERE id = ?`)
-    .get(regionId) as { id: string; page_id: string; bbox: string; locked: number } | undefined;
+    .prepare(`SELECT id, page_id, type, bbox, polygon, locked FROM regions WHERE id = ?`)
+    .get(regionId) as
+    | { id: string; page_id: string; type: string | null; bbox: string; polygon: string | null; locked: number }
+    | undefined;
   if (r === undefined) return null;
   let bbox: unknown;
+  let polygon: unknown = null;
   try {
     bbox = JSON.parse(r.bbox) as unknown;
+    if (r.polygon !== null) polygon = JSON.parse(r.polygon) as unknown;
   } catch {
     return null;
   }
@@ -148,7 +154,24 @@ function readRegionRow(db: Database.Database, regionId: string): RegionRow | nul
   ) {
     return null;
   }
-  return { id: r.id, pageId: r.page_id, bbox: bbox as BBox, locked: r.locked };
+  // S5-023: المضلع يُقرأ بنفس قانون textRemoval.ts:592-613 — الصف المشوّه
+  // البنية (مضلع غير مصفوفة/رؤوس ناقصة/لا نهائية) غير قابل للاستخدام
+  // كمنطقة ⇒ null (يُصنَّف REGION_NOT_FOUND من المنادي).
+  let poly: number[][] | null = null;
+  if (polygon !== null) {
+    if (!Array.isArray(polygon)) return null;
+    poly = [];
+    for (const v of polygon) {
+      if (!Array.isArray(v) || v.length < 2) return null;
+      const x = v[0];
+      const y = v[1];
+      if (typeof x !== 'number' || !Number.isFinite(x) || typeof y !== 'number' || !Number.isFinite(y)) {
+        return null;
+      }
+      poly.push([x, y]);
+    }
+  }
+  return { id: r.id, pageId: r.page_id, type: r.type, bbox: bbox as BBox, polygon: poly, locked: r.locked };
 }
 
 /**
@@ -447,9 +470,14 @@ export async function runManualRepair(
   if (page === null) throw new Error(`PAGE_NOT_FOUND:${params.pageId}`);
   const issue: ManualRepairIssue | null = validateRepairOps(params.ops, { width: page.width, height: page.height });
   if (issue !== null) throw new Error(`MANUAL_REPAIR_INVALID:${issue.code}@${issue.field}`);
+  // نطاق المنطقة يُقرأ مرة واحدة هنا (الصف الحامل للهندسة كاملة) — تُعاد
+  // قراءته وقت التنفيذ للبوابة الدلالية أدناه (TOCTOU)، لكن اللقطة (3)
+  // تحتاج bbox/polygon/locked/type من هذه القراءة الأولى.
+  let scopeRegionRow: RegionRow | null = null;
   if (params.regionId !== undefined && params.regionId !== null) {
     const rr = readRegionRow(db, params.regionId);
     if (rr === null || rr.pageId !== params.pageId) throw new Error(`REGION_NOT_FOUND:${params.regionId}`);
+    scopeRegionRow = rr;
   }
 
   // ---- (2) أصول الرقع: كتابة-مرة قبل إنشاء المهمة ----
@@ -476,10 +504,28 @@ export async function runManualRepair(
   }
 
   // ---- (3) لقطة الطلب (15-2: العمليات الكاملة في request) ----
+  // S5-023 (إغلاق المرحلة 21): لقطة نطاق المنطقة تحمل الهندسة كاملة — مرآة
+  // بناة لقطات TR/BC/BG (textRemoval.ts buildRequestSnapshot حرفياً): bbox
+  // خاماً كما كُتب (يُقرَّب عند الاستهلاك — قانون P10-12 في composition.ts)،
+  // المضلع مقرَّب الرؤوس عند الكتابة، locked منطقياً. بدونها بوابة 9 في
+  // runCompositionAccept ترى snapBox=null ⇒ boxEqual=false ⇒ رفض
+  // REGION_CHANGED_AT_ACCEPT غير مشروط — إصلاح إصلاح نطاق-منطقة كان
+  // مستحيلاً عبر الباب الأمامي الحارس (defect ledger S5-023). نطاق الصفحة
+  // (regionId معدوم) لا يحمل الحقول: البوابة 9 نفسها تُتخطى (لا تغيير سلوك).
   const request: Record<string, unknown> = {
     ...(params.requestMeta ?? {}),
     zone: params.regionId != null ? 'region' : 'page',
     regionId: params.regionId ?? null,
+    regionType: scopeRegionRow !== null ? scopeRegionRow.type : null,
+    bbox:
+      scopeRegionRow !== null
+        ? { x: scopeRegionRow.bbox.x, y: scopeRegionRow.bbox.y, w: scopeRegionRow.bbox.w, h: scopeRegionRow.bbox.h }
+        : null,
+    polygon:
+      scopeRegionRow !== null && scopeRegionRow.polygon !== null
+        ? scopeRegionRow.polygon.map((p) => [Math.round(p[0]!), Math.round(p[1]!)])
+        : null,
+    locked: scopeRegionRow !== null ? scopeRegionRow.locked === 1 : null,
     ops: params.ops,
     opsDigest: repairOpsDigestInput(params.ops),
     bounds: {
