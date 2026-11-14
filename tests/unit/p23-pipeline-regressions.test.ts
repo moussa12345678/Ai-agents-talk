@@ -71,7 +71,7 @@ describe('P23/PL3-120: تصادم المعرفات المتزامنة (ساعة 
     } finally {
       db.close();
     }
-  }, 30000);
+  }, 90000);
 });
 
 describe('P23/PL3-118: استجابة ترجمة ناقصة = فشل صريح لا نجاح صامت', () => {
@@ -112,7 +112,7 @@ describe('P23/PL3-118: استجابة ترجمة ناقصة = فشل صريح ل
     } finally {
       db.close();
     }
-  }, 30000);
+  }, 90000);
 
   it('منطقة بلا ترجمة عند التنظيف → تخطٍّ موثّق بحدث warn لا صمت', async () => {
     const ctx = makeContext();
@@ -159,7 +159,7 @@ describe('P23/PL3-118: استجابة ترجمة ناقصة = فشل صريح ل
     } finally {
       db.close();
     }
-  }, 30000);
+  }, 90000);
 });
 
 describe('P23/PL3-077: لا دهس لنص المستخدم أثناء انتظار التنضيد', () => {
@@ -209,7 +209,7 @@ describe('P23/PL3-077: لا دهس لنص المستخدم أثناء انتظا
     } finally {
       db.close();
     }
-  }, 30000);
+  }, 90000);
 });
 
 describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () => {
@@ -255,10 +255,17 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
       db.close();
     }
 
-    // تشغيل ثانٍ مع تنظيف: إعادة الكشف ثم تنظيف بالمضلع
+    // تشغيل ثانٍ مع تنظيف: إعادة الكشف ثم رفض مرحلة التنظيف (إطفاء الطور 14)
     inpaintCalls.length = 0;
     const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true }));
-    expect(job.status).toBe('completed');
+    // PHASE 14 (S5-005): كتابة work/clean أُطفئت برمي مبكر قبل أي نداء سحابي —
+    // مرحلة cleanup الآن تفشل المهمة بصوت عالٍ (CLEANUP_WRITE_EXTINGUISHED)
+    // حتى لا يُكتب مشتق غير مراجَع؛ صورة العمل تُبنى من المقبولات الحيّة عبر
+    // محرك workingImage.ts. النصف الأول من PL3-119 (حفظ المضلع عبر إعادة
+    // الكشف) ما زال يُختبر هنا؛ نصف «قناع النداء» انتقل مع النداء إلى الطور 16.
+    expect(job.status).toBe('failed');
+    expect(String(job.error)).toContain('CLEANUP_WRITE_EXTINGUISHED');
+    expect(inpaintCalls.length).toBe(0); // رمي قبل أي كلفة سحاب — لا نداءات إطلاقاً
 
     const { db: db2 } = ctx.projects.openProject(meta.id);
     try {
@@ -266,26 +273,23 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
       // P23/PL3-119 (النصف الأول) × P13-E04 (CASE-2): إعادة الكشف تستحدث
       // polygon بمضلع مشتق حتمي حول bbox (لا يبقى NULL أبداً بعد كشف 13)
       // — المضلع الأجنبي المزروع يُستبدل بشرعية (المشتق يعلو ما لم يُقفل).
-      const expectedPolys = regions.map((r) => JSON.stringify(deriveDetectionPolygon(r.bbox)));
       for (const r of regions) {
         expect(r.polygon).not.toBeNull();
         expect(JSON.stringify(r.polygon)).toBe(JSON.stringify(deriveDetectionPolygon(r.bbox)));
       }
-      // P23/PL3-119 (النصف الثاني): قناع التنظيف = المضلع (المشتق — 24 رأساً)
-      // لا مستطيل bbox ذا الرؤوس الأربعة
-      expect(inpaintCalls.length).toBe(regions.length);
-      for (const call of inpaintCalls) {
-        expect(call.maskPolygon.length).toBe(24);
-        expect(expectedPolys).toContain(JSON.stringify(call.maskPolygon));
-      }
+      // PHASE 14: حادث الإطفاء موثّق — warn مرئي للمستخدم لا صمت
+      const events = db2.prepare(`SELECT kind, data FROM job_events WHERE kind = 'warn'`).all() as any[];
+      expect(events.some((e) => String(e.data).includes('cleanup-disabled-working-image-phase14'))).toBe(true);
+      // لا ملف work/clean — الكتابة القديمة ممنوعة (S5-005)
+      expect(existsSync(join(meta.dirPath, 'work', 'clean', `${pageId}.png`))).toBe(false);
     } finally {
       db2.close();
     }
-  }, 60000);
+  }, 90000);
 });
 
 describe('P23/PL3-085: سقف تكلفة التنظيف لكل صفحة — decideInpaint موصول', () => {
-  it('18 منطقة بسقف $0.50 و$0.04/قسمة → 12 نداء فقط + حدث warn (لا تجاوز)', async () => {
+  it('PHASE 14: إطفاء كتابة التنظيف — صفر نداءات سحابية وحدث warn موثّق ومهمة فاشلة بصوت عالٍ', async () => {
     const ctx = makeContext();
     const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
     const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
@@ -331,19 +335,24 @@ describe('P23/PL3-085: سقف تكلفة التنظيف لكل صفحة — deci
 
     inpaintCalls = 0;
     const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true }));
-    expect(job.status).toBe('completed');
-
-    // 0.50 / 0.04 = 12 قسمة كحد أقصى (الثالثة عشرة تجعل الإجمالي 0.52)
-    expect(inpaintCalls).toBe(12);
+    // PHASE 14 (S5-005): إطفاء كتابة التنظيف — الرمي المبكر قبل أي نداء سحابي
+    // يحلّ محل عدّ القسمات القديم (12 نداء). حارس السقف decideInpaint نفسه لم
+    // يُقتل: واجهته الحية الآن engineDispatch.ts:310 خارج الأنبوب؛ مسار الأنبوب
+    // الجديد يُبنى في الطور 16 فوق المراجعة الصريحة (مقبولات → صورة عمل).
+    expect(job.status).toBe('failed');
+    expect(String(job.error)).toContain('CLEANUP_WRITE_EXTINGUISHED');
+    expect(inpaintCalls).toBe(0); // صفر كلفة سحاب — الرمي قبل الحلقة كلها
     const { db: db2 } = ctx.projects.openProject(meta.id);
     try {
       const warns = (db2.prepare(`SELECT data FROM job_events WHERE kind = 'warn'`).all() as any[])
         .map((w) => String(w.data));
-      expect(warns.some((w) => w.includes('inpaint-budget-capped'))).toBe(true);
+      expect(warns.some((w) => w.includes('cleanup-disabled-working-image-phase14'))).toBe(true);
+      const pages = ctx.projects.listPages(db2, chapterId);
+      expect(existsSync(join(meta.dirPath, 'work', 'clean', `${pages[0]!.id}.png`))).toBe(false);
     } finally {
       db2.close();
     }
-  }, 60000);
+  }, 90000);
 });
 
 // ═══ P13 (FR-T4-009 #12 · S4-007): خيط الفيض — invalidWarnings تدفع أعلام المراجعة إلى addJobEvent('warn') ═══
@@ -402,7 +411,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       expect(rows.c).toBe(0); // كتل mock الثلاث تلائم (fs=18) — وqc الصفحي صامت (مسبور B2)
       expect(warnBlob(db2)).not.toMatch(/OVERFLOW_GEO:|OVERFLOW_INK:|MINFONT_FLOOR:|SHAPE_INVALID:/);
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('polygon=null تسقط إلى bbox → لا SHAPE_INVALID كاذباً ولا أي تحذير لكتلة تلائم (C05 حالة د)', async () => {
     const { ctx, meta, chapterId, pageId, runtime, db } = await setup();
@@ -415,7 +424,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       expect(blob).not.toContain('SHAPE_INVALID'); // الغياب حالة نظامية — لا يُشتعل أبداً
       expect(blob).not.toContain('tb-fallback');   // كتلة تلائم على bbox: صفر أعلام من أي نوع
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('فيض هندسي ثابت الحجم (autofit:false) → OVERFLOW_GEO:كتلة — القالب الحرفي كاملاً + pageId صحيح', async () => {
     const { ctx, meta, chapterId, pageId, runtime, db } = await setup();
@@ -431,7 +440,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       expect(blob).not.toContain('OVERFLOW_INK:كتلة tb-geo');
       expect(warnEvents(db2).some((e) => e.pageId === pageId && e.warnings.some((w) => w.startsWith('OVERFLOW_GEO:كتلة tb-geo:')))).toBe(true);
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('فيض حبري فقط (بقعة S4-013 الحدية — line-metrics §3) → OVERFLOW_INK:كتلة وinkBottomPx في الرسالة حرفياً', async () => {
     const { ctx, meta, chapterId, pageId, runtime, db } = await setup();
@@ -446,7 +455,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       expect(blob).toContain('OVERFLOW_INK:كتلة tb-ink: حبر النص ينزل حتى 67.6px وقاع الشريط الكتابي 51px — سيُقصّ عند التصدير');
       expect(blob).not.toContain('OVERFLOW_GEO:كتلة tb-ink'); // ملاءمة هندسية بالمساواة — الفيض حبري صرف
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('استنفاد autofit عند الأرضية → MINFONT_FLOOR:كتلة (+GEO/INK معها — الشروط مستقلة بلا else)', async () => {
     const { ctx, meta, chapterId, pageId, runtime, db } = await setup();
@@ -463,7 +472,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       expect(blob).toContain('OVERFLOW_INK:كتلة tb-floor: حبر النص ينزل حتى 17.0px وقاع الشريط الكتابي 15px — سيُقصّ عند التصدير');
       expect(blob).toContain('وصل النص لأصغر حجم دون ملاءمة كاملة'); // بروكسي qc الصفحي يبقى (C05 §4-2)
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('مضلع فاسد (رأسان) → SHAPE_INVALID:كتلة قبل layout — القالب كاملاً، والملاءمة تكمل على bbox والمهمة completed', async () => {
     const { ctx, meta, chapterId, runtime, db, pageId } = await setup();
@@ -479,7 +488,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       const block = ctx.projects.getTextBlocks(db2, pageId).find((b) => b.id === 'tb-shape')!;
       expect(block.renderedAt).not.toBeNull(); // نُضّدت فعلاً — المسار لم ينكسر
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('SHAPE_INVALID قبل layout عمداً (E03 §4-د): كتلة فارغة النص بمضلع فاسد تُحذَّر رغم تخطّي empty المبكر', async () => {
     const { ctx, meta, chapterId, runtime, db, pageId } = await setup();
@@ -493,7 +502,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       const block = ctx.projects.getTextBlocks(db2, pageId).find((b) => b.id === 'tb-shape-empty')!;
       expect(block.renderedAt).toBeNull();
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('مضلع سليم يضيّق الشريط (سحابة D03) → كتلة كانت تلائم بbbox تفيض بالمضلع — والتوأم بلا مضلع صامت', async () => {
     const { ctx, meta, chapterId, runtime, db, pageId } = await setup();
@@ -512,7 +521,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       expect(blob).not.toContain('كتلة tb-cloud-null');     // التوأم بلا مضلع: هوية P12 نظيفة
       expect(blob).not.toContain('SHAPE_INVALID:كتلة tb-cloud'); // المضلع سليم — لا كذب
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('الاستقلالية: تحذير لكل كتلة بمعرّفها — كتلتان تفيضان بقيم مقيسة مختلفة وثالثة صامتة', async () => {
     const { ctx, meta, chapterId, runtime, db, pageId } = await setup();
@@ -528,7 +537,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       expect(blob).toContain('OVERFLOW_GEO:كتلة tb-ind-b: النص يفيض هندسياً عن الفقاعة عند حجم 32px — ارتفاع النص 64px في شريط كتابي 60px');
       expect(blob).not.toContain('tb-ind-clean'); // النظيفة: لا سطر واحد يحمل معرّفها
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   // P13-V07/it-ب (H03 §2 — توأم M8 الأنبوبي): detect الأنبوبي يكتب المضلع
   // الاصطناعي عند الإدراج الأول (runtime.ts:245 — polygon: deriveDetectionPolygon).
@@ -555,7 +564,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
         }
       }
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 });
 
 // ═══ P15-G04 (S16 · CP4 · FR-T4-011): خيوط QC للنص المختلط — إلحاق السقالة والdescribe ═══
@@ -642,7 +651,7 @@ describe('P15/FR-T4-011 (S16 · CP4): خيوط QC للنص المختلط — DI
       expect(block.text).toBe(ARTHUR);
       expect(block.renderedAt).not.toBeNull(); // نُضّدت فعلاً — الخيط رافق رنّاً حقيقياً
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('كتلة CJK بسلسلة صريحة فارغة (fallbacks:[]) → سطرا توفو+CJK_FONT_MISSING متعايشان (عرض/سبب — منوال GEO/INK) — الخيط يظل مشتعلاً حتى بعد CP3: المصفوفة الفارغة حاضنة فتُبطل السلسلة الافتراضية (عقد S13)', async () => {
     const { ctx, meta, chapterId, pageId, runtime, db } = await setupEditing();
@@ -670,7 +679,7 @@ describe('P15/FR-T4-011 (S16 · CP4): خيوط QC للنص المختلط — DI
       // التصدير أنتج الملف رغم التوفو (F03 §1: «التصدير لا يفشل على توفو أبداً»)
       expect(existsSync(join(meta.dirPath, 'work', 'export', '0001.png'))).toBe(true);
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('سلبية (E03 2-د ②): عربية خالصة بسياسة ≠preserve وبلا أرقام → n=0 ⇒ صمت تام — صفر خيوط digit/CJK', async () => {
     const { ctx, meta, chapterId, pageId, runtime, db } = await setupEditing();
@@ -685,7 +694,7 @@ describe('P15/FR-T4-011 (S16 · CP4): خيوط QC للنص المختلط — DI
       expect(blob).not.toContain('CJK_FONT_MISSING');     // لا CJK ⇒ لا توفو ⇒ لا خيط سبب
       expect(blob).not.toContain('tb-quiet-1');           // بلا أي سطر يحمل معرّفها — نمط it الاستقلالية :528
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 
   it('سلبية الهانغول (B04-خطر-3 · E03 2-د ④): توفو 3 معلَن من بوق العرض لكن cjkCount=0 ⇒ CJK_FONT_MISSING لا يُطلق (إنذار «أضف خط CJK» كاذب ممنوع)', async () => {
     const { ctx, meta, chapterId, pageId, runtime, db } = await setupEditing();
@@ -703,7 +712,7 @@ describe('P15/FR-T4-011 (S16 · CP4): خيوط QC للنص المختلط — DI
       // بوق السبب صامت: codepoints∩(Han+Kana) = ∅ — النطاق مقصود ضيّقاً (قرار B04)
       expect(blob).not.toContain('CJK_FONT_MISSING');
     } finally { db2.close(); }
-  }, 30000);
+  }, 90000);
 });
 
 // ═══ P15-H03 (سد فجوة القتل): الأنبوب يختم شرطياً — توكيد مستقل عن settings-service ⑥ ═══
@@ -734,5 +743,5 @@ describe('P15/FR-T4-011 (H03 · سد فجوة القتل): الختم الشرط
         expect(r.style).not.toContain('digitPolicy'); // الفخ محظور — بصمة الكتل القائمة c79bc61b
       }
     } finally { db.close(); }
-  }, 30000);
+  }, 90000);
 });

@@ -1,0 +1,493 @@
+{
+  "version": 1,
+  "generatedAt": "P15 fixed-stamp (deterministic — no live clock)",
+  "sharpVersion": "0.35.5",
+  "vipsVersion": "8.18.7",
+  "contract": {
+    "manualRepairEngineVersion": 1,
+    "repairOpsVersion": "rops:v1"
+  },
+  "caseCount": 8,
+  "opCount": 13,
+  "toolCensus": {
+    "repair-brush": 3,
+    "clone": 3,
+    "mask-eraser": 1,
+    "local-fill": 3,
+    "region-restore": 1,
+    "patch-replacement": 1,
+    "color-sampling": 1
+  },
+  "cases": [
+    {
+      "caseId": "MR-01",
+      "pagePng": "mr-01-page.png",
+      "pageSha256": "2158572eb19d03122edcaa17e2fd1a06d8004ae112a19383d5a06b46c76b5588",
+      "referencePng": "mr-01-reference.png",
+      "referenceSha256": "fba5ac169cadc7532495097457100383728df6ebf03233d19e3e8c259b4defb6",
+      "width": 480,
+      "height": 640,
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "ops": [
+        {
+          "v": 1,
+          "tool": "repair-brush",
+          "params": {
+            "strokes": [
+              {
+                "tool": "brush",
+                "points": [
+                  {
+                    "x": 122,
+                    "y": 160
+                  }
+                ],
+                "radius": 8
+              }
+            ],
+            "fill": {
+              "kind": "color",
+              "color": {
+                "r": 200,
+                "g": 200,
+                "b": 200
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "opsApplied": 1,
+        "affectedPx": 197,
+        "route": "applied"
+      },
+      "notes": "repair-brush color fill over the red block: single-point brush stroke disc r=8 at (122,160); lattice count dx^2+dy^2<=64 gives 17+2*(15+15+15+13+13+11+7+1)=197; solid-fill affectedPx = countMaskPixels = 197."
+    },
+    {
+      "caseId": "MR-02",
+      "pagePng": "mr-02-page.png",
+      "pageSha256": "b6bb4b0de80d743f7aa0eef6cbf10b31189eb9ada2d674be7af954b36bfae88a",
+      "referencePng": "mr-02-reference.png",
+      "referenceSha256": "aba2d5d8eb960cc97802584d7899cbfb83ab36e4515894f2ae5cd0400edc6d1e",
+      "width": 480,
+      "height": 640,
+      "background": {
+        "kind": "linear-gradient",
+        "x1": 0,
+        "y1": 0,
+        "x2": 480,
+        "y2": 640,
+        "from": "#9aa5b1",
+        "to": "#e8edf2"
+      },
+      "ops": [
+        {
+          "v": 1,
+          "tool": "clone",
+          "params": {
+            "srcBox": {
+              "x": 60,
+              "y": 100,
+              "w": 40,
+              "h": 30
+            },
+            "dstX": 300,
+            "dstY": 380
+          }
+        }
+      ],
+      "expect": {
+        "opsApplied": 1,
+        "affectedPx": 1200,
+        "route": "applied"
+      },
+      "notes": "clone-stamp copies clean gradient area (60,100,40x30) over the dark block at (300,380); clone-stamp meta.affectedPx = srcBox.w*srcBox.h = 40*30 = 1200 by definition."
+    },
+    {
+      "caseId": "MR-03",
+      "pagePng": "mr-03-page.png",
+      "pageSha256": "8032828bf97968651d2f3530991fadb4f06fe99047cea95dd0f8e0dd94d6f868",
+      "referencePng": "mr-03-reference.png",
+      "referenceSha256": "2c7855f5121c88c06859fb9db0e3f0d0f12ce31cdb149de9759a573f530ed48b",
+      "width": 480,
+      "height": 640,
+      "background": {
+        "kind": "flat",
+        "color": "#d8d2c8"
+      },
+      "ops": [
+        {
+          "v": 1,
+          "tool": "clone",
+          "params": {
+            "srcBox": {
+              "x": 60,
+              "y": 150,
+              "w": 36,
+              "h": 24
+            },
+            "dstX": 250,
+            "dstY": 150
+          }
+        },
+        {
+          "v": 1,
+          "tool": "mask-eraser",
+          "params": {
+            "strokes": [
+              {
+                "tool": "brush",
+                "points": [
+                  {
+                    "x": 268,
+                    "y": 162
+                  }
+                ],
+                "radius": 6
+              }
+            ],
+            "featherRadius": 0
+          }
+        }
+      ],
+      "expect": {
+        "opsApplied": 2,
+        "affectedPx": 977,
+        "route": "applied"
+      },
+      "notes": "clone (864 = 36*24) then mask-eraser with a single-point brush disc r=6 at (268,162) inside the cloned zone: masked-blend restores ANCHORED-BASE pixels there (the red artifact re-appears — restore semantics read the fold base, not the clean reference); disc count 13+2*(11+11+11+9+7+1)=113; total 864+113=977."
+    },
+    {
+      "caseId": "MR-04",
+      "pagePng": "mr-04-page.png",
+      "pageSha256": "2281773e95881604ed79f948866aa8a150ec6744455111496fdc8053895b8027",
+      "referencePng": "mr-04-reference.png",
+      "referenceSha256": "824a6520f2424aff023e38ac256169862b19567007a94ee43b3d7a50634cd766",
+      "width": 480,
+      "height": 640,
+      "background": {
+        "kind": "flat",
+        "color": "#cfcfcf"
+      },
+      "ops": [
+        {
+          "v": 1,
+          "tool": "local-fill",
+          "params": {
+            "strokes": [
+              {
+                "tool": "polygon",
+                "points": [],
+                "radius": 1,
+                "polygon": [
+                  [
+                    100,
+                    100
+                  ],
+                  [
+                    160,
+                    100
+                  ],
+                  [
+                    100,
+                    160
+                  ]
+                ]
+              }
+            ],
+            "fill": {
+              "kind": "color",
+              "color": {
+                "r": 210,
+                "g": 210,
+                "b": 210
+              }
+            }
+          }
+        },
+        {
+          "v": 1,
+          "tool": "local-fill",
+          "params": {
+            "strokes": [
+              {
+                "tool": "rect",
+                "points": [],
+                "radius": 1,
+                "box": {
+                  "x": 200,
+                  "y": 300,
+                  "w": 25,
+                  "h": 14
+                }
+              }
+            ],
+            "fill": {
+              "kind": "sample",
+              "sample": {
+                "x": 12,
+                "y": 12
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "opsApplied": 2,
+        "affectedPx": 2240,
+        "route": "applied"
+      },
+      "notes": "local-fill #1: polygon stroke over right triangle [[100,100],[160,100],[100,160]] — even-odd scanline at yc=y+0.5, crossings [100, 259.5-y], row width round(259.5-y)-100+1 = 61-(y-100) for y=100..159, sum = (61+2)*60/2 = 1890. local-fill #2: rect stroke 25x14 = 350 (integer box: [floor,ceil) exact) filled by sampled-fill from (12,12); sampled-fill affectedPx = countMaskPixels = 350. Total 1890+350=2240."
+    },
+    {
+      "caseId": "MR-05",
+      "pagePng": "mr-05-page.png",
+      "pageSha256": "bdd31669b8f2839f949524ed7ef75501d7c92f65723ae7c105cf9ca745c237fd",
+      "referencePng": "mr-05-reference.png",
+      "referenceSha256": "ad977e7cc914439077d88f8fc74ad8453065bcb4cf97c4607c1cbed11174d58a",
+      "width": 480,
+      "height": 640,
+      "background": {
+        "kind": "linear-gradient",
+        "x1": 0,
+        "y1": 640,
+        "x2": 480,
+        "y2": 0,
+        "from": "#8fa3b8",
+        "to": "#eef2f6"
+      },
+      "ops": [
+        {
+          "v": 1,
+          "tool": "region-restore",
+          "params": {
+            "strokes": [
+              {
+                "tool": "rect",
+                "points": [],
+                "radius": 1,
+                "box": {
+                  "x": 150,
+                  "y": 250,
+                  "w": 30,
+                  "h": 20
+                }
+              },
+              {
+                "tool": "rect",
+                "points": [],
+                "radius": 1,
+                "box": {
+                  "x": 300,
+                  "y": 400,
+                  "w": 16,
+                  "h": 12
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "opsApplied": 1,
+        "affectedPx": 792,
+        "route": "applied"
+      },
+      "notes": "region-restore with two rect strokes (30x20 + 16x12): masked-blend from the anchored original — first op of the chain so pixels are restored to themselves (no visual change), yet affectedPx = countMaskPixels = 600+192 = 792; featherRadius omitted (undefined branch of the validator)."
+    },
+    {
+      "caseId": "MR-06",
+      "pagePng": "mr-06-page.png",
+      "pageSha256": "5929cd671d4e36bb235e7ac2055b498dcb64da5964f0ce12a3de241063f7501d",
+      "referencePng": "mr-06-reference.png",
+      "referenceSha256": "fba5ac169cadc7532495097457100383728df6ebf03233d19e3e8c259b4defb6",
+      "width": 480,
+      "height": 640,
+      "background": {
+        "kind": "flat",
+        "color": "#c8c8c8"
+      },
+      "ops": [
+        {
+          "v": 1,
+          "tool": "patch-replacement",
+          "params": {
+            "patches": [
+              {
+                "patchAssetId": "mr-06-patch-a",
+                "left": 220,
+                "top": 140
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "opsApplied": 1,
+        "affectedPx": 9,
+        "route": "applied"
+      },
+      "notes": "patch-replacement with a single 3x3 patch asset pasted at (220,140) inside the gray block: patch meta.affectedPx = sum of decoded patch dims = 3*3 = 9 (asset dims, not page region).",
+      "patchAssets": [
+        {
+          "patchAssetId": "mr-06-patch-a",
+          "png": "mr-06-patch-a.png",
+          "width": 3,
+          "height": 3,
+          "sha256": "25e7d9023b0c47d7fd765e9a8e9dec5da7afe9894535ba29e699c2ebd404d525"
+        }
+      ]
+    },
+    {
+      "caseId": "MR-07",
+      "pagePng": "mr-07-page.png",
+      "pageSha256": "0a13fac49f5434f85f36257e6a195910a20b685dbde4b1ebf29445c9b4270bd4",
+      "referencePng": "mr-07-reference.png",
+      "referenceSha256": "824a6520f2424aff023e38ac256169862b19567007a94ee43b3d7a50634cd766",
+      "width": 480,
+      "height": 640,
+      "background": {
+        "kind": "flat",
+        "color": "#cfcfcf"
+      },
+      "ops": [
+        {
+          "v": 1,
+          "tool": "repair-brush",
+          "params": {
+            "strokes": [
+              {
+                "tool": "brush",
+                "points": [
+                  {
+                    "x": 150,
+                    "y": 200
+                  }
+                ],
+                "radius": 8
+              }
+            ],
+            "fill": {
+              "kind": "color",
+              "color": {
+                "r": 90,
+                "g": 90,
+                "b": 90
+              }
+            }
+          }
+        },
+        {
+          "v": 1,
+          "tool": "clone",
+          "params": {
+            "srcBox": {
+              "x": 142,
+              "y": 192,
+              "w": 16,
+              "h": 16
+            },
+            "dstX": 300,
+            "dstY": 380
+          }
+        }
+      ],
+      "expect": {
+        "opsApplied": 2,
+        "affectedPx": 453,
+        "route": "applied"
+      },
+      "notes": "15-3 chaining law: op1 repair-brush fills a dark disc r=8 at (150,200) (197 px, same lattice count as MR-01); op2 clone has srcBox (142,192,16x16) covering the just-brushed disc and pastes at (300,380) over the red block — the clone source MUST observe the post-brush canvas (single canvas, left-to-right fold, no re-decode); clone affectedPx = 16*16 = 256; total 197+256=453."
+    },
+    {
+      "caseId": "MR-08",
+      "pagePng": "mr-08-page.png",
+      "pageSha256": "5dea326ec79ad9685c1ff40f72096f2257f36f2740d7f847fbf42a3bfd7d5a55",
+      "referencePng": "mr-08-reference.png",
+      "referenceSha256": "fe48afb8f7fe5a92ea9497e8f43e07f35db4d49b70911398c3764ef7b45c84af",
+      "width": 480,
+      "height": 640,
+      "background": {
+        "kind": "flat",
+        "color": "#dcdcdc"
+      },
+      "ops": [
+        {
+          "v": 1,
+          "tool": "color-sampling",
+          "params": {
+            "sample": {
+              "x": 50,
+              "y": 60
+            }
+          }
+        },
+        {
+          "v": 1,
+          "tool": "repair-brush",
+          "params": {
+            "strokes": [
+              {
+                "tool": "brush",
+                "points": [],
+                "radius": 4
+              }
+            ],
+            "fill": {
+              "kind": "color",
+              "color": {
+                "r": 1,
+                "g": 2,
+                "b": 3
+              }
+            }
+          }
+        },
+        {
+          "v": 1,
+          "tool": "local-fill",
+          "params": {
+            "strokes": [
+              {
+                "tool": "polygon",
+                "points": [],
+                "radius": 1,
+                "polygon": [
+                  [
+                    100,
+                    100
+                  ],
+                  [
+                    120,
+                    100
+                  ],
+                  [
+                    140,
+                    100
+                  ]
+                ]
+              }
+            ],
+            "fill": {
+              "kind": "color",
+              "color": {
+                "r": 5,
+                "g": 5,
+                "b": 5
+              }
+            }
+          }
+        }
+      ],
+      "expect": {
+        "opsApplied": 3,
+        "affectedPx": 0,
+        "route": "zero-effect"
+      },
+      "notes": "color-sampling reads the color at (50,60) (0 affected by definition) + repair-brush with an empty-points stroke (stampStroke early-returns: empty mask, solid-fill over 0 px) + local-fill over a degenerate collinear polygon (all edges horizontal: 0 scanline crossings). All three ops validate but fold to a byte-identical candidate — affectedPx=0 candidate is allowed and recorded (mirror of P13 gate 16); opsApplied still counts all 3."
+    }
+  ]
+}

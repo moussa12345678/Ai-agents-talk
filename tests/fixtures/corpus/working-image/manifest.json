@@ -1,0 +1,632 @@
+{
+  "version": 1,
+  "stamp": "P14+P18 fixed-stamp (deterministic — no live clock)",
+  "pageW": 32,
+  "pageH": 24,
+  "bounds": {
+    "maskAlphaThreshold": 128,
+    "maxLiveArtifacts": 16,
+    "maxImageSidePx": 12000
+  },
+  "engineVersion": 2,
+  "caseCount": 20,
+  "callCount": 21,
+  "outcomeTally": {
+    "ok": 13,
+    "refuse": 8
+  },
+  "codeTally": {
+    "PAGE_NOT_FOUND": 1,
+    "WORKING_DECODE_FAILED": 2,
+    "WORKING_SHA_MISMATCH": 3,
+    "ARTIFACT_NOT_FOUND": 1,
+    "WORKING_DIMS_MISMATCH": 1
+  },
+  "cases": [
+    {
+      "id": "WI-01",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 0,
+        "noFile": true
+      },
+      "pageFile": "wi-01-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a"
+    },
+    {
+      "id": "WI-02",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 1,
+        "bandPx": 36
+      },
+      "pageFile": "wi-02-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-02-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-03",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 1,
+        "bandPx": 117
+      },
+      "pageFile": "wi-03-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-03-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "2fa3b898bff9ea70529cf3f1d3b2cb42bb2e858019ef33deb3ca7e9608e6f74d",
+      "snapshot": {
+        "bbox": null,
+        "polygon": [
+          [
+            6,
+            2
+          ],
+          [
+            14,
+            4
+          ],
+          [
+            16,
+            12
+          ],
+          [
+            10,
+            15
+          ],
+          [
+            4,
+            10
+          ]
+        ]
+      }
+    },
+    {
+      "id": "WI-04",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 1,
+        "bandPx": 76
+      },
+      "pageFile": "wi-04-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-04-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "bb5a5bdf8f5f3de47f44624a38be76b5a09de3efbb94c57f1a5c310da82ffc80",
+      "maskFile": "wi-04-mask.png",
+      "maskW": 32,
+      "maskH": 24,
+      "maskSha256": "18f7895930f225ce4c202938c0857e8ffb68d26556e01a5fa403ef133fb9987e",
+      "maskWrongDims": false,
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-05",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 1,
+        "bandPx": 0
+      },
+      "pageFile": "wi-05-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-05-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "snapshot": {
+        "bbox": null,
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-06",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 1,
+        "bandPx": 36
+      },
+      "twoCalls": true,
+      "followUp": {
+        "outcome": "ok",
+        "merged": 1,
+        "bandPx": 36,
+        "supersedesFirst": true
+      },
+      "pageFile": "wi-06-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-06-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "candidate2File": "wi-06-candidate2.png",
+      "candidate2W": 32,
+      "candidate2H": 24,
+      "candidate2Sha256": "3c48e2f0adc7eacc4592538ac9bb9a1aa774d53c086bbc79b9122cf9d55bb9c2",
+      "candidate2Role": "clean",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-07",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 1,
+        "bandPx": 36
+      },
+      "pageFile": "wi-07-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-07-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "3c48e2f0adc7eacc4592538ac9bb9a1aa774d53c086bbc79b9122cf9d55bb9c2",
+      "maskFile": "wi-07-mask.png",
+      "maskW": 36,
+      "maskH": 28,
+      "maskSha256": "63e7c6410ddbd8b2fc4507f3cad5cb05b7ad77f1a7646bec736640cf7c15b178",
+      "maskWrongDims": true,
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-08",
+      "kind": "refuse",
+      "expect": {
+        "outcome": "refuse",
+        "code": "PAGE_NOT_FOUND"
+      },
+      "missingPage": true,
+      "pageFile": "wi-08-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a"
+    },
+    {
+      "id": "WI-09",
+      "kind": "refuse",
+      "expect": {
+        "outcome": "refuse",
+        "code": "WORKING_DECODE_FAILED"
+      },
+      "originalNotPng": true,
+      "pageFile": "wi-09-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "b32368b6136bc823e5561f2960bd2687a2c3dbdf7cbae8ceaf544f844273e6ac",
+      "candidateFile": "wi-09-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-10",
+      "kind": "refuse",
+      "expect": {
+        "outcome": "refuse",
+        "code": "WORKING_SHA_MISMATCH",
+        "detail": "original-anchor"
+      },
+      "originalTampered": true,
+      "pageFile": "wi-10-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-10-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-11",
+      "kind": "refuse",
+      "expect": {
+        "outcome": "refuse",
+        "code": "ARTIFACT_NOT_FOUND"
+      },
+      "artifactDeleted": true,
+      "pageFile": "wi-11-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-11-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-12",
+      "kind": "refuse",
+      "expect": {
+        "outcome": "refuse",
+        "code": "WORKING_SHA_MISMATCH"
+      },
+      "artifactTampered": true,
+      "pageFile": "wi-12-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-12-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-13",
+      "kind": "refuse",
+      "expect": {
+        "outcome": "refuse",
+        "code": "WORKING_DIMS_MISMATCH"
+      },
+      "candidateDims": {
+        "w": 12,
+        "h": 9
+      },
+      "pageFile": "wi-13-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-13-candidate.png",
+      "candidateW": 12,
+      "candidateH": 9,
+      "candidateSha256": "56b4853cf73396efac8398fd21be824fd2cfc739e8e8e6323b6f2d79e6e97ff2",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-14",
+      "kind": "refuse",
+      "expect": {
+        "outcome": "refuse",
+        "code": "WORKING_DECODE_FAILED"
+      },
+      "candidateTruncated": true,
+      "pageFile": "wi-14-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-14-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "059f596301ba1db9e7f2e082e308eea41f3ac9cee34e6729f77bfb58d54592d8",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-15",
+      "kind": "refuse",
+      "expect": {
+        "outcome": "refuse",
+        "code": "WORKING_SHA_MISMATCH"
+      },
+      "artifactShaLiedInDb": true,
+      "pageFile": "wi-15-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-15-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-16",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 1,
+        "bandPx": 736
+      },
+      "pageFile": "wi-16-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-16-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "564c67977b635fe27323495233834b22300a72ff3b8ecf4069121e8d721cd37a",
+      "snapshot": {
+        "bbox": null,
+        "polygon": [
+          [
+            0,
+            0
+          ],
+          [
+            31,
+            0
+          ],
+          [
+            31,
+            23
+          ],
+          [
+            0,
+            23
+          ]
+        ]
+      }
+    },
+    {
+      "id": "WI-17",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 2,
+        "bandPx": 78
+      },
+      "dualRole": true,
+      "pageFile": "wi-17-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-17-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "candidate2File": "wi-17-candidate2.png",
+      "candidate2W": 32,
+      "candidate2H": 24,
+      "candidate2Sha256": "1fd3b79c12496a0ba714c1c538e5b9c3ddf79a639d063cf82fc64a87a482e435",
+      "candidate2Role": "repair",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      },
+      "snapshot2": {
+        "bbox": {
+          "x": 20,
+          "y": 12,
+          "w": 7,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-18",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 2,
+        "bandPx": 75,
+        "overlapPx": 9
+      },
+      "dualRole": true,
+      "pageFile": "wi-18-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-18-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "candidate2File": "wi-18-candidate2.png",
+      "candidate2W": 32,
+      "candidate2H": 24,
+      "candidate2Sha256": "ec2ddc2721717cd71e6984d36e01e946fe20df229791738f7cbf8d515ab8fc0c",
+      "candidate2Role": "repair",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      },
+      "snapshot2": {
+        "bbox": {
+          "x": 7,
+          "y": 6,
+          "w": 8,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-19",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 2,
+        "bandPx": 75
+      },
+      "dualRole": true,
+      "threeWay": true,
+      "pageFile": "wi-19-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-19-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "candidate2File": "wi-19-candidate2.png",
+      "candidate2W": 32,
+      "candidate2H": 24,
+      "candidate2Sha256": "d3c08f6f826bfd8c76f8c53dcc6a736dfd951baba2358c231a00e0b4c1d83fb7",
+      "candidate2Role": "repair",
+      "candidate3File": "wi-19-candidate3.png",
+      "candidate3W": 32,
+      "candidate3H": 24,
+      "candidate3Sha256": "ec2ddc2721717cd71e6984d36e01e946fe20df229791738f7cbf8d515ab8fc0c",
+      "candidate3Role": "repair",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      },
+      "snapshot2": {
+        "bbox": {
+          "x": 20,
+          "y": 12,
+          "w": 7,
+          "h": 6
+        },
+        "polygon": null
+      },
+      "snapshot3": {
+        "bbox": {
+          "x": 7,
+          "y": 6,
+          "w": 8,
+          "h": 6
+        },
+        "polygon": null
+      }
+    },
+    {
+      "id": "WI-20",
+      "kind": "ok",
+      "expect": {
+        "outcome": "ok",
+        "merged": 1,
+        "bandPx": 36
+      },
+      "injectMaskRole": true,
+      "pageFile": "wi-20-page.png",
+      "pageW": 32,
+      "pageH": 24,
+      "pageSha256": "333f23cf3056a61dc7f0092a2d146a9204c17c96114e183cafc18a272d54616a",
+      "candidateFile": "wi-20-candidate.png",
+      "candidateW": 32,
+      "candidateH": 24,
+      "candidateSha256": "264c90bb1e611a3801d6607abfb72de9c371f9463cf124c1107bb99857e68236",
+      "snapshot": {
+        "bbox": {
+          "x": 4,
+          "y": 3,
+          "w": 6,
+          "h": 6
+        },
+        "polygon": null
+      }
+    }
+  ]
+}

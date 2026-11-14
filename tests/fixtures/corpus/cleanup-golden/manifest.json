@@ -1,0 +1,2343 @@
+{
+  "version": 1,
+  "generatedAt": "P20 fixed-stamp (deterministic — no live clock)",
+  "sharpVersion": "0.35.5",
+  "vipsVersion": "8.18.7",
+  "caseCount": 8,
+  "regionCount": 30,
+  "cases": [
+    {
+      "caseId": "CG-01",
+      "category": 17,
+      "categoryName": "webtoon-tall",
+      "page": "cg-01.png",
+      "clean": "cg-01-clean.png",
+      "width": 720,
+      "height": 2160,
+      "pageSha256": "9cbb4e7b72b69316be1a0b25f7c39ab12d9929405d576af55abeeeb88f2a6fc5",
+      "cleanSha256": "814108cda8ed9a6c5ca40225c6513d0cec983070e7a97aeab0a838fcf386726e",
+      "background": {
+        "kind": "flat",
+        "color": "#dcd2c2"
+      },
+      "degradedBand": false,
+      "regions": [
+        {
+          "regionId": "CG-01:r1",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            250,
+            312,
+            220,
+            120
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              262,
+              324,
+              196,
+              12
+            ],
+            [
+              288,
+              352,
+              144,
+              12
+            ],
+            [
+              262,
+              380,
+              196,
+              12
+            ],
+            [
+              288,
+              408,
+              144,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-01:r2",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            147,
+            843,
+            426,
+            166
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              159,
+              855,
+              402,
+              14
+            ],
+            [
+              213,
+              887,
+              294,
+              14
+            ],
+            [
+              159,
+              919,
+              402,
+              14
+            ],
+            [
+              213,
+              951,
+              294,
+              14
+            ],
+            [
+              159,
+              983,
+              402,
+              14
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-01:r3",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            437,
+            1176,
+            186,
+            92
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              449,
+              1188,
+              162,
+              12
+            ],
+            [
+              471,
+              1216,
+              118,
+              12
+            ],
+            [
+              449,
+              1244,
+              162,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-01:r4",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            249,
+            1888,
+            222,
+            97
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              261,
+              1900,
+              198,
+              13
+            ],
+            [
+              288,
+              1930,
+              144,
+              13
+            ],
+            [
+              261,
+              1960,
+              198,
+              13
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        }
+      ]
+    },
+    {
+      "caseId": "CG-02",
+      "category": 17,
+      "categoryName": "webtoon-tall",
+      "page": "cg-02.png",
+      "clean": "cg-02-clean.png",
+      "width": 720,
+      "height": 2160,
+      "pageSha256": "ad884193c916c43b30ca821b4f05ed1a402eb81443d726fc9a823667c45b9912",
+      "cleanSha256": "9a6ddd29bd646c6ddaa18408500de69d46265cc2da6a47cb835bf8a025def9fd",
+      "background": {
+        "kind": "flat",
+        "color": "#dcd2c2"
+      },
+      "degradedBand": false,
+      "regions": [
+        {
+          "regionId": "CG-02:r1",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            101,
+            276,
+            198,
+            92
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              113,
+              288,
+              174,
+              12
+            ],
+            [
+              137,
+              316,
+              126,
+              12
+            ],
+            [
+              113,
+              344,
+              174,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-02:r2",
+          "family": "text",
+          "regionType": "caption",
+          "bbox": [
+            450,
+            392,
+            150,
+            52
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              460,
+              402,
+              130,
+              10
+            ],
+            [
+              477,
+              424,
+              96,
+              10
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-02:r3",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            163,
+            713,
+            394,
+            134
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              175,
+              725,
+              370,
+              14
+            ],
+            [
+              225,
+              757,
+              270,
+              14
+            ],
+            [
+              175,
+              789,
+              370,
+              14
+            ],
+            [
+              225,
+              821,
+              270,
+              14
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-02:r4",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            256,
+            1112,
+            208,
+            120
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              268,
+              1124,
+              184,
+              12
+            ],
+            [
+              292,
+              1152,
+              136,
+              12
+            ],
+            [
+              268,
+              1180,
+              184,
+              12
+            ],
+            [
+              292,
+              1208,
+              136,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-02:r5",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            261,
+            1738,
+            238,
+            134
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              273,
+              1750,
+              214,
+              14
+            ],
+            [
+              302,
+              1782,
+              156,
+              14
+            ],
+            [
+              273,
+              1814,
+              214,
+              14
+            ],
+            [
+              302,
+              1846,
+              156,
+              14
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        }
+      ]
+    },
+    {
+      "caseId": "CG-03",
+      "category": 23,
+      "categoryName": "colored-manga",
+      "page": "cg-03.png",
+      "clean": "cg-03-clean.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "39a850c5291b2c3cb296586b9db8d800b9b4690fefa2ca14d680c2fb70659267",
+      "cleanSha256": "32b9aff8b0afd8890eadc516af23dc151e3cf270121ed8aff5ad330bc0b35cff",
+      "background": {
+        "kind": "multi-hue",
+        "layout": "horizontal",
+        "cuts": [
+          400,
+          800
+        ],
+        "hues": [
+          "#7fa8d8",
+          "#8fd8a0",
+          "#f0c088"
+        ]
+      },
+      "degradedBand": false,
+      "regions": [
+        {
+          "regionId": "CG-03:r1",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            341,
+            168,
+            238,
+            97
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              353,
+              180,
+              214,
+              13
+            ],
+            [
+              382,
+              210,
+              156,
+              13
+            ],
+            [
+              353,
+              240,
+              214,
+              13
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-03:r2",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            333,
+            548,
+            254,
+            127
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              345,
+              560,
+              230,
+              13
+            ],
+            [
+              376,
+              590,
+              168,
+              13
+            ],
+            [
+              345,
+              620,
+              230,
+              13
+            ],
+            [
+              376,
+              650,
+              168,
+              13
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-03:r3",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            349,
+            938,
+            222,
+            97
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              361,
+              950,
+              198,
+              13
+            ],
+            [
+              388,
+              980,
+              144,
+              13
+            ],
+            [
+              361,
+              1010,
+              198,
+              13
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        }
+      ]
+    },
+    {
+      "caseId": "CG-04",
+      "category": 23,
+      "categoryName": "colored-manga",
+      "page": "cg-04.png",
+      "clean": "cg-04-clean.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "19b4ec65ff64519d963e248855f69888fa5e66e89d5ce57fdc0df968ed01a873",
+      "cleanSha256": "27d7fca609a092ccb53b7fc65d7e0c304b1ba9dbe0ca5851867ec49e80fe4765",
+      "background": {
+        "kind": "multi-hue",
+        "layout": "vertical",
+        "cuts": [
+          300,
+          600
+        ],
+        "hues": [
+          "#d8b090",
+          "#a8c8e8",
+          "#e8a8b8"
+        ]
+      },
+      "degradedBand": false,
+      "regions": [
+        {
+          "regionId": "CG-04:r1",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            94,
+            288,
+            172,
+            97
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              106,
+              300,
+              148,
+              13
+            ],
+            [
+              126,
+              330,
+              108,
+              13
+            ],
+            [
+              106,
+              360,
+              148,
+              13
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-04:r2",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            394,
+            538,
+            172,
+            127
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              406,
+              550,
+              148,
+              13
+            ],
+            [
+              426,
+              580,
+              108,
+              13
+            ],
+            [
+              406,
+              610,
+              148,
+              13
+            ],
+            [
+              426,
+              640,
+              108,
+              13
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-04:r3",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            685,
+            388,
+            180,
+            97
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              697,
+              400,
+              156,
+              13
+            ],
+            [
+              718,
+              430,
+              114,
+              13
+            ],
+            [
+              697,
+              460,
+              156,
+              13
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-04:r4",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            703,
+            888,
+            164,
+            61
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              715,
+              900,
+              140,
+              11
+            ],
+            [
+              734,
+              926,
+              102,
+              11
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        }
+      ]
+    },
+    {
+      "caseId": "CG-05",
+      "category": 24,
+      "categoryName": "degraded-scan",
+      "page": "cg-05.png",
+      "clean": "cg-05-clean.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "4f64d504c244a326672d625ab47ca7f00158fe249d9448e8fc34bcff55227b5d",
+      "cleanSha256": "a60fab9ef33d555a4dd48985c4f868871928f23fab7e84ddd81c1792ee5814fd",
+      "background": {
+        "kind": "degraded",
+        "base": {
+          "kind": "flat",
+          "color": "#e8e8e8"
+        }
+      },
+      "degradedBand": true,
+      "degradation": {
+        "seed": 20261114,
+        "noiseAmpPerChannel": 8,
+        "moirePhase": 0,
+        "moireAmp": 6,
+        "moireExpr": "sin((x+y)/6)*6"
+      },
+      "regions": [
+        {
+          "regionId": "CG-05:r1",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            311,
+            208,
+            238,
+            97
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              323,
+              220,
+              214,
+              13
+            ],
+            [
+              352,
+              250,
+              156,
+              13
+            ],
+            [
+              323,
+              280,
+              214,
+              13
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": 24,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-05:r2",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            361,
+            568,
+            238,
+            127
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              373,
+              580,
+              214,
+              13
+            ],
+            [
+              402,
+              610,
+              156,
+              13
+            ],
+            [
+              373,
+              640,
+              214,
+              13
+            ],
+            [
+              402,
+              670,
+              156,
+              13
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": 24,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-05:r3",
+          "family": "text",
+          "regionType": "caption",
+          "bbox": [
+            329,
+            908,
+            222,
+            92
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              341,
+              920,
+              198,
+              12
+            ],
+            [
+              368,
+              948,
+              144,
+              12
+            ],
+            [
+              341,
+              976,
+              198,
+              12
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": 24,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        }
+      ]
+    },
+    {
+      "caseId": "CG-06",
+      "category": 24,
+      "categoryName": "degraded-scan",
+      "page": "cg-06.png",
+      "clean": "cg-06-clean.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "c9f4640e8b52ae20856daacc6ba7582ee5950995be6d8124cbc726d4d455dfe1",
+      "cleanSha256": "5f419aef8e881198f0cbe3a2e50afb9951e46778c4e5528d181e4ae64fc072e7",
+      "background": {
+        "kind": "degraded",
+        "base": {
+          "kind": "flat",
+          "color": "#f0ede6"
+        }
+      },
+      "degradedBand": true,
+      "degradation": {
+        "seed": 20261115,
+        "noiseAmpPerChannel": 8,
+        "moirePhase": 1.0471975511965976,
+        "moireAmp": 6,
+        "moireExpr": "sin((x+y)/6+PI/3)*6"
+      },
+      "regions": [
+        {
+          "regionId": "CG-06:r1",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            290,
+            248,
+            230,
+            127
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              302,
+              260,
+              206,
+              13
+            ],
+            [
+              330,
+              290,
+              150,
+              13
+            ],
+            [
+              302,
+              320,
+              206,
+              13
+            ],
+            [
+              330,
+              350,
+              150,
+              13
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": 24,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-06:r2",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            371,
+            608,
+            238,
+            102
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              383,
+              620,
+              214,
+              14
+            ],
+            [
+              412,
+              652,
+              156,
+              14
+            ],
+            [
+              383,
+              684,
+              214,
+              14
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": 24,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-06:r3",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            308,
+            888,
+            214,
+            92
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              320,
+              900,
+              190,
+              12
+            ],
+            [
+              346,
+              928,
+              138,
+              12
+            ],
+            [
+              320,
+              956,
+              190,
+              12
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": 24,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-06:r4",
+          "family": "text",
+          "regionType": "caption",
+          "bbox": [
+            564,
+            1008,
+            172,
+            59
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              576,
+              1020,
+              148,
+              11
+            ],
+            [
+              596,
+              1044,
+              108,
+              11
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": 24,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        }
+      ]
+    },
+    {
+      "caseId": "CG-07",
+      "category": 25,
+      "categoryName": "composite-page",
+      "page": "cg-07.png",
+      "clean": "cg-07-clean.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "955e91ccbd719b4bc03801580c4ffa7be4b93165c920b4f2ae3308e508166d7a",
+      "cleanSha256": "ac0177a37b0494b38e51b658634ef73b0536b1cc9e3646f58b0fe55fe7eda13d",
+      "background": {
+        "kind": "flat",
+        "color": "#e8e8e8"
+      },
+      "degradedBand": false,
+      "regions": [
+        {
+          "regionId": "CG-07:r1",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            142,
+            113,
+            296,
+            166
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              154,
+              125,
+              272,
+              14
+            ],
+            [
+              191,
+              157,
+              198,
+              14
+            ],
+            [
+              154,
+              189,
+              272,
+              14
+            ],
+            [
+              191,
+              221,
+              198,
+              14
+            ],
+            [
+              154,
+              253,
+              272,
+              14
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-07:r2",
+          "family": "bubble",
+          "regionType": "dialogue",
+          "bbox": [
+            457,
+            322,
+            326,
+            276
+          ],
+          "polygon": [
+            [
+              620,
+              325
+            ],
+            [
+              633.94,
+              325.4
+            ],
+            [
+              647.78,
+              326.6
+            ],
+            [
+              661.41,
+              328.58
+            ],
+            [
+              674.72,
+              331.33
+            ],
+            [
+              687.62,
+              334.84
+            ],
+            [
+              700,
+              339.07
+            ],
+            [
+              711.77,
+              343.99
+            ],
+            [
+              722.85,
+              349.57
+            ],
+            [
+              733.14,
+              355.75
+            ],
+            [
+              742.57,
+              362.51
+            ],
+            [
+              751.06,
+              369.77
+            ],
+            [
+              758.56,
+              377.5
+            ],
+            [
+              765.01,
+              385.63
+            ],
+            [
+              770.35,
+              394.09
+            ],
+            [
+              774.55,
+              402.82
+            ],
+            [
+              777.57,
+              411.77
+            ],
+            [
+              779.39,
+              420.85
+            ],
+            [
+              780,
+              430
+            ],
+            [
+              779.39,
+              439.15
+            ],
+            [
+              777.57,
+              448.23
+            ],
+            [
+              774.55,
+              457.18
+            ],
+            [
+              770.35,
+              465.91
+            ],
+            [
+              765.01,
+              474.37
+            ],
+            [
+              758.56,
+              482.5
+            ],
+            [
+              751.06,
+              490.23
+            ],
+            [
+              742.57,
+              497.49
+            ],
+            [
+              733.14,
+              504.25
+            ],
+            [
+              722.85,
+              510.43
+            ],
+            [
+              711.77,
+              516.01
+            ],
+            [
+              700,
+              520.93
+            ],
+            [
+              687.62,
+              525.16
+            ],
+            [
+              674.72,
+              528.67
+            ],
+            [
+              661.41,
+              531.42
+            ],
+            [
+              647.78,
+              533.4
+            ],
+            [
+              633.94,
+              534.6
+            ],
+            [
+              620,
+              535
+            ],
+            [
+              606.06,
+              534.6
+            ],
+            [
+              592.22,
+              533.4
+            ],
+            [
+              578.59,
+              531.42
+            ],
+            [
+              565.28,
+              528.67
+            ],
+            [
+              552.38,
+              525.16
+            ],
+            [
+              540,
+              520.93
+            ],
+            [
+              528.23,
+              516.01
+            ],
+            [
+              517.15,
+              510.43
+            ],
+            [
+              506.86,
+              504.25
+            ],
+            [
+              497.43,
+              497.49
+            ],
+            [
+              488.94,
+              490.23
+            ],
+            [
+              481.44,
+              482.5
+            ],
+            [
+              474.99,
+              474.37
+            ],
+            [
+              469.65,
+              465.91
+            ],
+            [
+              465.45,
+              457.18
+            ],
+            [
+              462.43,
+              448.23
+            ],
+            [
+              460.61,
+              439.15
+            ],
+            [
+              460,
+              430
+            ],
+            [
+              460.61,
+              420.85
+            ],
+            [
+              462.43,
+              411.77
+            ],
+            [
+              465.45,
+              402.82
+            ],
+            [
+              469.65,
+              394.09
+            ],
+            [
+              474.99,
+              385.63
+            ],
+            [
+              481.44,
+              377.5
+            ],
+            [
+              488.94,
+              369.77
+            ],
+            [
+              497.43,
+              362.51
+            ],
+            [
+              506.86,
+              355.75
+            ],
+            [
+              517.15,
+              349.57
+            ],
+            [
+              528.23,
+              343.99
+            ],
+            [
+              540,
+              339.07
+            ],
+            [
+              552.38,
+              334.84
+            ],
+            [
+              565.28,
+              331.33
+            ],
+            [
+              578.59,
+              328.58
+            ],
+            [
+              592.22,
+              326.6
+            ],
+            [
+              606.06,
+              325.4
+            ]
+          ],
+          "locked": false,
+          "textRects": [
+            [
+              528,
+              388,
+              184,
+              12
+            ],
+            [
+              552,
+              416,
+              136,
+              12
+            ],
+            [
+              528,
+              444,
+              184,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "bubblePolygon": [
+            [
+              620,
+              325
+            ],
+            [
+              633.94,
+              325.4
+            ],
+            [
+              647.78,
+              326.6
+            ],
+            [
+              661.41,
+              328.58
+            ],
+            [
+              674.72,
+              331.33
+            ],
+            [
+              687.62,
+              334.84
+            ],
+            [
+              700,
+              339.07
+            ],
+            [
+              711.77,
+              343.99
+            ],
+            [
+              722.85,
+              349.57
+            ],
+            [
+              733.14,
+              355.75
+            ],
+            [
+              742.57,
+              362.51
+            ],
+            [
+              751.06,
+              369.77
+            ],
+            [
+              758.56,
+              377.5
+            ],
+            [
+              765.01,
+              385.63
+            ],
+            [
+              770.35,
+              394.09
+            ],
+            [
+              774.55,
+              402.82
+            ],
+            [
+              777.57,
+              411.77
+            ],
+            [
+              779.39,
+              420.85
+            ],
+            [
+              780,
+              430
+            ],
+            [
+              779.39,
+              439.15
+            ],
+            [
+              777.57,
+              448.23
+            ],
+            [
+              774.55,
+              457.18
+            ],
+            [
+              770.35,
+              465.91
+            ],
+            [
+              765.01,
+              474.37
+            ],
+            [
+              758.56,
+              482.5
+            ],
+            [
+              751.06,
+              490.23
+            ],
+            [
+              742.57,
+              497.49
+            ],
+            [
+              733.14,
+              504.25
+            ],
+            [
+              722.85,
+              510.43
+            ],
+            [
+              711.77,
+              516.01
+            ],
+            [
+              700,
+              520.93
+            ],
+            [
+              687.62,
+              525.16
+            ],
+            [
+              674.72,
+              528.67
+            ],
+            [
+              661.41,
+              531.42
+            ],
+            [
+              647.78,
+              533.4
+            ],
+            [
+              633.94,
+              534.6
+            ],
+            [
+              620,
+              535
+            ],
+            [
+              606.06,
+              534.6
+            ],
+            [
+              592.22,
+              533.4
+            ],
+            [
+              578.59,
+              531.42
+            ],
+            [
+              565.28,
+              528.67
+            ],
+            [
+              552.38,
+              525.16
+            ],
+            [
+              540,
+              520.93
+            ],
+            [
+              528.23,
+              516.01
+            ],
+            [
+              517.15,
+              510.43
+            ],
+            [
+              506.86,
+              504.25
+            ],
+            [
+              497.43,
+              497.49
+            ],
+            [
+              488.94,
+              490.23
+            ],
+            [
+              481.44,
+              482.5
+            ],
+            [
+              474.99,
+              474.37
+            ],
+            [
+              469.65,
+              465.91
+            ],
+            [
+              465.45,
+              457.18
+            ],
+            [
+              462.43,
+              448.23
+            ],
+            [
+              460.61,
+              439.15
+            ],
+            [
+              460,
+              430
+            ],
+            [
+              460.61,
+              420.85
+            ],
+            [
+              462.43,
+              411.77
+            ],
+            [
+              465.45,
+              402.82
+            ],
+            [
+              469.65,
+              394.09
+            ],
+            [
+              474.99,
+              385.63
+            ],
+            [
+              481.44,
+              377.5
+            ],
+            [
+              488.94,
+              369.77
+            ],
+            [
+              497.43,
+              362.51
+            ],
+            [
+              506.86,
+              355.75
+            ],
+            [
+              517.15,
+              349.57
+            ],
+            [
+              528.23,
+              343.99
+            ],
+            [
+              540,
+              339.07
+            ],
+            [
+              552.38,
+              334.84
+            ],
+            [
+              565.28,
+              331.33
+            ],
+            [
+              578.59,
+              328.58
+            ],
+            [
+              592.22,
+              326.6
+            ],
+            [
+              606.06,
+              325.4
+            ]
+          ],
+          "tailPolygon": [
+            [
+              647.78,
+              533.4
+            ],
+            [
+              633.94,
+              534.6
+            ],
+            [
+              620,
+              535
+            ],
+            [
+              606.06,
+              534.6
+            ],
+            [
+              592.22,
+              533.4
+            ],
+            [
+              578.59,
+              531.42
+            ],
+            [
+              600,
+              595
+            ]
+          ],
+          "borderWidth": 3,
+          "borderColor": "#222",
+          "interiorKind": "flat-white",
+          "interiorParams": {
+            "color": "#ffffff"
+          },
+          "shape": "ellipse",
+          "shapeParams": {
+            "cx": 620,
+            "cy": 430,
+            "rx": 160,
+            "ry": 105,
+            "samples": 72
+          },
+          "inkClearancePx": 37.72,
+          "structure": null
+        },
+        {
+          "regionId": "CG-07:r3",
+          "family": "background",
+          "regionType": "sfx",
+          "bbox": [
+            454,
+            976,
+            205,
+            85
+          ],
+          "polygon": [
+            [
+              454,
+              976
+            ],
+            [
+              658,
+              976
+            ],
+            [
+              658,
+              1061
+            ],
+            [
+              454,
+              1061
+            ]
+          ],
+          "locked": false,
+          "textRects": [
+            [
+              469,
+              985,
+              182,
+              11
+            ],
+            [
+              494,
+              1011,
+              132,
+              11
+            ],
+            [
+              469,
+              1037,
+              182,
+              11
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": {
+            "kind": "screentone",
+            "pitchPx": 8
+          },
+          "directionField": {
+            "convergence": [
+              450,
+              1500
+            ],
+            "strokeAnglesDeg": [
+              -110,
+              -108.26,
+              -106.52,
+              -104.78,
+              -103.04,
+              -101.3,
+              -99.57,
+              -97.83,
+              -96.09,
+              -94.35,
+              -92.61,
+              -90.87,
+              -89.13,
+              -87.39,
+              -85.65,
+              -83.91,
+              -82.17,
+              -80.43,
+              -78.7,
+              -76.96,
+              -75.22,
+              -73.48,
+              -71.74,
+              -70
+            ],
+            "samplePoints": [
+              [
+                450,
+                985
+              ]
+            ]
+          },
+          "phaseLock": {
+            "pitch": 8,
+            "d0": 2,
+            "leftOff": 0,
+            "topOff": 0,
+            "rightOff": 0,
+            "bottomOff": 0,
+            "pads": {
+              "left": 15,
+              "top": 9,
+              "right": 8,
+              "bottom": 13
+            }
+          }
+        }
+      ]
+    },
+    {
+      "caseId": "CG-08",
+      "category": 25,
+      "categoryName": "composite-page",
+      "page": "cg-08.png",
+      "clean": "cg-08-clean.png",
+      "width": 900,
+      "height": 1200,
+      "pageSha256": "3354c6f2d2a9e1ebf73444718dc01764aebdc829e6aae491b0e3710bf17dbee5",
+      "cleanSha256": "92dd675bc3bccc78edf651335aa5f577582a425d5aa34c4f5fd92c1edfb64d60",
+      "background": {
+        "kind": "flat",
+        "color": "#dcd2c2"
+      },
+      "degradedBand": false,
+      "regions": [
+        {
+          "regionId": "CG-08:r1",
+          "family": "text",
+          "regionType": "narration",
+          "bbox": [
+            538,
+            103,
+            254,
+            134
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              550,
+              115,
+              230,
+              14
+            ],
+            [
+              581,
+              147,
+              168,
+              14
+            ],
+            [
+              550,
+              179,
+              230,
+              14
+            ],
+            [
+              581,
+              211,
+              168,
+              14
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-08:r2",
+          "family": "text",
+          "regionType": "dialogue",
+          "bbox": [
+            598,
+            548,
+            214,
+            97
+          ],
+          "polygon": null,
+          "locked": false,
+          "textRects": [
+            [
+              610,
+              560,
+              190,
+              13
+            ],
+            [
+              636,
+              590,
+              138,
+              13
+            ],
+            [
+              610,
+              620,
+              190,
+              13
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": null
+        },
+        {
+          "regionId": "CG-08:r3",
+          "family": "bubble",
+          "regionType": "dialogue",
+          "bbox": [
+            77,
+            542,
+            346,
+            306
+          ],
+          "polygon": [
+            [
+              250,
+              545
+            ],
+            [
+              370.21,
+              578.68
+            ],
+            [
+              420,
+              660
+            ],
+            [
+              370.21,
+              741.32
+            ],
+            [
+              250,
+              775
+            ],
+            [
+              129.79,
+              741.32
+            ],
+            [
+              80,
+              660
+            ],
+            [
+              129.79,
+              578.68
+            ]
+          ],
+          "locked": false,
+          "textRects": [
+            [
+              208,
+              610,
+              164,
+              12
+            ],
+            [
+              230,
+              638,
+              120,
+              12
+            ],
+            [
+              208,
+              666,
+              164,
+              12
+            ]
+          ],
+          "expectRoute": "flat-fill",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": 0,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "bubblePolygon": [
+            [
+              250,
+              545
+            ],
+            [
+              370.21,
+              578.68
+            ],
+            [
+              420,
+              660
+            ],
+            [
+              370.21,
+              741.32
+            ],
+            [
+              250,
+              775
+            ],
+            [
+              129.79,
+              741.32
+            ],
+            [
+              80,
+              660
+            ],
+            [
+              129.79,
+              578.68
+            ]
+          ],
+          "tailPolygon": [
+            [
+              370.21,
+              741.32
+            ],
+            [
+              250,
+              775
+            ],
+            [
+              230,
+              845
+            ]
+          ],
+          "borderWidth": 3,
+          "borderColor": "#222",
+          "interiorKind": "flat-white",
+          "interiorParams": {
+            "color": "#ffffff"
+          },
+          "shape": "polygon",
+          "shapeParams": {
+            "cx": 250,
+            "cy": 660,
+            "rx": 170,
+            "ry": 115,
+            "sides": 8,
+            "vertices": 8
+          },
+          "inkClearancePx": 14.02,
+          "structure": null
+        },
+        {
+          "regionId": "CG-08:r4",
+          "family": "background",
+          "regionType": "sfx",
+          "bbox": [
+            452,
+            1002,
+            207,
+            87
+          ],
+          "polygon": [
+            [
+              452,
+              1002
+            ],
+            [
+              658,
+              1002
+            ],
+            [
+              658,
+              1089
+            ],
+            [
+              452,
+              1089
+            ]
+          ],
+          "locked": false,
+          "textRects": [
+            [
+              469,
+              1010,
+              182,
+              11
+            ],
+            [
+              494,
+              1036,
+              132,
+              11
+            ],
+            [
+              469,
+              1062,
+              182,
+              11
+            ]
+          ],
+          "expectRoute": "needs-cloud",
+          "asserts": {
+            "residualTol": 8,
+            "residualMaxCount": null,
+            "outsideDiffExact": true,
+            "gradientResidualMaxFrac": null
+          },
+          "structure": {
+            "kind": "screentone",
+            "pitchPx": 10
+          },
+          "directionField": {
+            "convergence": [
+              -80,
+              1010
+            ],
+            "strokeAnglesDeg": [
+              -18,
+              -16.11,
+              -14.21,
+              -12.32,
+              -10.42,
+              -8.53,
+              -6.63,
+              -4.74,
+              -2.84,
+              -0.95,
+              0.95,
+              2.84,
+              4.74,
+              6.63,
+              8.53,
+              10.42,
+              12.32,
+              14.21,
+              16.11,
+              18
+            ],
+            "samplePoints": [
+              [
+                450,
+                1010
+              ]
+            ]
+          },
+          "phaseLock": {
+            "pitch": 10,
+            "d0": 2,
+            "leftOff": 0,
+            "topOff": 0,
+            "rightOff": 0,
+            "bottomOff": 0,
+            "pads": {
+              "left": 17,
+              "top": 8,
+              "right": 8,
+              "bottom": 16
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

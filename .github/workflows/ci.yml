@@ -27,8 +27,12 @@ jobs:
       - name: Secrets scan (must find nothing)
         run: |
           # P20/PL3-057: كان الفحص يفشل مفتوحاً (2>/dev/null يبتلع أخطاء grep) وتغطية الامتدادات ناقصة
+          # P07 (تصلب المسبار نفسه — سلالة PL3-057): حدّ الكلمة \b قبل sk- كي لا يلتقط البادئة
+          # داخل «mask-» (كل اسم اختبار طويل ببادئة mask- كان يُحسَب مفتاح OpenAI — 15 مطابقة
+          # كاذبة كلها أسماء «mask-…» في P07، صفر أسرار). المفاتيح الحقيقية تبدأ عند حدّ كلمة
+          # (اقتباس/فراغ/نقطتين) فتبقى ملتقطة — موجب التحكم مثبت في سجل الطور.
           set +e
-          OUT=$(grep -rEn "(sk-(proj-)?[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{30,}|AIzaSy[A-Za-z0-9_-]{30,}|xoxb-[A-Za-z0-9-]{10,})" \
+          OUT=$(grep -rEn "(\bsk-(proj-)?[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]{20,}|ghp_[A-Za-z0-9]{30,}|AIzaSy[A-Za-z0-9_-]{30,}|xoxb-[A-Za-z0-9-]{10,})" \
                --include='*.ts' --include='*.tsx' --include='*.js' --include='*.mjs' --include='*.json' --include='*.yml' --include='*.yaml' --include='*.cjs' --include='*.md' --include='*.sql' --include='*.ps1' \
                src tests scripts docs .github 2>&1)
           GREP_RC=$?

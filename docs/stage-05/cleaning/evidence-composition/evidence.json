@@ -1,0 +1,289 @@
+{
+  "version": 1,
+  "engineVersion": 1,
+  "corpusManifestVersion": 1,
+  "cases": [
+    {
+      "id": "CP-01",
+      "call": 1,
+      "outcome": "accept",
+      "report": {
+        "affectedPx": 9600,
+        "outsidePx": 0,
+        "bandPx": 9600,
+        "maxChannelErr": 100,
+        "identityProven": true,
+        "previousAcceptedArtifactId": null
+      },
+      "recount": {
+        "insidePx": 9600,
+        "outsidePx": 0
+      },
+      "triptych": {
+        "base": "cp-01.png",
+        "diff": "cp-01.diff.png"
+      },
+      "integrity": {
+        "imageUnchanged": true,
+        "dbUnchanged": null,
+        "treeUnchanged": null
+      }
+    },
+    {
+      "id": "CP-02",
+      "call": 1,
+      "outcome": "accept",
+      "report": {
+        "affectedPx": 9600,
+        "outsidePx": 0,
+        "bandPx": 9600,
+        "maxChannelErr": 100,
+        "identityProven": true,
+        "previousAcceptedArtifactId": null
+      },
+      "recount": {
+        "insidePx": 9600,
+        "outsidePx": 0
+      },
+      "triptych": {
+        "base": "cp-02.png",
+        "diff": "cp-02.diff.png"
+      },
+      "integrity": {
+        "imageUnchanged": true,
+        "dbUnchanged": null,
+        "treeUnchanged": null
+      }
+    },
+    {
+      "id": "CP-03",
+      "call": 1,
+      "outcome": "accept",
+      "report": {
+        "affectedPx": 5684,
+        "outsidePx": 0,
+        "bandPx": 9600,
+        "maxChannelErr": 100,
+        "identityProven": true,
+        "previousAcceptedArtifactId": null
+      },
+      "recount": {
+        "insidePx": 5684,
+        "outsidePx": 0
+      },
+      "triptych": {
+        "base": "cp-03.png",
+        "diff": "cp-03.diff.png"
+      },
+      "integrity": {
+        "imageUnchanged": true,
+        "dbUnchanged": null,
+        "treeUnchanged": null
+      }
+    },
+    {
+      "id": "CP-04",
+      "call": 1,
+      "outcome": "accept",
+      "report": {
+        "affectedPx": 0,
+        "outsidePx": 0,
+        "bandPx": 9600,
+        "maxChannelErr": 0,
+        "identityProven": true,
+        "previousAcceptedArtifactId": null
+      },
+      "recount": {
+        "insidePx": 0,
+        "outsidePx": 0
+      },
+      "triptych": {
+        "base": "cp-04.png",
+        "diff": "cp-04.diff.png"
+      },
+      "integrity": {
+        "imageUnchanged": true,
+        "dbUnchanged": null,
+        "treeUnchanged": null
+      }
+    },
+    {
+      "id": "CP-15",
+      "call": 1,
+      "outcome": "accept",
+      "report": {
+        "affectedPx": 9600,
+        "outsidePx": 0,
+        "bandPx": 9600,
+        "maxChannelErr": 100,
+        "identityProven": true,
+        "previousAcceptedArtifactId": null
+      },
+      "recount": {
+        "insidePx": 9600,
+        "outsidePx": 0
+      },
+      "triptych": {
+        "base": "cp-15.png",
+        "diff": "cp-15.diff.png"
+      },
+      "integrity": {
+        "imageUnchanged": true,
+        "dbUnchanged": null,
+        "treeUnchanged": null
+      }
+    },
+    {
+      "id": "CP-15",
+      "call": 2,
+      "outcome": "accept",
+      "report": {
+        "affectedPx": 6000,
+        "outsidePx": 0,
+        "bandPx": 6000,
+        "maxChannelErr": 100,
+        "identityProven": true,
+        "previousAcceptedArtifactId": "first"
+      },
+      "recount": {
+        "insidePx": 6000,
+        "outsidePx": 0
+      },
+      "triptych": {
+        "base": "cp-15.b.png",
+        "diff": "cp-15.b.diff.png"
+      },
+      "integrity": {
+        "imageUnchanged": true,
+        "dbUnchanged": null,
+        "treeUnchanged": null
+      }
+    }
+  ],
+  "integrity": {
+    "law": "any accept with outside!=0 refuses the whole write; any refusal that altered its image (db file sha256 + project file-tree fingerprint + candidate file-bytes sha256) refuses it too",
+    "refusals": [
+      {
+        "id": "CP-05",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "COMPOSITION_OUT_OF_SCOPE",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-06",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "COMPOSITION_DIMS_MISMATCH",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-07",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "REGION_NOT_FOUND",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-08",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "REGION_CHANGED_AT_ACCEPT",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-09",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "REGION_LOCKED",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-10",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "PROTECTED_TOUCHED",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-11",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "NEIGHBOR_LOCKED",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-12",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "INPUT_EVOLVED",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-13",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "COMPOSITION_DECODE_FAILED",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-14",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "CANDIDATE_TAMPERED",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      },
+      {
+        "id": "CP-16",
+        "call": 1,
+        "outcome": "refuse",
+        "code": "JOB_NOT_IN_REVIEW",
+        "integrity": {
+          "imageUnchanged": true,
+          "dbUnchanged": true,
+          "treeUnchanged": true
+        }
+      }
+    ]
+  }
+}

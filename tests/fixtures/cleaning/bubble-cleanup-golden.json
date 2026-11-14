@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "engineVersion": 1,
+  "traditionalEngineVersion": 1,
+  "corpusManifestVersion": 1,
+  "sharpVersion": "0.35.5",
+  "vipsVersion": "8.18.7",
+  "caseCount": 10,
+  "bubbleCount": 11,
+  "cases": [
+    {
+      "caseId": "BC-01",
+      "bubbles": [
+        {
+          "bubbleId": "BC-01:b1",
+          "route": "flat-fill",
+          "inRgbaSha256": "6b6d1b2cf5c6a1a321e217edf0dcc349b87eb2ef6361431272299f1128b60d1f",
+          "outRgbaSha256": "ae2976c6712930a5a32dd39b1dfd298147c32df6b9cdfcb3361217a5405be7aa",
+          "affectedPx": 8876,
+          "inkPx": 7536,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 78948,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-02",
+      "bubbles": [
+        {
+          "bubbleId": "BC-02:b1",
+          "route": "flat-fill",
+          "inRgbaSha256": "4fd6b8d4ff6f39d87cd0b70e58cd9bddfb9c225eb4da7fba8a6500b27adc9e2d",
+          "outRgbaSha256": "46dddfefcdfdc621932b1e000b335a4eb570667de4d1098b1c67ba4b53c25c7b",
+          "affectedPx": 6664,
+          "inkPx": 5640,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 42748,
+          "deterministic": true
+        },
+        {
+          "bubbleId": "BC-02:b2",
+          "route": "flat-fill",
+          "inRgbaSha256": "46dddfefcdfdc621932b1e000b335a4eb570667de4d1098b1c67ba4b53c25c7b",
+          "outRgbaSha256": "0eb3d768bf37f4cf71ccf116a5a9b31039e955e40d5a2ca1b5f1d3914a8d1eb9",
+          "affectedPx": 4052,
+          "inkPx": 3432,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 53812,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-03",
+      "bubbles": [
+        {
+          "bubbleId": "BC-03:b1",
+          "route": "flat-fill",
+          "inRgbaSha256": "9ae191713529c3e534ce1a32441e32df6a1a36462b7a13f38eb782babc4e10b4",
+          "outRgbaSha256": "44d274fdb05326e6161bdfc4dcf0e02585d1efd45ffe944c5713413c309e6d00",
+          "affectedPx": 5740,
+          "inkPx": 4848,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 60240,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-04",
+      "bubbles": [
+        {
+          "bubbleId": "BC-04:b1",
+          "route": "flat-fill",
+          "inRgbaSha256": "f57c7dd184eb715f9ddcb7c0239915a2613cef1573de82300c5e40ad7772fb07",
+          "outRgbaSha256": "023a198e3cbb4a8686b5921d62aa348f812a3524c702dbae2173925bf547fd08",
+          "affectedPx": 6356,
+          "inkPx": 5376,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 66956,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-05",
+      "bubbles": [
+        {
+          "bubbleId": "BC-05:b1",
+          "route": "flat-fill",
+          "inRgbaSha256": "e87d0486a56fbc88634e624fc7391cdb8af14027d7d5ba8845ada06c8963126a",
+          "outRgbaSha256": "ebcafcb1c3cc4fbf8f11696fc42a6749840e4bffee0313a9f9fea63254f12a4e",
+          "affectedPx": 7952,
+          "inkPx": 6744,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 66132,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-06",
+      "bubbles": [
+        {
+          "bubbleId": "BC-06:b1",
+          "route": "flat-fill",
+          "inRgbaSha256": "b389321e21a7238c765db32431407421db1270305ec1d9b85e74cc1e92fcc4d0",
+          "outRgbaSha256": "acdd680dbf1f1b09988444efc599ad753c5afb76549026680c2634b8565c7e9c",
+          "affectedPx": 7644,
+          "inkPx": 6480,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 59820,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-07",
+      "bubbles": [
+        {
+          "bubbleId": "BC-07:b1",
+          "route": "flat-fill",
+          "inRgbaSha256": "913a17e3f690038bdae95ef4916f38955debaabbb522364e2a2322e04a8f33b8",
+          "outRgbaSha256": "c31d46750e1ba155103188ee3b5e86f3a703179a8147d81a13e808f2751404d2",
+          "affectedPx": 6356,
+          "inkPx": 5376,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 70884,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-08",
+      "bubbles": [
+        {
+          "bubbleId": "BC-08:b1",
+          "route": "flat-fill",
+          "inRgbaSha256": "2d6fcfc9059f0bc7bfbc4f00f96e16fd3615fabe4e60158640e2b2f05f796805",
+          "outRgbaSha256": "f8f68e0db8cb3661291ad69b77fcfae490dc555b91a5b48db2d248f3fdf9864c",
+          "affectedPx": 11468,
+          "inkPx": 9708,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "zonePx": 86056,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-09",
+      "bubbles": [
+        {
+          "bubbleId": "BC-09:b1",
+          "route": "gradient-fill",
+          "inRgbaSha256": "e98a998e58457223dce44515ef3ef631b69e5083f76dc6d5ff966c251204afc5",
+          "outRgbaSha256": "16ff21e93ea9d1cbdd5e283f296dc7cede0e1631b3831032675f9c8c5cc4eedd",
+          "affectedPx": 10472,
+          "inkPx": 8880,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 1,
+          "zonePx": 73920,
+          "deterministic": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-10",
+      "bubbles": [
+        {
+          "bubbleId": "BC-10:b1",
+          "route": "needs-cloud",
+          "inRgbaSha256": "4dc0dbd5b9ad17560e10498c798d6df76900da9852468612e2f70a5a16bc2a56",
+          "outRgbaSha256": "4dc0dbd5b9ad17560e10498c798d6df76900da9852468612e2f70a5a16bc2a56",
+          "affectedPx": 0,
+          "inkPx": 0,
+          "residualCount": 8880,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 238,
+          "zonePx": 73920,
+          "deterministic": true
+        }
+      ]
+    }
+  ]
+}

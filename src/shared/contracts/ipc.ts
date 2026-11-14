@@ -18,6 +18,32 @@ import type {
   AutonomyLevel,
 } from '../domain/types';
 import type { ProviderInfo, UsageRecord, AiCapability } from './ai';
+// PHASE 16 (S5-006 · تحكيم 16-3): أنواع قنوات عائلة التنظيف — العقد النقي المجمد
+import type {
+  CleanupPageStateRequest,
+  CleanupPageStateResponse,
+  CleanupCandidateImageRequest,
+  CleanupCandidateImageResponse,
+  CleanupReviewRequest,
+  CleanupReviewResponse,
+  CleanupRunRequest,
+  CleanupRunResponse,
+  CleanupUndoRedoRequest,
+  CleanupUndoRedoResponse,
+  CleanupWorkingImageRequest,
+  CleanupWorkingImageResponse,
+  MaskCreateRequest,
+  MaskCreateResponse,
+  MaskEditRequest,
+  MaskEditResponse,
+  MaskDocumentTargetRequest,
+  MaskPreviewResponse,
+  MaskStateResponse,
+  RepairPreviewRequest,
+  RepairPreviewResponse,
+  RepairRunRequest,
+  RepairRunResponse,
+} from './cleanupChannels';
 
 // ─── P19 (قائمة مراجعة المحرر): حدث مهمة واحد كما يقرؤه المحرر ─── ─── ─── ───
 /** حدث من job_events بسياق وظيفته — بيان warn يحمل تحذيرات الأنابيب
@@ -80,6 +106,23 @@ export const IPC = {
   regionEdit: 'region:edit',
   effectsValidate: 'effects:validate',
   contextEstimateTokens: 'context:estimate-tokens',
+  // STAGE 05 · PHASE 16 (تحكيم 16-3 · S5-006): قنوات عائلة التنظيف الإحدى
+  // عشرة — الأسماء من CLEANUP_IPC (مصدر وحيد في cleanupChannels.ts)؛ التسجيل
+  // هنا بالقيمة الحرفية نفسها (سجل أسماء IPC مجمّد بالنمط — لا استيراد دوري).
+  cleanupPageState: 'cleanup:page-state',
+  cleanupCandidateImage: 'cleanup:candidate-image',
+  cleanupReview: 'cleanup:review',
+  cleanupRun: 'cleanup:run',
+  cleanupWorkingImage: 'cleanup:working-image',
+  // STAGE 05 · PHASE 18 (تحكيم 18-8): قناتا التراجع/الإعادة — العائلة ثلاث عشرة
+  cleanupUndo: 'cleanup:undo',
+  cleanupRedo: 'cleanup:redo',
+  maskCreate: 'mask:create',
+  maskEdit: 'mask:edit',
+  maskPreview: 'mask:preview',
+  maskState: 'mask:state',
+  repairPreview: 'repair:preview',
+  repairRun: 'repair:run',
   layerDelete: 'layer:delete',
   regionDelete: 'region:delete',
   pageDelete: 'page:delete',
@@ -356,6 +399,21 @@ export interface ZenithApi {
   textImportFile(projectId: string, pageId: string, content: string, format: 'txt' | 'json'): Promise<{ applied: number }>;
   textLayout(req: TextLayoutRequest): Promise<TextLayoutResponse>;
   maskApplyStrokes(req: { projectId: string; pageId: string; maskId: string; strokes: unknown[]; width: number; height: number; combine?: 'replace' | 'merge' | 'subtract' }): Promise<{ paintedPx: number }>;
+  // PHASE 16 (S5-006): وجه عائلة التنظيف — الأنواع من cleanupChannels.ts
+  cleanupPageState(req: CleanupPageStateRequest): Promise<CleanupPageStateResponse>;
+  cleanupCandidateImage(req: CleanupCandidateImageRequest): Promise<CleanupCandidateImageResponse>;
+  cleanupReview(req: CleanupReviewRequest): Promise<CleanupReviewResponse>;
+  cleanupRun(req: CleanupRunRequest): Promise<CleanupRunResponse>;
+  cleanupWorkingImage(req: CleanupWorkingImageRequest): Promise<CleanupWorkingImageResponse>;
+  // PHASE 18 (تحكيم 18-8): وجه التراجع/الإعادة
+  cleanupUndo(req: CleanupUndoRedoRequest): Promise<CleanupUndoRedoResponse>;
+  cleanupRedo(req: CleanupUndoRedoRequest): Promise<CleanupUndoRedoResponse>;
+  maskCreate(req: MaskCreateRequest): Promise<MaskCreateResponse>;
+  maskEdit(req: MaskEditRequest): Promise<MaskEditResponse>;
+  maskPreview(req: MaskDocumentTargetRequest): Promise<MaskPreviewResponse>;
+  maskState(req: MaskDocumentTargetRequest): Promise<MaskStateResponse>;
+  repairPreview(req: RepairPreviewRequest): Promise<RepairPreviewResponse>;
+  repairRun(req: RepairRunRequest): Promise<RepairRunResponse>;
   regionEdit(req: { projectId: string; pageId: string; op: Record<string, unknown> }): Promise<{ applied: boolean; note: string }>;
   effectsValidate(stack: { effects: unknown[] }): Promise<{ ok: boolean; errors: string[] }>;
   contextEstimateTokens(text: string): Promise<number>;

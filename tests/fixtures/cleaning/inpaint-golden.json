@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "generatedAt": "P09 fixed-stamp (deterministic — no live clock)",
+  "sharpVersion": "0.35.5",
+  "vipsVersion": "8.18.7",
+  "converterVersion": "mask-conv:v1",
+  "seed": 20261210,
+  "lcg": [
+    1814248701,
+    2654435761,
+    1,
+    0
+  ],
+  "caseCount": 24,
+  "note": "بصمات sha256 فوق بايتات RGBA الخام للمخرج المفكوك (ليس حاوية PNG) — قانون P08: حاوية PNG لا تدخل الحساب أبداً؛ الفقد صفري لأن PNG بلا فقد، فالبصمة تثبت الرياضيات البحتة لقناة الألفا حصراً (R=G=B=255 في مدخلات Zenith — عقد maskToPng). الحالات: رباعي 8×8 ×4 تحويلات · منحدر 16×1 (x*16+7) بمرورَي threshold-resmooth وpassthrough · خط 1px 32×32 (التثبيت الذهبي لحسم 09-4: لا تنعيم مورفولوجي — تقرير H05 A2-1) · بقعة غبار · خط ناعم ≥128/<128 · كليّ 255/0 · حلقة حدّية 20×20 · غير مربع 37×13 · خمسة أقنعة LCG مزروعة × تحويلين لكل منها (invert-alpha + luminance). حالات resize-to-image خارج البصمات عمداً (مسار sharp للتغيير الحجمي) — تغطيتها باختبارات الأبعاد في cleaning-inpaint-converter.test.ts. الجانب المحلي فقط من مسبار V2 (قاعدة المشروع §20/صف 33: لا يُستشهد كنجاح مزود حقيقي أبداً).",
+  "cases": [
+    {
+      "caseId": "Q-01",
+      "op": "quad 8x8 · invert-alpha · threshold-resmooth (openai)",
+      "spec": "openai-images-edits",
+      "width": 8,
+      "height": 8,
+      "sha256": "a39db796cd5fb7e8ed9341270d371c739b94bd7f72477e70ebe779c6844c1242"
+    },
+    {
+      "caseId": "Q-02",
+      "op": "quad 8x8 · alpha-to-luminance · threshold-resmooth (lama)",
+      "spec": "replicate-allenhooo-lama",
+      "width": 8,
+      "height": 8,
+      "sha256": "37a61ec405c51ea90ccb84791c3f6c1d76088459e3c1238aaeabec5550045f90"
+    },
+    {
+      "caseId": "Q-03",
+      "op": "quad 8x8 · invert-luminance · threshold-resmooth (synth)",
+      "spec": "synth:invert-luminance",
+      "width": 8,
+      "height": 8,
+      "sha256": "d354743f8fefe1d379b559f33d6c7d973b6b778570bb97bcbe9a5bc0ae105f1a"
+    },
+    {
+      "caseId": "Q-04",
+      "op": "quad 8x8 · identity · threshold-resmooth (synth)",
+      "spec": "synth:identity",
+      "width": 8,
+      "height": 8,
+      "sha256": "d1956a0e6c04023b6b71d6f0d9d9eb5b87fb6437de4902e342dfa27c723a32c8"
+    },
+    {
+      "caseId": "R-01",
+      "op": "ramp 16x1 (x*16+7) · luminance · threshold-resmooth",
+      "spec": "replicate-allenhooo-lama",
+      "width": 16,
+      "height": 1,
+      "sha256": "2a27336f414e97837829e25f9d43420444154892e851aa3ebe09cf2de5bf3c25"
+    },
+    {
+      "caseId": "R-02",
+      "op": "ramp 16x1 (x*16+7) · luminance · passthrough",
+      "spec": "stability-edit-inpaint",
+      "width": 16,
+      "height": 1,
+      "sha256": "f0e1477079555c4b0c9461e40d5fc15b4dedc1abdbe0727625d24191cdb2523e"
+    },
+    {
+      "caseId": "L-01",
+      "op": "1px-line 32x32 y=16 · luminance · threshold-resmooth — حسم 09-4 (H05 A2-1) golden pin",
+      "spec": "replicate-allenhooo-lama",
+      "width": 32,
+      "height": 32,
+      "sha256": "32dcee8a2b55f205244e6094b12dfa72ca535ea729538566c122d9e18329c668"
+    },
+    {
+      "caseId": "D-01",
+      "op": "dust-speck 16x16 @(5,7) · luminance · threshold-resmooth",
+      "spec": "replicate-allenhooo-lama",
+      "width": 16,
+      "height": 16,
+      "sha256": "b3a41c941fcda91e63259695e149d0cfe68e07d236de2012ba495a3dcd4af91b"
+    },
+    {
+      "caseId": "S-01",
+      "op": "soft-line 24x3 y=1 a=200 (>=128) · survives as 255",
+      "spec": "replicate-allenhooo-lama",
+      "width": 24,
+      "height": 3,
+      "sha256": "c307a9a3fe211378f2349d22a398272c6d885e205a8ac9e19edac1abc2f20d31"
+    },
+    {
+      "caseId": "S-02",
+      "op": "soft-line 24x3 y=1 a=100 (<128) · erased to 0",
+      "spec": "replicate-allenhooo-lama",
+      "width": 24,
+      "height": 3,
+      "sha256": "4e8e44251d2fe2d0ce1436d547e34ba4c2b6169fe18b0043b4e216278f45ee44"
+    },
+    {
+      "caseId": "B-01",
+      "op": "all-255 10x10 · invert-alpha",
+      "spec": "openai-images-edits",
+      "width": 10,
+      "height": 10,
+      "sha256": "4b576330a5fb8d83aef0fc9d179ba6889d2882282cb0498b7beea754ffb76dfe"
+    },
+    {
+      "caseId": "B-02",
+      "op": "all-0 10x10 · luminance",
+      "spec": "replicate-allenhooo-lama",
+      "width": 10,
+      "height": 10,
+      "sha256": "52a5cdbe198303f957fcf9a4c29def42680d873962e215bff6f73edcdd847e0e"
+    },
+    {
+      "caseId": "H-01",
+      "op": "hollow border-ring 20x20 · luminance · threshold-resmooth",
+      "spec": "replicate-allenhooo-lama",
+      "width": 20,
+      "height": 20,
+      "sha256": "9e39e6bbf648253f79ee53ff434143ee2195deebcbf65e4ed67ad4e3879dbc22"
+    },
+    {
+      "caseId": "N-01",
+      "op": "non-square 37x13 quad · luminance · threshold-resmooth",
+      "spec": "replicate-allenhooo-lama",
+      "width": 37,
+      "height": 13,
+      "sha256": "a14682ba2ee359869d4341b16ea2f53ff21f299e002bd9c95216d1a7ea6f2b7a"
+    },
+    {
+      "caseId": "G-01a",
+      "op": "lcg-binary 40x30 · invert-alpha",
+      "spec": "openai-images-edits",
+      "width": 40,
+      "height": 30,
+      "sha256": "d424b5164f6e10f1911c6840e3cac445e9b911d3efd257d3b86e61ebfbd54dfa"
+    },
+    {
+      "caseId": "G-01b",
+      "op": "lcg-binary 40x30 · luminance",
+      "spec": "replicate-allenhooo-lama",
+      "width": 40,
+      "height": 30,
+      "sha256": "49dce9bffd14abf499d88ddd451ca70755f7c3a939d139305856250acf71dd1f"
+    },
+    {
+      "caseId": "G-02a",
+      "op": "lcg-graded 24x24 · invert-alpha",
+      "spec": "openai-images-edits",
+      "width": 24,
+      "height": 24,
+      "sha256": "72eb7a485a69e1d9ac624d131c0b5caedcbf2a86a3369d1266eaeea588d86e93"
+    },
+    {
+      "caseId": "G-02b",
+      "op": "lcg-graded 24x24 · luminance",
+      "spec": "replicate-allenhooo-lama",
+      "width": 24,
+      "height": 24,
+      "sha256": "ac6482ce358cce462c356b11ce14ab70a7788f4fdcc0f9584d869eef1ebbd7c9"
+    },
+    {
+      "caseId": "G-03a",
+      "op": "lcg-sparse-specks 50x50 (2%) · invert-alpha",
+      "spec": "openai-images-edits",
+      "width": 50,
+      "height": 50,
+      "sha256": "4ada17ad97307e369867aaab2bdbcebd8852f0a2a67da84460295c2d9017cf19"
+    },
+    {
+      "caseId": "G-03b",
+      "op": "lcg-sparse-specks 50x50 (2%) · luminance",
+      "spec": "replicate-allenhooo-lama",
+      "width": 50,
+      "height": 50,
+      "sha256": "3b49f83ec570d3f3300a557224c25b3e9457f4bf42c03a510a5fbaf6e7da706b"
+    },
+    {
+      "caseId": "G-04a",
+      "op": "lcg-striped 17x29 (phase=5) · invert-alpha",
+      "spec": "openai-images-edits",
+      "width": 17,
+      "height": 29,
+      "sha256": "bb3a61227d26c9c4d0efdd43dd82ff955ee01e14bb3c1d7f0862fbe7fb7f385b"
+    },
+    {
+      "caseId": "G-04b",
+      "op": "lcg-striped 17x29 (phase=5) · luminance",
+      "spec": "replicate-allenhooo-lama",
+      "width": 17,
+      "height": 29,
+      "sha256": "6809fc2ddc99bab40a0cef77e3b813ca648aaa5e2de00b75853be69fa66dbf6e"
+    },
+    {
+      "caseId": "G-05a",
+      "op": "lcg-graded+binary-mix 64x64 (left graded / right binary) · invert-alpha",
+      "spec": "openai-images-edits",
+      "width": 64,
+      "height": 64,
+      "sha256": "7dc5cfad5b61f9ddeae942699ecdc56159904a89e655dca954b2a393f2d5f0f7"
+    },
+    {
+      "caseId": "G-05b",
+      "op": "lcg-graded+binary-mix 64x64 (left graded / right binary) · luminance",
+      "spec": "replicate-allenhooo-lama",
+      "width": 64,
+      "height": 64,
+      "sha256": "40049099f6fc8ea3e51cae9780ce46cbba3f73bcbd6c7c1b077d36b72dba187d"
+    }
+  ]
+}

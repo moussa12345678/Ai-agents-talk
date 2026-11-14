@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "engineVersion": 1,
+  "corpusManifestVersion": 1,
+  "cases": [
+    {
+      "caseId": "BC-01",
+      "bubbles": [
+        {
+          "bubbleId": "BC-01:b1",
+          "route": "flat-fill",
+          "affectedPx": 8876,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministicTwoRun": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-02",
+      "bubbles": [
+        {
+          "bubbleId": "BC-02:b1",
+          "route": "flat-fill",
+          "affectedPx": 6664,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministicTwoRun": true
+        },
+        {
+          "bubbleId": "BC-02:b2",
+          "route": "flat-fill",
+          "affectedPx": 4052,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministicTwoRun": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-03",
+      "bubbles": [
+        {
+          "bubbleId": "BC-03:b1",
+          "route": "flat-fill",
+          "affectedPx": 5740,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministicTwoRun": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-04",
+      "bubbles": [
+        {
+          "bubbleId": "BC-04:b1",
+          "route": "flat-fill",
+          "affectedPx": 6356,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministicTwoRun": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-05",
+      "bubbles": [
+        {
+          "bubbleId": "BC-05:b1",
+          "route": "flat-fill",
+          "affectedPx": 7952,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministicTwoRun": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-06",
+      "bubbles": [
+        {
+          "bubbleId": "BC-06:b1",
+          "route": "flat-fill",
+          "affectedPx": 7644,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministicTwoRun": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-07",
+      "bubbles": [
+        {
+          "bubbleId": "BC-07:b1",
+          "route": "flat-fill",
+          "affectedPx": 6356,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministicTwoRun": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-08",
+      "bubbles": [
+        {
+          "bubbleId": "BC-08:b1",
+          "route": "flat-fill",
+          "affectedPx": 11468,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 0,
+          "deterministicTwoRun": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-09",
+      "bubbles": [
+        {
+          "bubbleId": "BC-09:b1",
+          "route": "gradient-fill",
+          "affectedPx": 10472,
+          "residualCount": 0,
+          "exteriorDiffCount": 0,
+          "ringDiffCount": 0,
+          "tailDiffCount": 0,
+          "maxChannelErr": 1,
+          "deterministicTwoRun": true
+        }
+      ]
+    },
+    {
+      "caseId": "BC-10",
+      "bubbles": [
+        {
+          "bubbleId": "BC-10:b1",
+          "route": "needs-cloud"
+        }
+      ]
+    }
+  ]
+}

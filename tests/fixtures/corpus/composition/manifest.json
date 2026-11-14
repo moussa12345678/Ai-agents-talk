@@ -1,0 +1,883 @@
+{
+  "version": 1,
+  "generatedAt": "P13 fixed-stamp (deterministic — no live clock)",
+  "sharpVersion": "0.35.5",
+  "vipsVersion": "8.18.7",
+  "caseCount": 16,
+  "callCount": 17,
+  "outcomeTally": {
+    "accept": 6,
+    "refuse": 11
+  },
+  "codeTally": {
+    "COMPOSITION_OUT_OF_SCOPE": 1,
+    "COMPOSITION_DIMS_MISMATCH": 1,
+    "REGION_NOT_FOUND": 1,
+    "REGION_CHANGED_AT_ACCEPT": 1,
+    "REGION_LOCKED": 1,
+    "PROTECTED_TOUCHED": 1,
+    "NEIGHBOR_LOCKED": 1,
+    "INPUT_EVOLVED": 1,
+    "COMPOSITION_DECODE_FAILED": 1,
+    "CANDIDATE_TAMPERED": 1,
+    "JOB_NOT_IN_REVIEW": 1
+  },
+  "bounds": {
+    "maskAlphaThreshold": 128,
+    "guardPx": 0,
+    "maxNeighborsReported": 8
+  },
+  "engineVersion": 1,
+  "palette": {
+    "out": [
+      232,
+      232,
+      232
+    ],
+    "in": [
+      140,
+      140,
+      140
+    ],
+    "change": [
+      40,
+      90,
+      200
+    ],
+    "page": "320x240"
+  },
+  "cases": [
+    {
+      "id": "CP-01",
+      "pageFile": "cp-01.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-01.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-01",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "accept",
+        "affectedPx": 9600,
+        "outsidePx": 0
+      }
+    },
+    {
+      "id": "CP-02",
+      "pageFile": "cp-02.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-02.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-02",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": null,
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "accept",
+        "affectedPx": 9600,
+        "outsidePx": 0
+      }
+    },
+    {
+      "id": "CP-03",
+      "pageFile": "cp-03.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-03.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "f4da507a4ba1152fc47789ddb6c54bd0edd97febe8026678ac88b8f0a4a4ef75",
+      "region": {
+        "id": "rg-cp-03",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": {
+        "kind": "copy",
+        "file": "cp-03.mask.png",
+        "width": 320,
+        "height": 240,
+        "sha256": "82bb44574a3345697493d5a2a38b511abbde04b236a4a100cd15942e1828ead3",
+        "paintedPx": 6656,
+        "softEdges": true
+      },
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "accept",
+        "affectedPx": 5684,
+        "outsidePx": 0
+      }
+    },
+    {
+      "id": "CP-04",
+      "pageFile": "cp-04.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-04.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "region": {
+        "id": "rg-cp-04",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "accept",
+        "affectedPx": 0,
+        "outsidePx": 0
+      }
+    },
+    {
+      "id": "CP-05",
+      "pageFile": "cp-05.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-05.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "4c7a7ba056af971baaa1f336981a2ee58a04c43df55d140fe6742b5ec54380b0",
+      "region": {
+        "id": "rg-cp-05",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "COMPOSITION_OUT_OF_SCOPE"
+      }
+    },
+    {
+      "id": "CP-06",
+      "pageFile": "cp-06.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-06.clean.png",
+      "candidateW": 319,
+      "candidateH": 240,
+      "candidateSha256": "400dce1e1296785d27129ef8e2819438b933a2edae3610b13b40e546ca283536",
+      "region": {
+        "id": "rg-cp-06",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "COMPOSITION_DIMS_MISMATCH"
+      }
+    },
+    {
+      "id": "CP-07",
+      "pageFile": "cp-07.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-07.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-07",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0,
+        "ghost": true
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "REGION_NOT_FOUND"
+      }
+    },
+    {
+      "id": "CP-08",
+      "pageFile": "cp-08.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-08.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-08",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0,
+        "regionRowShiftPx": 7
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "REGION_CHANGED_AT_ACCEPT"
+      }
+    },
+    {
+      "id": "CP-09",
+      "pageFile": "cp-09.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-09.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-09",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 1
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "REGION_LOCKED"
+      }
+    },
+    {
+      "id": "CP-10",
+      "pageFile": "cp-10.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-10.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-10",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": {
+        "kind": "protect",
+        "file": "cp-10.protect.png",
+        "width": 320,
+        "height": 240,
+        "sha256": "99efe635aaf9e80819cce4c96746d99a0225b469d9b583822a373e3aad7895e5",
+        "paintedPx": 4800,
+        "softEdges": false
+      },
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "PROTECTED_TOUCHED"
+      }
+    },
+    {
+      "id": "CP-11",
+      "pageFile": "cp-11.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-11.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-11",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "NEIGHBOR_LOCKED"
+      },
+      "neighbor": {
+        "id": "rg-cp-11-n",
+        "type": "sfx",
+        "bbox": {
+          "x": 100,
+          "y": 70,
+          "w": 80,
+          "h": 60
+        },
+        "polygon": [
+          [
+            100,
+            70
+          ],
+          [
+            179,
+            70
+          ],
+          [
+            179,
+            130
+          ],
+          [
+            100,
+            130
+          ]
+        ],
+        "locked": 1
+      }
+    },
+    {
+      "id": "CP-12",
+      "pageFile": "cp-12.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-12.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-12",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": "e16441cd69d370c2ee484b8e24f73994b8dc8fc4eed7e134c02028cfd67239a9",
+      "expect": {
+        "outcome": "refuse",
+        "code": "INPUT_EVOLVED"
+      }
+    },
+    {
+      "id": "CP-13",
+      "pageFile": "cp-13.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-13.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "1578d3dc87167c2bcf168161ed297cb8156d2ac6d47cdd6e5e195743c6c0c7b8",
+      "region": {
+        "id": "rg-cp-13",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "COMPOSITION_DECODE_FAILED"
+      },
+      "candidateTruncated": true
+    },
+    {
+      "id": "CP-14",
+      "pageFile": "cp-14.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-14.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-14",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "CANDIDATE_TAMPERED"
+      },
+      "candidateShaTampered": true
+    },
+    {
+      "id": "CP-15",
+      "pageFile": "cp-15.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "da544eb92eed63a46a28916e08c45f80b2545089af282c48cc426c305603c10e",
+      "candidateFile": "cp-15.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "40c241d6b70118e9b124438d566d2a1ab885d28634949499fe52b7ca4a20cb2e",
+      "region": {
+        "id": "rg-cp-15-a",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "REVIEW_REQUIRED",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "accept",
+        "affectedPx": 9600,
+        "outsidePx": 0,
+        "supersedesFirst": false
+      },
+      "followUp": {
+        "candidateFile": "cp-15.b.clean.png",
+        "candidateW": 320,
+        "candidateH": 240,
+        "candidateSha256": "797049fe28897efa4307ca74a944c983cede1da1ae51c3e3589aed02ca2448d5",
+        "region": {
+          "id": "rg-cp-15-b",
+          "type": "sfx",
+          "bbox": {
+            "x": 180,
+            "y": 140,
+            "w": 100,
+            "h": 60
+          },
+          "polygon": [
+            [
+              180,
+              140
+            ],
+            [
+              279,
+              140
+            ],
+            [
+              279,
+              200
+            ],
+            [
+              180,
+              200
+            ]
+          ],
+          "locked": 0
+        },
+        "jobStatus": "REVIEW_REQUIRED",
+        "expect": {
+          "outcome": "accept",
+          "affectedPx": 6000,
+          "outsidePx": 0,
+          "supersedesFirst": true
+        }
+      }
+    },
+    {
+      "id": "CP-16",
+      "pageFile": "cp-16.png",
+      "pageW": 320,
+      "pageH": 240,
+      "pageSha256": "bbeadf62aa70a2dc0ecbf2285f6fc04369ce1e92d7692c5530c28966b10eab67",
+      "candidateFile": "cp-16.clean.png",
+      "candidateW": 320,
+      "candidateH": 240,
+      "candidateSha256": "70d4ed2477768473744df29d052215f86229008a673d50b44de824a4b557c2ca",
+      "region": {
+        "id": "rg-cp-16",
+        "type": "sfx",
+        "bbox": {
+          "x": 40,
+          "y": 30,
+          "w": 120,
+          "h": 80
+        },
+        "polygon": [
+          [
+            40,
+            30
+          ],
+          [
+            159,
+            30
+          ],
+          [
+            159,
+            110
+          ],
+          [
+            40,
+            110
+          ]
+        ],
+        "locked": 0
+      },
+      "maskDoc": null,
+      "jobStatus": "CANDIDATE",
+      "inputHashOverride": null,
+      "expect": {
+        "outcome": "refuse",
+        "code": "JOB_NOT_IN_REVIEW"
+      }
+    }
+  ]
+}

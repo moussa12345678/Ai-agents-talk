@@ -1,0 +1,312 @@
+{
+  "version": 1,
+  "engineVersion": 1,
+  "corpusManifestVersion": 1,
+  "cases": [
+    {
+      "caseId": "TR-01",
+      "regionId": "TR-01:r1",
+      "route": "flat-fill",
+      "affectedPx": 8876,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-02",
+      "regionId": "TR-02:r1",
+      "route": "flat-fill",
+      "affectedPx": 16884,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-03",
+      "regionId": "TR-03:r1",
+      "route": "flat-fill",
+      "affectedPx": 8036,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-04",
+      "regionId": "TR-04:r1",
+      "route": "flat-fill",
+      "affectedPx": 16064,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-05",
+      "regionId": "TR-05:r1",
+      "route": "gradient-fill",
+      "affectedPx": 12900,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 2,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-06",
+      "regionId": "TR-06:r1",
+      "route": "flat-fill",
+      "affectedPx": 2326,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-07",
+      "regionId": "TR-07:r1",
+      "route": "needs-cloud"
+    },
+    {
+      "caseId": "TR-08",
+      "regionId": "TR-08:r1",
+      "route": "flat-fill",
+      "affectedPx": 10937,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-09",
+      "regionId": "TR-09:r1",
+      "route": "flat-fill",
+      "affectedPx": 6699,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-10",
+      "regionId": "TR-10:r1",
+      "route": "gradient-fill",
+      "affectedPx": 42312,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 2,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-11",
+      "regionId": "TR-11:r1",
+      "route": "flat-fill",
+      "affectedPx": 44720,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-12",
+      "regionId": "TR-12:r1",
+      "route": "flat-fill",
+      "affectedPx": 19668,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-13",
+      "regionId": "TR-13:r1",
+      "route": "flat-fill",
+      "affectedPx": 7140,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-13",
+      "regionId": "TR-13:r2",
+      "route": "flat-fill",
+      "affectedPx": 9632,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-13",
+      "regionId": "TR-13:r3",
+      "route": "flat-fill",
+      "affectedPx": 13312,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-13",
+      "regionId": "TR-13:r4",
+      "route": "flat-fill",
+      "affectedPx": 2590,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-13",
+      "regionId": "TR-13:r5",
+      "route": "flat-fill",
+      "affectedPx": 10937,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r1",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r2",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r3",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r4",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r5",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r6",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r7",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r8",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r9",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r10",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r11",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r12",
+      "route": "flat-fill",
+      "affectedPx": 792,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r13",
+      "route": "flat-fill",
+      "affectedPx": 6664,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    },
+    {
+      "caseId": "TR-14",
+      "regionId": "TR-14:r14",
+      "route": "flat-fill",
+      "affectedPx": 12416,
+      "residualCount": 0,
+      "outsideDiffCount": 0,
+      "maxChannelErr": 0,
+      "deterministicTwoRun": true
+    }
+  ]
+}

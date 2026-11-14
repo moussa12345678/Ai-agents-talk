@@ -87,7 +87,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     expect(list[0]!.fallbackChain).toEqual([]); // jsonParse الدفاعي
   });
 
-  it('الهجرة: قاعدة قديمة (user_version=1) → فتح → ختم v2 + البيانات باقية', () => {
+  it('الهجرة: قاعدة قديمة (user_version=1) → فتح → ختم v3 + البيانات باقية', () => {
     const root = mkdtempSync(join(tmpdir(), 'zenith-mig-'));
     const file = join(root, 'old.db');
     // ابنِ قاعدة بالمخطط القديم (نفس PROJECT_SCHEMA — الجدول منذ القاعدة القاعدي)
@@ -106,10 +106,10 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     `);
     old.pragma('user_version = 1');
     old.close();
-    // الفتح عبر openProjectDb → المُشغّل يرفع إلى v2 (هجرة فارغة موثقة) والبيانات باقية
+    // الفتح عبر openProjectDb → المُشغّل يرفع إلى v3 (v2 فارغة + v3 جداول التنظيف) والبيانات باقية
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(2);
+      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
       const row = db.prepare(`SELECT * FROM font_profiles WHERE id = 'fp-legacy'`).get() as any;
       expect(row.name).toBe('قديم');
       expect(row.fallback_chain).toBe('["Noto Sans Arabic"]');
@@ -123,7 +123,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     // إعادة الفتح: لا تكرار هجرة (النسخة محفوظة)
     const again = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(again.pragma('user_version', { simple: true })).toBe(2);
+      expect(again.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
       const count = (again.prepare(`SELECT COUNT(*) c FROM font_profiles`).get() as any).c;
       expect(count).toBe(2);
     } finally {
@@ -137,8 +137,8 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     writeFileSync(file, ''); // ملف فارغ — SQLite ينشئ من الصفر
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      // CREATE يختم 1 (الخط القاعدي) ثم المُشغّل يرفع إلى 2 مباشرة
-      expect(db.pragma('user_version', { simple: true })).toBe(2);
+      // CREATE يختم 1 (الخط القاعدي) ثم المُشغّل يرفع إلى 3 مباشرة
+      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
     } finally {
       db.close();
     }

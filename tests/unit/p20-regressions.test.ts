@@ -64,15 +64,15 @@ describe('P20 — PL3-026/081: pageUpdateState delete-diff + transaction', () =>
 
 // ---------- PL3-091: user_version لا يُداس ----------
 describe('P20 — PL3-091: user_version', () => {
-  it('قاعدة بنسخة أعلى لا تُخفَّض إلى 1 عند الفتح', () => {
+  it('قاعدة بنسخة مستقبلية (99) لا تُخفَّض أبداً عند الفتح (لا تخفيض ولا مساس)', () => {
     const root = mkdtempSync(join(tmpdir(), 'p20-ver-'));
     const file = join(root, 'proj.db');
     openProjectDb(file, PROJECT_SCHEMA).close();
     const db2 = openProjectDb(file, PROJECT_SCHEMA);
-    db2.pragma('user_version = 2');
+    db2.pragma('user_version = 99'); // نسخة مستقبلية أعلى من كل سلسلة الهجرات الحالية
     db2.close();
     const db3 = openProjectDb(file, PROJECT_SCHEMA);
-    expect(db3.pragma('user_version', { simple: true })).toBe(2);
+    expect(db3.pragma('user_version', { simple: true })).toBe(99); // تبقى 99 — مُشغّل الهجرات لا ينزل أبداً
     db3.close();
   });
 });
