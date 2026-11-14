@@ -123,18 +123,14 @@ describe('مرجع أداء المحركات التقليدية (NFR-T5-006 — 
     }
 
     // ── التسجيل (الوسائط) — الأساس المقيس يُنسخ إلى وثيقة المرجع ──
-    // eslint-disable-next-line no-console
     console.log(
       `[perf-baseline] TR-01=${trCase.caseId} route=${trExpect} median=${median(trTimes).toFixed(2)}ms runs=${RUNS} | ` +
       `BC-01=${bcCase.caseId} route=${bcExpect} median=${median(bcTimes).toFixed(2)}ms runs=${RUNS} | ` +
       `BG-01=${bgCase.caseId} route=${bgExpect} median=${median(bgTimes).toFixed(2)}ms runs=${RUNS}`,
     );
     // كل الأزمنة المفردة مسجَّلة أيضاً (شفافية كاملة)
-    // eslint-disable-next-line no-console
     console.log('[perf-baseline] TR all=', trTimes.map((t) => t.toFixed(1)).join(','), 'ms');
-    // eslint-disable-next-line no-console
     console.log('[perf-baseline] BC all=', bcTimes.map((t) => t.toFixed(1)).join(','), 'ms');
-    // eslint-disable-next-line no-console
     console.log('[perf-baseline] BG all=', bgTimes.map((t) => t.toFixed(1)).join(','), 'ms');
   }, 120000);
 });

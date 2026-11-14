@@ -2,33 +2,33 @@
 
 **ZENITH AI MANGA STUDIO — AI Cleaning & Redrawing Engine (Stage 5 of 8)**
 Tree: `stage-5/ai-cleaning-redrawing` @ `117589c`. Seeded at Phase-01 freeze (S5-001..012); every seed re-verified on the CURRENT (post-merge, Stage-04-accepted) tree by the Phase-03 panel (P05-C01..C10) and the Main Agent's central re-derivation. New findings registered S5-013..022.
-**Status: OPEN unless noted (Phase 03 audits only; repairs belong to Phases 05–19).** Mock-backed evidence is labeled mock — never cited as real-provider success.
+**Status: per-entry closure markers synced by the Phase-22 FINAL PARSE (2026-11-14, verifier V5 cross-checking every entry against the ledger/matrix/code; the Phase-03 snapshot wording below is historical).** Mock-backed evidence is labeled mock — never cited as real-provider success.
 
 ---
 
 ## Registry entries
 
-**S5-001 · HIGH · No real inpaint provider; cleanup output = mock identity passthrough — CONFIRMED**
+**S5-001 · HIGH · No real inpaint provider; cleanup output = mock identity passthrough — CLOSED-22 AS DOCUMENTED LIMITATION (harm extinguished P09/P14; availability honestly NOT AVAILABLE pending owner keys/budget)**
 Evidence: mock.ts:59-63 (returns the SAME `Uint8Array` reference + warning 'نتيجة وهمية — لم يتم تنظيف فعلي'); `AI_CAPABILITY_MISSING` at gateway.ts:99 (no provider) and :106-107 (real kinds lack `inpaint` — openaiCompat implements only translate/analyze/detect, openaiCompat.ts:93-208); real kind `images-edits` is a comment-only placeholder (providerRegistry.ts:40); mock seeded `enabled=0, production=0` (providerRegistry.ts:52-61); `devMockProvider` setting is dead config (no consumer).
 Feeds: 09, 10.
 
-**S5-002 · HIGH · AI-egress reads of originalPath uncontained (arbitrary-file-upload chain) — CONFIRMED (structural)**
+**S5-002 · HIGH · AI-egress reads of originalPath uncontained (arbitrary-file-upload chain) — CLEANING EGRESS CLOSED (P09 containment + P21 `egress-anchor-escape` witness); translation-pipeline residue REGISTERED (outside stage-5 freeze — `security/privacy-and-budget.md` §4)**
 Evidence: uncontained reads runtime.ts:246 (detection), :297 (ocr), :455-459 (inpainting `readFileSync`), :773 (vision-qc) + zenithAgent.ts:179; provider opens arbitrary path at openaiCompat.ts:218 (`sharp(img.path)` → base64 upload); `isPathInside` exists only at ipc.ts:561 (export) and projectService.ts:802-815 (restore-validate). Write-side blocked today (no IPC channel writes `pages.original_path`; import constructs contained paths) — chain open STRUCTURALLY with zero read-side defense. (Freeze cites 207/253/411/554/583; agent 152 → drifted to 179.)
 Feeds: 09, 21.
 
-**S5-003 · HIGH · No pre-upload consent; budgets default OFF — CONFIRMED**
+**S5-003 · HIGH · No pre-upload consent; budgets default OFF — CLOSED (P09 fail-closed refusal + consent gate `cleaningInpaint.ts:259-269`; P21 tests `engine-fail-closed-no-cap`/`engine-consent-gate-closed` green)**
 Evidence: settingsService.ts:8-9 (`budgetUsd: null, maxRequestsPerRun: null` — null ⇒ both caps skipped, gateway.ts:59-67, invoked :94/:120); no consent/provider-identity/retention display anywhere (SettingsPage ProviderCard shows baseUrl/model only, SettingsPage.tsx:256-257); nuance: hard-coded $0.50/page inpaint-policy cap IS enforced (runtime.ts:432-454) but on synthetic prices with no real-usage reconciliation.
 Feeds: 09, 16, 21.
 
-**S5-004 · HIGH · Mask polarity inversion vs provider conventions — CONFIRMED**
+**S5-004 · HIGH · Mask polarity inversion vs provider conventions — CLOSED (P09 `inpaintMaskConverter.ts` 5 conversion specs incl. ALPHA0_EDITS + 27 converter tests)**
 Evidence: contract maskOps.ts:13 (`0 = خارج القناع، 255 = داخل`); encoder maskOps.ts:295-307 (`rgba[i*4+3] = m.data[i]` — alpha=255=inside=repaint) ⇒ INVERTED vs OpenAI images/edits (alpha=0=edit): same PNG fed untranslated inpaints the COMPLEMENT. No conversion exists anywhere (`maskToPng` has zero production callers); no test pins the polarity.
 Feeds: 10.
 
-**S5-005 · HIGH · Derived-artifact persistence missing — CONFIRMED**
+**S5-005 · HIGH · Derived-artifact persistence missing — CLOSED (P05 substrate: cleanup_jobs/artifacts/reviews tables + P14 `CLEANUP_WRITE_EXTINGUISHED` + working-image engine/v4 migration + P18 undo/redo)**
 Evidence: `work/clean/<pageId>.png` overwritten every run (runtime.ts:469-473 — freeze cite 428-429 drifted); sole DB trace = one layers row `${pageId}:clean` with bbox NULL (runtime.ts:474-479); schema.sql = 20 tables with NO candidate/accepted-artifact table (grep zero hits); mask raster built then discarded (engineDispatch.ts:226-231 — raster's only use is counting paintedPx); masks table polygon-JSON only (schema.sql:95-103); renderer never displays clean (TextLayerEditable.tsx:949; canvas original-only EditorWorkspace.tsx:217-224).
 Feeds: 05, 14, 18.
 
-**S5-006 · HIGH · Renderer has zero mask/cleanup/review UI; cleaning channels unwired — CONFIRMED**
+**S5-006 · HIGH · Renderer has zero mask/cleanup/review UI; cleaning channels unwired — CLOSED-16 (11→13 cleaning IPC channels + CleanupReviewPanel/MaskEditorPanel/ReviewListPanel with live `cleanupRun` callers + 174 P16 tests)**
 Evidence: exactly 6 cleaning-relevant channels with zero renderer callers: `mask:apply-strokes` (ipc.ts:363), `region:edit` (:369), `pipeline:run` (:499), `pipeline:control` (:503), `jobs:list` (:506), `history:apply` (:464, intentional no-op) — plus `context:estimate-tokens`, `text:export`, `text:import-file`, delete-family, `agentState` also zero (21 of 51 channels total); store holds `masks: Mask[]` read-only (store.ts:41/:308); `persistPage` omits masks (store.ts:97-107); stage-4 wired the editor family (find-replace/layout/effects) — cleaning family remains unwired.
 Feeds: 07, 16.
 
@@ -101,9 +101,9 @@ Evidence: `runManualRepair`'s request snapshot carries NO region geometry — on
 
 ---
 
-## Counts (Phase-03 parse; +S5-023 registered Phase 20 → CLOSED-21)
+## Counts (FINAL PARSE Phase 22, 2026-11-14 — V5 cross-checked every entry against the ledger/matrix/code)
 
-**23 entries** — 0 CRITICAL · **6 HIGH open** (S5-001..006 CONFIRMED on the accepted baseline; S5-023 registered Phase 20 → **CLOSED-21**: snapshot carries region geometry mirroring TR/BC/BG — `manualRepair.ts` + regression `cleaning-s5-023-front-door.test.ts` 7 tests; page-scope empty-scope doctrine refusal documented as limitation) · **9 MEDIUM** (S5-008/009/010/013/014/015/019/020/022) · **4 LOW** (S5-011/016/017/018) · **2 INFO** (S5-012 superseded · S5-021) · **1 REFUTED-BY-STAGE-4** (S5-007 → resolved: extend `PROJECT_MIGRATIONS`).
+**23 entries** — 0 CRITICAL (none ever registered in Stage 5) · **0 HIGH open in substance**: 5 fully closed (S5-003 · S5-004 · S5-005 · S5-006 CLOSED-16 · S5-023 CLOSED-21) + 2 closed as documented limitations (S5-001: mock-passthrough harm extinguished, real-provider availability honestly NOT AVAILABLE pending owner keys/budget/V1-V8 probes — row 13's "explicitly NOT AVAILABLE" branch governs; S5-002: cleaning egress closed with the P21 anchor-escape witness, translation-pipeline residue registered at `security/privacy-and-budget.md` §4) · **9 MEDIUM** (closed in substance: S5-013/S5-014/S5-019 + S5-009 largely; residues: S5-008 export-side Stage-08 handoff · S5-010 detection write-dead with mask-doc workaround · S5-015 legacy non-cleaning channels · S5-020 no live push · S5-022 synthetic price constants) · **4 LOW** (S5-011 CLOSED-07; open: S5-016/S5-017/S5-018) · **2 INFO** (S5-012 superseded · S5-021 DPR decision pending) · **1 REFUTED-BY-STAGE-4** (S5-007 → resolved: extend `PROJECT_MIGRATIONS`).
 
 Registry corrections vs the Phase-01 freeze: S5-007 REFUTED (runner exists); S5-010 CORRECTED (synthetic polygons produced; real contours/bubbles + unstable IDs remain); S5-012 SUPERSEDED (stage-4 accepted); orphan census re-baselined 18/21 (freeze's "12/15" matched the pre-merge file); all freeze line-cites re-based to @117589c.
 
