@@ -7,6 +7,7 @@ import { ProviderRegistry } from '@main/services/ai/providerRegistry';
 import { MemoryVault } from '@main/services/ai/secureStore';
 import { ShapingService } from '@main/services/typesetting/shaping';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
+import type { JobRecord } from '@shared/domain/types';
 import { join } from 'node:path';
 import { makeContext, makeProjectWithPages, NASKH } from '../helpers/context';
 
@@ -154,29 +155,69 @@ describe('ZenithAgent — تنفيذ وإشراف', () => {
     }
   });
 
-  it('supervision: الإيقاف والاستئناف يمران عبر منسق المهام', async () => {
+  it('supervision: الإيقاف والاستئناف يمران عبر منسق المهام — خلال تشغيل حي (تحديث أرضية الفازة 04)', async () => {
+    // STAGE 06 · PHASE 04 (FR-T6-003 · S6-A — تحديث أرضية بقانون العيب): الاختبار
+    // (وسم قاعدة 20: مشغّل معلق اصطناعي هنا — لا مزود أصلاً، فلا جودة تدّعى)
+    // القديم كان يثبّت التسريب — currentJobId يظل معلقاً بعد اكتمال run فيصل
+    // control المهمة المنتهية بعد فوات الأوان (الإشراف الميت نفسه). الآن:
+    // jobId يُكشف عند البدء (hook onJobId) وcurrentJobId حي حصراً أثناء التشغيل،
+    // فالتحكم يبلغ المنسق وهو حي — والاختبار يقود مهمة معلقة عمداً كي يلتقط
+    // لحظة التشغيل بالضبط.
     const records: string[] = [];
     const ctx = makeContext();
     const { meta } = await makeProjectWithPages(ctx, { count: 1 });
     const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
-    const agent = new ZenithAgent(ctx.projects, new AiGateway(registry, new InMemoryUsageStore()), makeRunner(records), join(process.cwd(), 'resources', 'fonts'));
 
-    await agent.executeCommand(
+    // مشغّل معلق عمداً: يكشف jobId عبر hook البدء ثم ينتظر الإفراج اليدوي —
+    // نافذة «التشغيل الحي» التي يُختبر فيها الإشراف كله (حامل كائن كي لا يضيّق
+    // TS التعيين داخل callback إلى null عند الاستدعاء)
+    const gate: { resolve: ((j: JobRecord) => void) | null } = { resolve: null };
+    const gatedRunner: PipelineRunner = {
+      run: async (_req, hooks) => {
+        records.push('run:editing');
+        hooks?.onJobId?.('job_live');
+        return new Promise<JobRecord>((resolve) => {
+          gate.resolve = resolve;
+        });
+      },
+      control: async (jobId, action) => {
+        records.push(`control:${action}:${jobId}`);
+        return {} as JobRecord;
+      },
+    };
+    const agent = new ZenithAgent(ctx.projects, new AiGateway(registry, new InMemoryUsageStore()), gatedRunner, join(process.cwd(), 'resources', 'fonts'));
+
+    const exec = agent.executeCommand(
       { intent: 'run-pipeline', scope: 'page', params: { pipeline: 'editing' } },
       { projectId: meta.id, chapterId: null, pageId: 'pgX', regionId: null, raw: 'حرر هذه الصفحة' },
     );
-    expect(records).toContain('run:editing');
+    // jobId مكشوف قبل الاكتمال (S6-A الحرفي) — التشغيل ما زال معلقاً
+    await new Promise((r) => setTimeout(r, 30));
+    expect(agent.getState().currentJobId).toBe('job_live');
+    expect(agent.getState().running).toBe(true);
 
     await agent.pause();
-    expect(records.some((r) => r.startsWith('control:pause'))).toBe(true);
+    expect(records.some((r) => r.startsWith('control:pause:job_live'))).toBe(true);
     expect(agent.getState().paused).toBe(true);
 
     await agent.resume();
-    expect(records.some((r) => r.startsWith('control:resume'))).toBe(true);
+    expect(records.some((r) => r.startsWith('control:resume:job_live'))).toBe(true);
 
     await agent.stop();
-    expect(records.some((r) => r.startsWith('control:cancel'))).toBe(true);
+    expect(records.some((r) => r.startsWith('control:cancel:job_live'))).toBe(true);
     expect(agent.getState().running).toBe(false);
+    expect(agent.getState().currentJobId).toBeNull();
+
+    // الإفراج عن المهمة المعلقة — الوعد يستقر والحالة تبقى ساكنة
+    gate.resolve?.({
+      id: 'job_live', projectId: meta.id, chapterId: null, pageIds: ['pgX'], pipeline: 'editing',
+      mode: 'editing', status: 'cancelled', steps: [], currentStep: null, currentPageId: null,
+      progress: { done: 0, total: 1 }, error: null, startedAt: null, endedAt: null,
+    });
+    const res = await exec;
+    expect(res.note).toContain('cancelled');
+    expect(agent.getState().running).toBe(false);
+    expect(agent.getState().currentJobId).toBeNull();
   });
 
   it('قرارات الوكيل مسجلة (agent_decisions) للتتبع', async () => {
@@ -288,7 +329,7 @@ describe('ZenithAgent — PHASE 11: تقارب ملاءمة الفقاعة عل�
   });
 
   // P13-V02/it-أ (H03 §2 — سد فجوة قتل M8): إسقاط حقن الأرضية عند الوكيل
-  // (zenithAgent.ts:383 — minFontSize: floor → 8) نجا من المستودع كله (702
+  // (zenithAgent.ts — حقن minFontSize: floor — minFontSize: floor → 8) نجا من المستودع كله (702
   // اختباراً خضراء تحت الطفرة): الكناري أعلاه يلائم عند 18 فالأرضية غير رابطة،
   // وبطارية floor-autofit تمرر minFontSize صراحة للمحرك فلا تمر بموضع الحقن.
   // هنا يُختبر الحد لا السهل: بذر بلا مضلع (عزل هندسي — pad=userPad{4,4,4,4}
@@ -363,7 +404,7 @@ describe('ZenithAgent — PHASE 11: تقارب ملاءمة الفقاعة عل�
 
   // P13-V07/it-ج (H03 §3 — كاشف الطيّ التراكمي لطفرة M10): تشغيلتان متتاليتان
   // لbubble-fit على نفس الكتلة (بلا إعادة detect — سيناريو «أعد الملاءمة بعد
-  // التحرير»). عقد E06 «خيار-2» (:434-435): الحفظ يكتب userPad حصراً لا الحشية
+  // التحرير»). عقد E06 «خيار-2» (في zenithAgent.ts): الحفظ يكتب userPad حصراً لا الحشية
   // المشتقة — فالجولة الثانية تقرأ userPad نفسه ({4×4}) ⇒ نفس مفتاح كاش insc:v1
   // ⇒ quad₂ ≡ quad₁ بالبت ⇒ persisted₂ ≡ persisted₁ = 18 (الدبوس المقفل F05:
   // quad₁ = {18.335938, 31.430486, 18.335938, 31.430486} على شريط 129.139×62.328).
@@ -461,7 +502,7 @@ describe('ZenithAgent — PHASE 15 (S17 · FR-T4-011 · CP4): استهلاك res
     };
     const agent = new ZenithAgent(ctx.projects, gateway, runner, join(process.cwd(), 'resources', 'fonts'));
 
-    // منطقة يابانية بلا مضلع (هوية P12 — الشريط = bbox − {4,4,4,4}: it الأرضية :310-319)
+    // منطقة يابانية بلا مضلع (هوية P12 — الشريط = bbox − {4,4,4,4}: it الأرضية المقروءة)
     const { db } = ctx.projects.openProject(meta.id);
     const page = ctx.projects.listPages(db, chapterId)[0]!;
     ctx.projects.upsertRegion(db, {
@@ -490,7 +531,7 @@ describe('ZenithAgent — PHASE 15 (S17 · FR-T4-011 · CP4): استهلاك res
     expect(res.note).toContain('ملاءمة');
 
     const review = agent.getState().reviewQueue;
-    // (1) النمط القائم :352-355 (startsWith + includes) — عقد التحقق E03 2-د
+    // (1) النمط القائم بتوكيدات bubble-fit (startsWith + includes) — عقد التحقق E03 2-د
     expect(review.some((q) => q.reason.startsWith('CJK_FONT_MISSING') && q.reason.includes('أضف خطاً صينياً'))).toBe(true);
     // (2) السطر الحرفي كاملاً (B04-خطر-7) — بقيمة basename (تصحيح F03-تنبيه 2:
     //     fontTried يحمل مساراً مطلقاً متغيراً بالآلة — غير قابل للتثبيت الحرفي)
@@ -498,9 +539,9 @@ describe('ZenithAgent — PHASE 15 (S17 · FR-T4-011 · CP4): استهلاك res
     // (3) tofuCount=20 = عدّ الغليفات (F03-تنبيه 3: الرقم غليفات لا نقاط فريدة —
     //     cjkCount=16 لا يظهر في علم الوكيل أصلاً، يثبّته مسبار المحاكاة)
     expect(review.some((q) => q.reason.includes('سيرسم 20 توفو'))).toBe(true);
-    // (4) pageId صحيح — العلم مرتبط بصفحته (بنية الدفع :441-444)
+    // (4) pageId صحيح — العلم مرتبط بصفحته (بنية الدفع في zenithAgent.ts)
     expect(review.some((q) => q.pageId === page.id && q.reason.startsWith('CJK_FONT_MISSING'))).toBe(true);
-    // (5) الاستقلالية: العلم غير مشروط بـ!fit.fits (حقن S17 بين :435 و:436 — فوق
+    // (5) الاستقلالية: العلم غير مشروط بـ!fit.fits (حقن S17 بين عقد E06 وحقن S17 — فوق
     //     كتلة الفيض) — الكتلة تلائم عند 18 (F03 §4) فلا أعلام أخرى تجاوره
     expect(review).toHaveLength(1);
   });

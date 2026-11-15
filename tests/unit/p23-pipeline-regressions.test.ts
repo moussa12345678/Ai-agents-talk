@@ -110,10 +110,13 @@ describe('P23/PL3-118: استجابة ترجمة ناقصة = فشل صريح ل
     const shaper = await ShapingService.create(NASKH);
     const runtime = makeRuntime(ctx, droppingGateway, shaper);
 
-    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true }));
+    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: false }));
     expect(job.status).toBe('failed');
     expect(String(job.error)).toContain('PARTIAL_TRANSLATION');
     // لا ملف تنظيف — الرسم الأصلي لم يُمس
+    // (STAGE 06 · PHASE 04 — تحديث أرضية بقانون FR-T6-006: كان runCleanup:true
+    // يصل الخطوة فتتخطاها موثقة — الآن طلب cleanup يُرفض كله عند مدخل run قبل
+    // أي كلفة؛ هذا الاختبار يعزف على false حصراً لأن موضوعه حارس الترجمة الناقصة)
     const { db } = ctx.projects.openProject(meta.id);
     try {
       const pages = ctx.projects.listPages(db, chapterId);
@@ -123,12 +126,15 @@ describe('P23/PL3-118: استجابة ترجمة ناقصة = فشل صريح ل
     }
   }, 90000);
 
-  it('منطقة بلا ترجمة عند التنظيف → تخطٍّ موثّق بحدث warn لا صمت', async () => {
+  // (وسم قاعدة 20: فوق مزود mock «قادر» اصطناعياً — الرفض المبكر يسبق لمسه أصلاً)
+  it('FR-T6-006 (تحديث أرضية بقانون الفازة 04): طلب cleanup يُرفض مصنَّفاً قبل أي كلفة — حتى مع مزود قادر', async () => {
     const ctx = makeContext();
     const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
     const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
     enableMock(registry);
-    // مزود يعيد OCR لمنطقتين فقط من 3 → الثالثة تبقى pending → تنظيف متخطى موثقاً
+    // مزود يعيد OCR لمنطقتين فقط من 3 → الثالثة تبقى pending — تحت القانون القديم
+    // كان تنظيفها يتخطى موثقاً بحدث warn؛ تحت قانون FR-T6-006 الطلب كله يُرفض
+    // عند المدخل قبل لمس المزود أصلاً (الرفض أسبق من أي فرق بين المزودات)
     registry.registerKind('partial-ocr', (cfg) => {
       const mock = createMockProvider(cfg) as any;
       return {
@@ -156,13 +162,14 @@ describe('P23/PL3-118: استجابة ترجمة ناقصة = فشل صريح ل
     const shaper = await ShapingService.create(NASKH);
     const runtime = makeRuntime(ctx, gateway, shaper);
 
-    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true }));
-    expect(job.status).toBe('completed');
+    await expect(runtime.run(runReq(meta, chapterId, { runCleanup: true })))
+      .rejects.toThrow(/CLEANUP_WRITE_EXTINGUISHED/);
     const { db } = ctx.projects.openProject(meta.id);
     try {
-      const events = db.prepare(`SELECT kind, data FROM job_events WHERE kind = 'warn'`).all() as any[];
-      const skip = events.find((e) => String(e.data).includes('cleanup-skipped-incomplete'));
-      expect(skip).toBeTruthy(); // التخطي مرئي للمستخدم — ليس عودة صامتة
+      // لا مهمة ولا أحداث ولا كتابة — الرفض سبق كل شيء
+      expect(ctx.projects.listJobs(meta.id).length).toBe(0);
+      const events = db.prepare(`SELECT kind FROM job_events`).all() as { kind: string }[];
+      expect(events.length).toBe(0);
       const pages = ctx.projects.listPages(db, chapterId);
       expect(existsSync(join(meta.dirPath, 'work', 'clean', `${pages[0]!.id}.png`))).toBe(false);
     } finally {
@@ -264,20 +271,18 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
       db.close();
     }
 
-    // تشغيل ثانٍ مع تنظيف باستهداف صريح للصفحة (FR-T6-002: نطاق الفصل كله
-    // يتخطى المكتمل — إعادة الكشف هنا قرار معالجة لا استئناف): إعادة الكشف ثم
-    // رفض مرحلة التنظيف (إطفاء الطور 14) معزولاً على الصفحة
+    // تشغيل ثانٍ بإعادة معالجة صريحة للصفحة (FR-T6-002: نطاق الفصل كله يتخطى
+    // المكتمل — إعادة الكشف هنا قرار معالجة لا استئناف). STAGE 06 · PHASE 04
+    // (تحديث أرضية بقانون FR-T6-006): كان runCleanup:true يوصل التشغيلة حتى
+    // خطوة التنظيف فترمي منتصفاً (failed/CLEANUP_WRITE_EXTINGUISHED) — الآن
+    // طلب cleanup يُرفض عند مدخل run قبل أي كلفة، وهذا الاختبار يعزف على
+    // false لأن موضوعه الحقيقي حفظ المضلع عبر إعادة الكشف (النصف الأول من
+    // PL3-119)؛ نصف «قناع النداء» انتقل مع النداء إلى الطور 16 كما هو موثق
     inpaintCalls.length = 0;
-    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true, pageIds: [pageId!] }));
-    // PHASE 14 (S5-005): كتابة work/clean أُطفئت برمي مبكر قبل أي نداء سحابي —
-    // الصفحة الوحيدة فشلت في cleanup (معزولة — FR-T6-001) وصفر نجاح ⇒ المهمة
-    // failed بصوت عالٍ (CLEANUP_WRITE_EXTINGUISHED) حتى لا يُكتب مشتق غير
-    // مراجَع؛ صورة العمل تُبنى من المقبولات الحيّة عبر محرك workingImage.ts.
-    // النصف الأول من PL3-119 (حفظ المضلع عبر إعادة الكشف) ما زال يُختبر هنا؛
-    // نصف «قناع النداء» انتقل مع النداء إلى الطور 16.
-    expect(job.status).toBe('failed');
-    expect(String(job.error)).toContain('CLEANUP_WRITE_EXTINGUISHED');
-    expect(inpaintCalls.length).toBe(0); // رمي قبل أي كلفة سحاب — لا نداءات إطلاقاً
+    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: false, pageIds: [pageId!] }));
+    expect(job.status).toBe('completed');
+    expect(job.error).toBeNull();
+    expect(inpaintCalls.length).toBe(0); // لا نداءات ترميم — الكتابة مطفأة (S5-005)
 
     const { db: db2 } = ctx.projects.openProject(meta.id);
     try {
@@ -289,9 +294,11 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
         expect(r.polygon).not.toBeNull();
         expect(JSON.stringify(r.polygon)).toBe(JSON.stringify(deriveDetectionPolygon(r.bbox)));
       }
-      // PHASE 14: حادث الإطفاء موثّق — warn مرئي للمستخدم لا صمت
+      // (تحديث أرضية الفازة 04): حادث إطفاء التنظيف القديم (warn + رمي منتصفاً)
+      // حلّ محله الرفض المباشر عند مدخل run — يشهد له اختبار FR-T6-006 في هذا
+      // الملف وpipeline-mode-b-cleanup؛ هنا لا warn إطلاقاً لأن الخطوة متخطاة
       const events = db2.prepare(`SELECT kind, data FROM job_events WHERE kind = 'warn'`).all() as any[];
-      expect(events.some((e) => String(e.data).includes('cleanup-disabled-working-image-phase14'))).toBe(true);
+      expect(events.some((e) => String(e.data).includes('cleanup-disabled-working-image-phase14'))).toBe(false);
       // لا ملف work/clean — الكتابة القديمة ممنوعة (S5-005)
       expect(existsSync(join(meta.dirPath, 'work', 'clean', `${pageId}.png`))).toBe(false);
     } finally {
@@ -301,7 +308,7 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
 });
 
 describe('P23/PL3-085: سقف تكلفة التنظيف لكل صفحة — decideInpaint موصول', () => {
-  it('PHASE 14: إطفاء كتابة التنظيف — صفر نداءات سحابية وحدث warn موثّق ومهمة فاشلة بصوت عالٍ', async () => {
+  it('FR-T6-006 (تحديث أرضية بقانون الفازة 04): إطفاء كتابة التنظيف صار رفضاً مصنَّفاً عند مدخل run — صفر نداءات سحابية وصفر مهام وصفر أحداث', async () => {
     const ctx = makeContext();
     const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 1, mode: 'translation' });
     const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
@@ -347,21 +354,21 @@ describe('P23/PL3-085: سقف تكلفة التنظيف لكل صفحة — deci
 
     inpaintCalls = 0;
     // استهداف صريح للصفحة (FR-T6-002): نطاق الفصل كله كان سيتخطى الصفحة
-    // المصدّرة من التشغيلة الأولى — وإطفاء cleanup يُختبر بإعادة معالجة مقصودة
-    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true, pageIds: [pageId!] }));
-    // PHASE 14 (S5-005): إطفاء كتابة التنظيف — الرمي المبكر قبل أي نداء سحابي
-    // يحلّ محل عدّ القسمات القديم (12 نداء)؛ الصفحة الوحيدة فشلت معزولة (FR-T6-001)
-    // وصفر نجاح ⇒ failed. حارس السقف decideInpaint نفسه لم يُقتل: واجهته
-    // الحية الآن engineDispatch.ts:310 خارج الأنبوب؛ مسار الأنبوب الجديد
-    // يُبنى في الطور 16 فوق المراجعة الصريحة (مقبولات → صورة عمل).
-    expect(job.status).toBe('failed');
-    expect(String(job.error)).toContain('CLEANUP_WRITE_EXTINGUISHED');
-    expect(inpaintCalls).toBe(0); // صفر كلفة سحاب — الرمي قبل الحلقة كلها
+    // المصدّرة من التشغيلة الأولى. STAGE 06 · PHASE 04 (تحديث أرضية بقانون
+    // FR-T6-006): إطفاء كتابة التنظيف صار رفضاً مصنَّفاً عند مدخل run — قبل
+    // أي خطوة ونداء وحدث — بدل الرمي منتصفاً بعد الدفع؛ حارس السقف decideInpaint
+    // نفسه لم يُقتل: واجهته الحية الآن engineDispatch.ts خارج الأنبوب، ومسار
+    // الأنبوب الجديد يُبنى في الطور 16 فوق المراجعة الصريحة (مقبولات → صورة عمل).
+    await expect(runtime.run(runReq(meta, chapterId, { runCleanup: true, pageIds: [pageId!] })))
+      .rejects.toThrow(/CLEANUP_WRITE_EXTINGUISHED/);
+    expect(inpaintCalls).toBe(0); // صفر كلفة سحاب — الرفض قبل الحلقة كلها
     const { db: db2 } = ctx.projects.openProject(meta.id);
     try {
-      const warns = (db2.prepare(`SELECT data FROM job_events WHERE kind = 'warn'`).all() as any[])
+      // لا مهمة ولا أحداث — الرفض سبق إنشاء السجل نفسه
+      expect(ctx.projects.listJobs(meta.id).filter((j) => j.pipeline === 'translation').length).toBe(1); // التشغيلة الأولى وحدها
+      const warns = (db2.prepare(`SELECT data FROM job_events WHERE kind = 'warn'`).all() as { data: string }[])
         .map((w) => String(w.data));
-      expect(warns.some((w) => w.includes('cleanup-disabled-working-image-phase14'))).toBe(true);
+      expect(warns.some((w) => w.includes('cleanup-disabled-working-image-phase14'))).toBe(false); // الخطوة لم تُبلغ أصلاً
       const pages = ctx.projects.listPages(db2, chapterId);
       expect(existsSync(join(meta.dirPath, 'work', 'clean', `${pages[0]!.id}.png`))).toBe(false);
     } finally {
@@ -377,7 +384,7 @@ const CLOUD: number[][] = [[28, 12], [92, 4], [152, 12], [196, 40], [206, 84], [
   [140, 136], [76, 130], [24, 104], [10, 58], [34, 72]];
 
 // بذر حالة فيض: منطقة مقفولة + طبقة مستخدم + كتلة (نمط p23-wiring:106). locked:true تخطّيها
-// translation (فلتر !r.locked — runtime.ts:320) فلا كتل draft لها؛ وpolygon على INSERT جديد
+// translation (فلتر !r.locked — خطوة translation في runtime.ts) فلا كتل draft لها؛ وpolygon على INSERT جديد
 // يصمد أمام إعادة الكشف (E04 §6 صف 8 — لا اصطدام معرفات mock).
 function seedOverflowCase(ctx: ReturnType<typeof makeContext>, db: Database, pageId: string, id: string,
   bbox: { x: number; y: number; w: number; h: number }, polygon: number[][] | null,
@@ -561,7 +568,7 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
   }, 90000);
 
   // P13-V07/it-ب (H03 §2 — توأم M8 الأنبوبي): detect الأنبوبي يكتب المضلع
-  // الاصطناعي عند الإدراج الأول (runtime.ts:245 — polygon: deriveDetectionPolygon).
+  // الاصطناعي عند الإدراج الأول (خطوة detection في runtime.ts — polygon: deriveDetectionPolygon).
   // بطارية G03 تبذر مضلعاتها مباشرة (upsertRegion) فلا تمر بموضع الكشف، وPL3-119
   // المحدّث يقتل null-write عبر CASE-2 (إعادة الكشف) لا عبر الإدراج الأول — هنا
   // العقد مباشر: مناطق mock بعد التشغيل الأول تحمل polygon=[24 رأساً] لا null.
@@ -592,10 +599,10 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
 // ═══ السقالة الجديدة (تُنقل مع الdescribe عند الهبوط — لا نظير لها في الملف) ═══
 
 // بذر كتلة مستخدم في مسار editing: طبقة + كتلة بلا منطقة (الصندوق الافتراضي
-// 240×180 = page.width*0.4 × page.height*0.2 — runtime.ts:517) — نمط seedOverflowCase
-// (:357-372) بلا منطقة مقفولة، وطبقة/كتلة بنمط editing-only-flow:45-63.
+// 240×180 = page.width*0.4 × page.height*0.2 — resolveTextBox في computeTextLayout.ts) — نمط seedOverflowCase
+// (دالة البذر بلا منطقة مقفولة، وطبقة/كتلة بنمط editing-only-flow).
 // الستامب (digitPolicy/fallbacks) يدخل style بنمط `as never` نفسه (:369) —
-// TextBlock.style يحمل superset وقت التشغيل (قراءة S16 الموضعية :965).
+// TextBlock.style يحمل superset وقت التشغيل (قراءة S16 الموضعية (خطوة typesetting في runtime.ts)).
 function seedEditingBlock(
   ctx: ReturnType<typeof makeContext>, db: Database, pageId: string, id: string,
   text: string, style: Record<string, unknown> = {},
@@ -679,7 +686,7 @@ describe('P15/FR-T4-011 (S16 · CP4): خيوط QC للنص المختلط — DI
     // fallbacks:[] صريحة — بعد CP3 (S13) الغائب يأخذ سلسلة SC الافتراضية فتنقذ
     // CJK وينطفئ الخيط؛ المصفوفة الفارغة (الـ?? يتخطى undefined/null فقط — []
     // حاضنة) = «قرار صريح بلا سلسلة» (نص S13) ⇒ توفو ⇒ الخيط. لا font_profiles
-    // في مشروع الاختبار فلا تُزاح السلسلة الصريحة (runtime.ts:521-524).
+    // في مشروع الاختبار فلا تُزاح السلسلة الصريحة (خطوة typesetting في runtime.ts).
     seedEditingBlock(ctx, db, pageId, 'cjk-1', MIXED, { fallbacks: [] });
     db.close();
     const job = await runEditingPipeline(runtime, meta, chapterId);
@@ -713,7 +720,7 @@ describe('P15/FR-T4-011 (S16 · CP4): خيوط QC للنص المختلط — DI
       const blob = warnBlob(db2);
       expect(blob).not.toContain('DIGIT_POLICY_APPLIED'); // n=0 ⇒ الشرط الثاني لا يتحقق — «كتلة بلا أرقام محوّلة = صمت»
       expect(blob).not.toContain('CJK_FONT_MISSING');     // لا CJK ⇒ لا توفو ⇒ لا خيط سبب
-      expect(blob).not.toContain('tb-quiet-1');           // بلا أي سطر يحمل معرّفها — نمط it الاستقلالية :528
+      expect(blob).not.toContain('tb-quiet-1');           // بلا أي سطر يحمل معرّفها — نمط it الاستقلالية
     } finally { db2.close(); }
   }, 90000);
 
@@ -751,7 +758,7 @@ describe('P15/FR-T4-011 (H03 · سد فجوة القتل): الختم الشرط
     const gateway = new AiGateway(registry, new InMemoryUsageStore(), {
       timeoutMs: 5000, maxAttempts: 1, budgetUsd: null, maxRequestsPerRun: null,
     });
-    // بلا settings في deps ⇒ runtime.ts:500 `?.get() ?? 'preserve'` ⇒ الفرع الاحتياطي
+    // بلا settings في deps ⇒ خطوة typesetting في runtime.ts (`?.get() ?? 'preserve'`) ⇒ الفرع الاحتياطي
     const runtime = makeRuntime(ctx, gateway, await ShapingService.create(NASKH));
     const job = await runtime.run(runReq(meta, chapterId));
     expect(job.status).toBe('completed');

@@ -71,6 +71,20 @@ interface RunningJob {
   lastStep: StepId | null;
 }
 
+/** STAGE 06 · PHASE 04 (FR-T6-003/004 · S6-A/S6-I): خطافات التشغيل الحي —
+ * * قناة الإشراف للوكيل فوق نفس الناقل (لا IPC): onJobId يُستدعى فور إنشاء
+ *   سجل المهمة وقبل أي خطوة (jobId مكشوف عند البدء — السابقة: currentJobId
+ *   كان لا يُملأ إلا بعد اكتمال run فماتت stop/pause/resume طوال التشغيل)؛
+ * * onEvent يستلم دفق أحداث المنسق الحية فور صدورها (بما فيها page-failed
+ *   عبر معالج العزل أدناه) لاستهلاك وكيلي حي — chapterProgress الوكيلي
+ *   مشتق منها (job-started للمقام وprogress@export للبسط).
+ * كلاهما اختياري وأفضل-جهد: خطاف يرمي لا يقتل المهمة أبداً (عقيدة الأحداث
+ * نفسها — runtime onEvent: «حدث مفقود لا يوقف مساراً»). */
+export interface PipelineRunHooks {
+  onJobId?: (jobId: string) => void;
+  onEvent?: (kind: string, data: Record<string, unknown>) => void;
+}
+
 export class PipelineRuntime {
   private jobs = new Map<string, RunningJob>();
   /** آخر مهمة أُنشئت — يتيح التحكم قبل اكتمال الوعد */
@@ -89,8 +103,24 @@ export class PipelineRuntime {
     return this.deps.projects.listJobs(projectId);
   }
 
-  async run(req: PipelineRunRequest): Promise<JobRecord> {
+  async run(req: PipelineRunRequest, hooks?: PipelineRunHooks): Promise<JobRecord> {
     const { projects } = this.deps;
+
+    // 0) STAGE 06 · PHASE 04 (FR-T6-006 · S6-E): طلب cleanup يُرفض مصنَّفاً قبل
+    // أي كلفة AI — كتابة work/clean مطفأة بإطفاء P14/S5-005، فأي تشغيلة تطلبه
+    // كانت تدفع خطوات الترجمة كاملة ثم تنهار منتصفاً عند CLEANUP_WRITE_EXTINGUISHED
+    // (فشل بعد الدفع). الرفض هنا يسبق إنشاء السجل ونداء البوابة معاً: صفر شبكة،
+    // صفر صفوف استخدام، صفر مهام. سابقة التصنيف المبكر: رفض MODE_A_NO_AI
+    // في الفقرة التالية مباشرة.
+    // خطوة cleanup نفسها تبقى حارساً داخلياً (دفاع في العمق) لأي مسار مستقبلي
+    // يبلغها خارج options.runCleanup — عقد رميها لم يُمس.
+    if (req.options?.runCleanup) {
+      throw new AiError(
+        'AI_PROVIDER_ERROR',
+        'CLEANUP_WRITE_EXTINGUISHED:pre-refused:S5-005-phase14 (FR-T6-006: rejected before any AI cost)',
+        false,
+      );
+    }
 
     // 1) فرض الوضع: مسار الترجمة ممنوع في نطاق mode=A (قاعدة §2-الترجمة غير إجبارية + §8-7)
     const meta = projects.getMeta(req.projectId);
@@ -111,9 +141,13 @@ export class PipelineRuntime {
         // الصفحة نفسها مرتين داخل الخطوة (مخالفة روح L1)
         pageIds = [...new Set(req.pageIds)];
       } else {
-        const chapterId =
-          req.chapterId ?? (db.prepare(`SELECT id FROM chapters ORDER BY sort_order LIMIT 1`).get() as any)?.id;
-        if (!chapterId) throw new AiError('AI_PROVIDER_ERROR', 'NO_CHAPTER', false);
+        // STAGE 06 · PHASE 04 (FR-T6-003 · S6-C): لا احتياط chapters[0] أبداً —
+        // كان الفصل الغائب يُخمَّن بأول فصل بترتيب sort_order فتُعالَج فصول
+        // خاطئة ويُكتب فوق محتواها في المشاريع متعددة الفصول. الفعل الحر
+        // الآن: فصل صريح من الطلب، أو استهداف صفحات صريح — وإلا رفض مصنَّف
+        // قبل أي كلفة (سابقة NO_PAGES/NO_CHAPTER التصنيفية نفسها).
+        const chapterId = req.chapterId;
+        if (!chapterId) throw new AiError('AI_PROVIDER_ERROR', 'CHAPTER_TARGET_REQUIRED:explicit chapterId or pageIds required (no chapters[0] guessing)', false);
         const pages = projects.listPages(db, chapterId);
         if (pages.length === 0) throw new AiError('AI_PROVIDER_ERROR', 'NO_PAGES', false);
         // STAGE 06 · PHASE 03 (FR-T6-002): الاستئناف يتخطى الصفحات المكتملة — نطاق
@@ -161,6 +195,14 @@ export class PipelineRuntime {
       }
       this.deps.persistEvent?.(req.projectId, jobId, kind, data);
       this.deps.onEvent?.(job, kind, data);
+      // STAGE 06 · PHASE 04 (FR-T6-003/004): بث الحدث للوكيل المستمع — نفس
+      // عقيدة أفضل-جهد أعلاه: خطاف يرمي لا يقتل المهمة (الوكيل يستهلك أحداث
+      // job-started/progress لبناء chapterProgress الحي وcurrentJobId)
+      try {
+        hooks?.onEvent?.(kind, data);
+      } catch {
+        /* خطاف مكسور لا يوقف مساراً */
+      }
     };
 
     const orchestrator = new Orchestrator({
@@ -179,12 +221,28 @@ export class PipelineRuntime {
           pdb.close();
         }
         this.deps.onEvent?.(job, 'page-failed', { step, pageId, error });
+        // STAGE 06 · PHASE 04 (W9-A/م9): عزل الصفحة يبلغ الخطاف الحي أيضاً —
+        // دفق onEvent يعد بأنه دفق المنسق الحي، وعزل الصفحة حدث حي منه
+        try {
+          hooks?.onEvent?.('page-failed', { step, pageId, error });
+        } catch {
+          /* خطاف مكسور لا يوقف مساراً */
+        }
       },
     });
 
     const signal = new AbortController();
     this.jobs.set(job.id, { orchestrator, signal, job, lastStep: null });
     this.lastJobId = job.id;
+    // STAGE 06 · PHASE 04 (FR-T6-003 · S6-A): jobId مكشوف عند البدء — قبل أي
+    // خطوة وقبل أي انتظار؛ المستمع (الوكيل) يعيّن currentJobId لحظياً فتصبح
+    // stop/pause/resume فاعلة طوال التشغيل لا بعد الاكتمال فقط. أفضل-جهد:
+    // مستمع يرمي لا يمنع انطلاق المهمة (نفس عقيدة الأحداث أعلاه)
+    try {
+      hooks?.onJobId?.(job.id);
+    } catch {
+      /* خطاف مكسور لا يوقف مساراً */
+    }
 
     // STAGE 06 · PHASE 03 (FR-T6-002): توثيق التخطي قبل أي معالجة — الصف موجود
     // أولاً (FK: job_events → jobs)؛ والتقدّم يظل صادقاً (السكون لا يُحتسب إنجازاً)
@@ -299,7 +357,7 @@ export class PipelineRuntime {
         // STAGE 06 · PHASE 02 (FR-T6-005 · L14): جذر المشروع من مصدر الحقيقة الوحيد
         // (getMeta().dirPath — نمط ipc.ts projectDirOf) للقارئ المحتوى أدناه.
         const projectRoot = projects.getMeta(req.projectId)?.dirPath;
-        // (سابقتا الشكل: run:97 بلا معرف وipc.ts:146 Error بمعرف — هنا مضموم للرسالة
+        // (سابقتا الشكل: نداء run القديم بلا معرف ومعالج ipc Error بمعرف — هنا مضموم للرسالة
         // تشخيصاً مع بقاء AiError غير القابل لإعادة المحاولة — تحكيم V02-6/م1)
         if (!projectRoot) throw new AiError('AI_PROVIDER_ERROR', `PROJECT_NOT_FOUND:${req.projectId}`, false);
         await withDb(async (_db, pageId) => {
@@ -660,7 +718,7 @@ export class PipelineRuntime {
                   shapeProfile: effectAwareProfile(shape, region.bbox, stack),
                 } as unknown as typeof styleWithFallbacks)
               : styleWithFallbacks;
-            // P13-C03: أرضية القراءة 10 — النمط الافتراضي يحملها أصلاً (types.ts:387)
+            // P13-C03: أرضية القراءة 10 — النمط الافتراضي يحملها أصلاً (types.ts — minFontSize: 10)
             // فالحقن يرفع فقط الأنماط التي خفضها المستخدم دونها (يغلق فجوة
             // fit@8/export@10 — S4-018 — من طرف الأنابيب).
             const floor = Math.max(b.style.minFontSize ?? 0, MIN_READABLE_FONT_PX);
@@ -851,7 +909,7 @@ export class PipelineRuntime {
                 'vision-qc',
                 {
                   // (القراءة قبل حل القدرة مقصودة — فشل-مرئي L14 حتى في خطوة اختيارية:
-                  // الابتلاع الحصري لAI_CAPABILITY_MISSING عند :836 يبقى كما هو)
+                  // الابتلاع الحصري لAI_CAPABILITY_MISSING في خطوة qc يبقى كما هو)
                   image: await readImageRefContained(projectRoot, { path: page.originalPath }),
                   pageId,
                   regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, text: null })),

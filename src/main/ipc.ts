@@ -79,7 +79,7 @@ import { ZenithAgent } from './services/agent/zenithAgent';
 import { FontRegistry } from './services/typesetting/fontRegistry';
 // P16-E03 (FR-T4-013 · S4-005 شقه الثاني): المعالج المستخرج لقناة text:layout —
 // هابط من الحاضنة D05 (المُبرهن 57/57) بنمط engineDispatch: دالة نقية
-// قابلة للاختبار بلا إلكترون (C06-§6)؛ المحرك كخدمة عبر layout.ts:899.
+// قابلة للاختبار بلا إلكترون (C06-§6)؛ المحرك كخدمة عبر layout.ts (صنف المحرك).
 import { computeTextLayout, resolveTextBox } from './services/typesetting/computeTextLayout';
 // P17-R1 (FR-T4-014 «تكامل العرض» · قرار D3/D6/D8): المعالج المستخرج لقناة
 // fx:v1 — رندر التأثيرات بمحرك الحقيقة (renderEffectsSvg+rasterizeEffects)
@@ -91,6 +91,27 @@ import { assertExportContainment, isPathInside } from './services/security/conta
 // P15 (C01-9): AiError لبوابة قيمة سياسة الأرقام — رفض مصنَّف بصوت (S07).
 import { AiError, redact } from './services/ai/errors';
 import type { UsageRecord } from '@shared/contracts/ai';
+
+/** STAGE 06 · PHASE 04 (FR-T6-003 — الإشراف الحي): الأنواع الحية المبثوثة
+ * للرندرر عبر event:job:progress — توسيع موثق لمرشح الفازة 03 الأربعة
+ * (progress/job-completed/job-failed/job-paused): بداية المهمة وصفحاتها
+ * الجارية والمكتملة والفاشلة والاستئناف والإلغاء. (W9-F/م2): job-interrupted
+ * يُستثنى عمداً — منبعه الوحيد مسح الإقلاع sweepInterruptedJobs (كتابة DB
+ * مباشرة عند البناء قبل توصيل أي نافذة) فلا مصدر حياً له؛ يستقر في
+ * job_events للقراءة التاريخية. بقية الأنواع (step-* التفصيلية وwarn
+ * وresume-skipped…) حكراً على job_events التاريخية — المرشح مقصود لا شامل. */
+const LIVE_JOB_EVENT_KINDS = new Set([
+  'progress',
+  'job-started',
+  'job-completed',
+  'job-failed',
+  'job-paused',
+  'job-resumed',
+  'job-cancelled',
+  'page-started',
+  'page-done',
+  'page-failed',
+]);
 
 /** مخزن مفاتيح عبر safeStorage (DPAPI على Windows) — النموذج المعتمد من تدقيق KŌMA Electron (A5) */
 class SafeStorageVault implements SecretVault {
@@ -232,16 +253,19 @@ export class ZenithBackend {
       projects: this.projects,
       gateway: this.gateway,
       // P15 (C01-3أ · B01-7 · C01-18): قارئ الإعدادات — متاح تزامنياً عند البناء
-      // (settingsService أُنشئ عند :97) فحقن المنشئ يكفي؛ setShaper القائم (:427/:440) لا يُمس.
+      // (settingsService أُنشئ قبل بناء الخلفية) فحقن المنشئ يكفي؛ setShaper القائم في معالجي pipelineRun/agentCommand لا يُمس.
       settings: this.settings,
       shaper: null,
       fontsDir,
       onEvent: (job, kind) => {
-        // (حد موثق — الفازة 04/FR-T6-003): أنواع الأحداث الحية الممررة للرندرر
-        // محصورة عمداً بهذه الأربعة؛ page-failed/job-interrupted/page-done تستقر في
-        // job_events (قراءة تاريخية عبر jobs:events/ReviewListPanel) ولا تُبث حية
-        // بعد — الإشراف الحي يوسع هذا المرشح
-        if (kind === 'progress' || kind === 'job-completed' || kind === 'job-failed' || kind === 'job-paused') {
+        // STAGE 06 · PHASE 04 (FR-T6-003 — الإشراف الحي): توسيع المرشح الموثق
+        // في الفازة 03 («محصورة عمداً بهذه الأربعة؛ الإشراف الحي يوسع هذا
+        // المرشح») — القناة تدفع سجل JobRecord كاملاً والرندرر يرى: بداية
+        // المهمة وصفحتها الجارية (page-started) وإنجاز الصفحات (page-done)
+        // وعزل الفاشلة (page-failed) والاستئناف والإلغاء فور صدورها — الحدث
+        // الكامل يبقى محفوظاً في job_events للقراءة التاريخية (jobs:events)
+        // مهما توسع المرشح الحي.
+        if (LIVE_JOB_EVENT_KINDS.has(kind)) {
           this.win?.webContents.send(IPC.eventJobProgress, job);
         }
       },
@@ -402,11 +426,11 @@ export class ZenithBackend {
     // P16-E03 (FR-T4-013 · S4-005 شقه الثاني · C06-§1.4): قناة استعلام التنضيد
     // text:layout — أول قناة تعيد هندسة المحرك للرندرر (كانت «no layout-query
     // IPC» — A04-§2). المعالج دالة نقية مستخرجة (computeTextLayout) تُختبر
-    // مباشرة بلا إلكترون؛ ensureShaper أولًا (نمط pipelineRun:446 — مثيل
+    // مباشرة بلا إلكترون؛ ensureShaper أولًا (نمط معالج pipelineRun — مثيل
     // ShapingService الوحيد + FontRegistry · S4-016)، وكل المنطق في المعالج:
     // الحلّال الموحد + تجميع النمط بنمط الأنابيب + اشتقاق source — الفشل
     // مصنّف في LayoutOutcome لا Error مقذوف (NFR-T4-004) عدا PROJECT/PAGE/
-    // BLOCK_NOT_FOUND بنمط pageGet:274.
+    // BLOCK_NOT_FOUND بنمط معالج pageGet.
     ipcMain.handle(IPC.textLayout, async (_e, req: TextLayoutRequest) => {
       await this.ensureShaper();
       return computeTextLayout(
@@ -428,7 +452,7 @@ export class ZenithBackend {
     });
     // P17-R1 (قرار D5): قناتا الخطوط — سرد المضمّنة (eager/كسول) وقراءة
     // البايتات عند الطلب (SC 10.6MB لا يُحمّل إلا بطلب فعلي). السجل يُنشأ مع
-    // المشكّل (ensureShaper:177-184) فنضمن إنشاءه أولاً بنفس المذكرة.
+    // المشكّل (دالة ensureShaper) فنضمن إنشاءه أولاً بنفس المذكرة.
     ipcMain.handle(IPC.fontsList, async () => {
       await this.ensureShaper();
       return this.fontRegistry!.list();
@@ -485,7 +509,7 @@ export class ZenithBackend {
       try {
         let applied = 0;
         // P15 (C01-3أ · B06-ختم#2): ختم استيراد النصوص الشرطي — المصدر قارئ
-        // الإعدادات المتاح في الصنف نفسه (ipc.ts:138 — نفس صنف بوابة الإنفاق).
+        // الإعدادات المتاح في الصنف نفسه (نفس صنف بوابة الإنفاق في هذا الملف).
         const digitPolicy = this.settings.get().digitPolicy ?? 'preserve';
         for (const e of payload.entries) {
           const page = (db.prepare(`SELECT * FROM pages WHERE chapter_id = ? ORDER BY sort_order`).all(payload.chapterId) as any[])
@@ -712,7 +736,10 @@ export class ZenithBackend {
         regionId: req.regionId,
         raw: req.command,
       });
-      return { parsed, jobId: res.jobId };
+      // STAGE 06 · PHASE 04 (W12-E/السيناريو 3): الملاحظة الأمينة تعبر IPC —
+      // كانت تسقط هنا فلا يرى الرندرر رفض «أمر جارٍ» ولا أي توجيه، ونقرة
+      // مزدوجة تظهر توستين متطابقتين
+      return { parsed, jobId: res.jobId, note: res.note };
     });
     ipcMain.handle(IPC.agentControl, (_e, action) => {
       // مراجعة R5: قائمة سماح صريحة — لا dispatch ديناميكي من الواجهة

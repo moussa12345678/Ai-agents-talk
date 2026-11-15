@@ -199,7 +199,13 @@ export const ar = {
   'agent.ops': 'العمليات (مكتمل/فاشل/معلق)',
   'agent.provider': 'المزود المستخدم',
   'agent.retry': 'محاولات الإعادة',
-  'agent.progress': 'تقدم الفصل',
+  // STAGE 06 · PHASE 04 (W9-B/م4): «تقدم التشغيل» لا «تقدم الفصل» — المقام صفحات
+  // التشغيلة الحالية (عند الاستئناف يقفز المصدّر منه) لا صفحات الفصل كاملة
+  'agent.progress': 'تقدم التشغيل',
+  // STAGE 06 · PHASE 04 (FR-T6-003): مفاتيح الإشراف الحي — المهمة الجارية
+  // والفصل المستهدف (فصل الصفحة المعروضة — لا تخمين الفصل الأول)
+  'agent.currentJob': 'المهمة الجارية',
+  'agent.targetChapter': 'الفصل المستهدف',
   'agent.reviewQueue': 'طابور المراجعة',
   'agent.reviewEmpty': 'لا عناصر تحتاج مراجعة.',
   'agent.usage': 'الاستهلاك',
@@ -499,7 +505,13 @@ export const en: Record<MessageKey, string> = {
   'agent.ops': 'Operations (done/failed/pending)',
   'agent.provider': 'Provider in use',
   'agent.retry': 'Retry count',
-  'agent.progress': 'Chapter progress',
+  // STAGE 06 · PHASE 04 (W9-B/م4): run progress, not chapter progress — the
+  // denominator is this run's targeted pages (exported skipped on resume)
+  'agent.progress': 'Run progress',
+  // STAGE 06 · PHASE 04 (FR-T6-003): live supervision keys — current job id
+  // and target chapter (of the displayed page — no first-chapter guessing)
+  'agent.currentJob': 'Current job',
+  'agent.targetChapter': 'Target chapter',
   'agent.reviewQueue': 'Review queue',
   'agent.reviewEmpty': 'Nothing needs review.',
   'agent.usage': 'Usage',

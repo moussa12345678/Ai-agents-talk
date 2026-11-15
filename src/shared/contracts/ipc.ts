@@ -236,7 +236,7 @@ export interface BatchFormatRequest {
  *  اتحاد بنمط FindReplaceRequest، التمييز بنيوي: 'blockId' in req ⇒ (أ)؛ وإلا (ب).
  *  (أ) الثلاثي إلزامي (لا مسح O(مشاريع) بنمط pageGet — الرندرر يملكه دائماً).
  *  (ب) يطابق توقيع المحرك حرفياً layout(text, box, Partial<TypesetStyle>)
- *  (layout.ts:899) — القناة لا تدمج شيئاً خفياً (لا digitPolicy من الإعدادات). */
+ *  (layout.ts — صنف المحرك) — القناة لا تدمج شيئاً خفياً (لا digitPolicy من الإعدادات). */
 export type TextLayoutRequest =
   | { projectId: string; pageId: string; blockId: string } // (أ) كتلة مخزنة
   | { text: string; style: Partial<TypesetStyle>; box: LayoutBox }; // (ب) تنضيد حر
@@ -436,7 +436,7 @@ export interface ZenithApi {
   // P19 (قائمة مراجعة المحرر): أحداث المهام للمشروع — أحدثها أولاً؛ limit
   // محصور [1,1000] بافتراضي 200 (القارئ في projectService.listJobEvents).
   jobsEvents(projectId: string, opts?: { limit?: number }): Promise<JobEventRecord[]>;
-  agentCommand(req: AgentCommandRequest): Promise<{ parsed: ParsedAgentCommand; jobId?: string }>;
+  agentCommand(req: AgentCommandRequest): Promise<{ parsed: ParsedAgentCommand; jobId?: string; note?: string }>;
   agentControl(action: 'pause' | 'resume' | 'stop'): Promise<AgentState>;
   agentState(): Promise<AgentState>;
   exportRun(req: ExportRequest): Promise<ExportJob>;

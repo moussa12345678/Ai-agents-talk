@@ -6,11 +6,21 @@ import { window as win } from '../windowShim';
 import type { ParsedAgentCommand } from '@shared/contracts/ipc';
 
 export function AgentDashboard() {
-  const { locale, agent, currentProject, currentPageId, chapters, toast, job } = useStore();
+  const { locale, agent, currentProject, currentPageId, chapters, pages, toast, job } = useStore();
   const [command, setCommand] = useState('حرر هذا الفصل بالكامل دون ترجمة');
   const [parsed, setParsed] = useState<ParsedAgentCommand | null>(null);
 
   if (!currentProject) return <div className="empty">{t('editor.noProject', locale)}</div>;
+
+  // STAGE 06 · PHASE 04 (FR-T6-003 · S6-C): استهداف الفصل المعروض — فصل الصفحة
+  // المفتوحة حالياً، لا تخمين الفصل الأول إطلاقاً (كان يُخمّن دائماً فتعالج
+  // اللوحة فصلاً خاطئاً في المشاريع متعددة الفصول). لا صفحة مفتوحة ⇒ null —
+  // الوكيل يرفض التخمين أميناً («لن أخمّن الفصل الأول») بدل معالجة الأول
+  const displayedChapterId = pages.find((p) => p.id === currentPageId)?.chapterId ?? null;
+  const chaptersCount = chapters.length;
+  // (W9-F/م8 + W10-F/N5): لاحقة العدد بلغة الواجهة وبصيغة محايدة نحوياً —
+  // «عدد الفصول: N» تتجنب قواعد الجمع العربية (فصل/فصلان/فصول) كلياً
+  const chaptersLabel = locale === 'ar' ? `عدد الفصول: ${chaptersCount}` : `Chapters: ${chaptersCount}`;
 
   const runCommand = async () => {
     try {
@@ -18,11 +28,13 @@ export function AgentDashboard() {
         projectId: currentProject.id,
         command,
         pageId: currentPageId,
-        chapterId: chapters[0]?.id ?? null,
+        chapterId: displayedChapterId,
         regionId: null,
       });
       setParsed(res.parsed);
-      toast('ok', `الأمر: ${res.parsed.intent} (${res.parsed.scope})`);
+      // STAGE 06 · PHASE 04 (W12-E): ملاحظة الوكيل الأمينة (رفض/توجيه/نتيجة)
+      // تُعرض كما هي — كانت تسقط في الطبقة الرئيسية فلا يرى المستخدم رفض الأمر
+      toast('ok', res.note ?? `الأمر: ${res.parsed.intent} (${res.parsed.scope})`);
     } catch (e: any) {
       toast('error', String(e?.message ?? e));
     }
@@ -63,6 +75,9 @@ export function AgentDashboard() {
         {stateCell(t('agent.currentTask', locale), agent.running ? `${agent.task}${agent.paused ? ' (متوقف مؤقتاً)' : ''}` : t('agent.state.idle', locale))}
         {stateCell(t('agent.phase', locale), agent.phase ?? '—')}
         {stateCell(t('agent.currentPage', locale), agent.currentPageId?.slice(0, 10) ?? '—')}
+        {/* STAGE 06 · PHASE 04 (FR-T6-003 · S6-A): المهمة الحية معروضة أثناء
+            التشغيل — كانت تظهر فقط بعد اكتمال المهمة فلا معنى للإشراف */}
+        {stateCell(t('agent.currentJob', locale), agent.currentJobId?.slice(0, 18) ?? '—')}
         {stateCell(t('agent.detected', locale), agent.detectedRegions)}
         {stateCell(t('agent.ops', locale), `${agent.completedOps}/${agent.failedOps}/${agent.pendingOps}`)}
         {stateCell(t('agent.provider', locale), agent.providerId ?? '—')}
@@ -71,6 +86,9 @@ export function AgentDashboard() {
           t('agent.progress', locale),
           agent.chapterProgress.total > 0 ? `${agent.chapterProgress.done}/${agent.chapterProgress.total}` : '—',
         )}
+        {/* شاهد استهداف الفصل المعروض (FR-T6-003/S6-C): عدد الفصول مع الفصل
+            المستهدف — في المشروع متعدد الفصول يظهر أن الاستهداف يتبع المعروض */}
+        {stateCell(t('agent.targetChapter', locale), displayedChapterId ? `${displayedChapterId.slice(0, 10)}… (${chaptersLabel})` : `— (${chaptersLabel})`)}
       </div>
 
       {job && (

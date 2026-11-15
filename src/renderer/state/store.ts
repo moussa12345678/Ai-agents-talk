@@ -212,6 +212,8 @@ export const useStore = create<AppState>((set, get) => {
       running: false,
       paused: false,
       autonomy: 'manual',
+      // STAGE 06 · PHASE 04 (FR-T6-003): عضو الإشراف الحي — مهمل حتى أول بث
+      currentJobId: null,
     },
     toasts: [],
     historyLen: 0,
@@ -290,7 +292,7 @@ export const useStore = create<AppState>((set, get) => {
       // (clear يختم أولاً: صف الجريان المفتوح يُكتب على الصفحة القديمة قبل المسح — C10)
       cmdStack?.clear();
       // P18-R2 (D4): استعادة سجل التراجع من history — التراجع يعمل عبر الجلسات
-      // (historyList قائمة: أقدم-أولاً بسقف 500 — ipc.ts:438/listHistory:508).
+      // (historyList قائمة: أقدم-أولاً بسقف 500 — معالج القناة في ipc.ts/listHistory).
       // أفضل-جهد: فشل الجلب لا يمنع فتح الصفحة (مكدس فارغ كما كان).
       const proj = get().currentProject;
       if (proj && cmdStack) {

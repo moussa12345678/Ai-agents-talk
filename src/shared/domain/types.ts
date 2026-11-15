@@ -344,6 +344,11 @@ export interface AgentState {
   running: boolean;
   paused: boolean;
   autonomy: AutonomyLevel;
+  /** STAGE 06 · PHASE 04 (FR-T6-003 · S6-A): مهمة التشغيل الحية — يُبث لحظة
+   *  إنشاء سجل المهمة (قبل أي خطوة) لا بعد اكتمالها؛ بوابة stop/pause/resume
+   *  الفعالة أثناء التشغيل. قيمته الحية يملؤها hook onJobId (PipelineRunHooks)
+   *  ويعود null عند السكون/الانتهاء/الإلغاء. */
+  currentJobId: string | null;
 }
 
 /** أنواع علم مراجعة الفقاعة (PHASE 13 — C05/E05): توحّد دلالة الفشل عبر
@@ -353,7 +358,7 @@ export interface AgentState {
 // P15 (C01-9 · B04-ج): العضو السادس — توفو CJK بلا خط يغطيه (قناة الوكيل كانت
 // صامتة تماماً لres.tofu — B04: \.tofu لا يقابل zenithAgent إطلاقاً — وهي أخطر
 // موضع لأن P15 نفسه يرفع احتمال CJK). الأعضاء الخمسة القائمة بلا تحريك (اختبارات
-// agent.test.ts:352-355 تثبت 4 منها حرفياً).
+// اختبارات bubble-fit في agent.test.ts تثبت 3 منها حرفياً: FLOOR_REACHED/OVERFLOW_GEO/CJK_FONT_MISSING — وSHAPE_INVALID بعنوان اختبارها).
 export type BubbleFlagCode = 'OVERFLOW_GEO' | 'OVERFLOW_INK' | 'FLOOR_REACHED' | 'SHAPE_INVALID' | 'EFFECTS_INVALID' | 'CJK_FONT_MISSING';
 
 export interface AgentDecision {

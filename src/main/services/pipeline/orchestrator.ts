@@ -184,11 +184,18 @@ export class Orchestrator {
                 },
               });
             } catch (e) {
-              // استثناءات التحكم تبقى قاتلة للمهمة كلها (انتظار-مستخدم/إلغاء)،
-              // وكذلك أخطاء الخطوات غير الصفحية (pageId=null: import/editing)
+              // استثناءات التحكم قاتلة للمهمة كلها (الإلغاء)، وكذلك أخطاء
+              // الخطوات غير الصفحية (pageId=null: import/editing). انتظار-المستخدم
+              // الصفحي ليس منها — يُعزل أدناه (STAGE 06 · PHASE 04).
+              // STAGE 06 · PHASE 04 (إغلاق فخ V03-1/م4 الموثق): AwaitingUser من
+              // خطوة صفحية وسط صفحاتها لم يعد قاتلاً للمهمة — كان يُعامل كبوابة
+              // الخطوة كلها فتتخطى بقية صفحاتها بعد الاستئناف (فخ مثبت: صفر راميات
+              // في الشجرة لكن العقد يسمح به). الآن يُعزل كإخفاق صفحة موثّق (عقيدة
+              // FR-T6-001: الصفحة وحدها تفشل بسببها والتشغيل يستمر) — بوابات
+              // الخطوات التفاعلية تبقى حصراً للخطوات غير الصفحية (pageId=null)
               const ename = e instanceof Error ? e.name : undefined;
               const emsg = e instanceof Error ? e.message : String(e);
-              if (pageId === null || ename === 'AwaitingUser' || ename === 'CancelledError' || signal.aborted) throw e;
+              if (pageId === null || ename === 'CancelledError' || signal.aborted) throw e;
               // FR-T6-001: عزل إخفاق الصفحة — الصفحة K وحدها تفشل (سببها موثّق
               // في job_events عبر onPageFailed) والتشغيل يستمر لبقية الصفحات
               failedPages.add(pageId);
@@ -226,11 +233,23 @@ export class Orchestrator {
             this.deps.onEvent(job.id, 'step-done', { step: def.id });
           }
         } catch (e: any) {
+          // (W9-E/م1): الإلغاء يُفحص أولاً — AwaitingUser واصل بإشارة مجهضة
+          // يُحسم إلغاءً لا بوابة انتظار (الزاوية القديمة كانت تفتح البوابة من
+          // مصدر صفحي وتتخطى بقية الصفحات — بقايا الفخ ذاتها)
+          if (e?.name === 'CancelledError' || signal.aborted) {
+            st.status = 'skipped';
+            job.status = 'cancelled';
+            job.endedAt = new Date().toISOString();
+            this.deps.persist(job);
+            this.deps.onEvent(job.id, 'job-cancelled', { step: def.id });
+            this.running.delete(job.id);
+            return job;
+          }
           if (e?.name === 'AwaitingUser') {
-            // الخطوة التفاعلية (editing في المسار اليدوي): بوابة انتظار — resume يكمل تلقائياً
-            // (V03-1/م4 — فخ موثق للفازة 04): AwaitingUser من خطوة صفحية وسط صفحاتها
-            // يتخطى بقية صفحات هذه الخطوة بعد الاستئناف (لا رامٍ له اليوم — كود ميت
-            // مثبت: صفر رامٍ لAwaitingUserError في الشجرة)؛ FR-T6-003 يجب أن يعالجه
+            // الخطوة التفاعلية غير الصفحية (editing في المسار اليدوي): بوابة انتظار
+            // — resume يكمل تلقائياً. (فخ V03-1/م4 يُغلق بالفازة 04: الرمي الصفحي
+            // من AwaitingUser يُعزل في حارس الصفحة أعلاه — هذا الفرع حصراً
+            // لpageId=null؛ لا تخطي لبقية صفحات خطوة صفحية بعد اليوم)
             st.status = 'awaiting-user';
             job.status = 'awaiting-user';
             this.deps.persist(job);
@@ -244,15 +263,6 @@ export class Orchestrator {
             this.deps.onEvent(job.id, 'job-resumed', { step: def.id });
             this.deps.onEvent(job.id, 'step-done', { step: def.id, after: 'user-editing' });
             continue; // الخطوة التفاعلية اعتُبرت منجزة بعد تحرير المستخدم (أو الإلغاء يلتقط بالدورة التالية)
-          }
-          if (e?.name === 'CancelledError' || signal.aborted) {
-            st.status = 'skipped';
-            job.status = 'cancelled';
-            job.endedAt = new Date().toISOString();
-            this.deps.persist(job);
-            this.deps.onEvent(job.id, 'job-cancelled', { step: def.id });
-            this.running.delete(job.id);
-            return job;
           }
           st.status = 'failed';
           st.error = String(e?.message ?? e);
