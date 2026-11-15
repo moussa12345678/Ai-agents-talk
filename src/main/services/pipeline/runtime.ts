@@ -372,10 +372,22 @@ export class PipelineRuntime {
             { runId, signal: ctx.signal as AbortSignal },
           );
           ctx.setProvider(result.providerId);
+          // STAGE 06 · PHASE 03 تحصين (S6-AA — سباق التزامني، صاده مدقق V03-2/م1
+          // للخط الموازي وأُغلق هنا فوق الرأس الهابط): الفلتر أعلاه يسبق نداء
+          // البوابة بزمن شبكة كامل — مهمتان حيتان على نفس الصفحات تجتازان
+          // الفحص معاً ثم تلتزمان معاً فيضاعفان الصفوف (ازدواج كتل نص لاحقاً).
+          // الإدراج المشروط بعبارة واحدة ذرّية (تقييم+إدراج في لقطة واحدة)
+          // يجعل السباق تخطياً لا ازدواجاً — الثانية ترى التزام الأولى فتمتنع.
+          // الفحص المسبق يبقى كتحسين كلفة (صفر نداء للعمل المنجز) لا كضمان تفرد.
           for (const item of result.items) {
-            db.prepare(
+            // تحكيم 03-4 (W7-B/م4): التحديث فقط عند إدراج فعلي — الخاسر في السباق
+            // (إدراج مكبوت) لا يدين حالة المنطقة رجوعاً بعدما ربحتها المهمة
+            // الأسرع (ocr→translated مسجلاً). نافذة القتل بين إدراج وتحديث فعل
+            // واحد تبقى كما في كود الهبوط (بقايا ج الموثقة في صف S6-AA).
+            const inserted = db.prepare(
               `INSERT INTO ocr_results (id, region_id, source_text, language, confidence, provider_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+               SELECT ?, ?, ?, ?, ?, ?, ?
+               WHERE NOT EXISTS (SELECT 1 FROM ocr_results WHERE region_id = ?)`,
             ).run(
               // P23/PL3-120: معرفات زمنية صرفة كانت تتصادم بين الصفحات في نفس الملّي —
               // الآن newId (زمن + لاحقة عشوائية) — برهان الساعة المجمّدة P21-10
@@ -386,8 +398,11 @@ export class PipelineRuntime {
               item.confidence,
               result.providerId,
               new Date().toISOString(),
+              item.regionId,
             );
-            db.prepare(`UPDATE regions SET proc_status = 'ocr' WHERE id = ?`).run(item.regionId);
+            if (inserted.changes > 0) {
+              db.prepare(`UPDATE regions SET proc_status = 'ocr' WHERE id = ?`).run(item.regionId);
+            }
           }
         });
         return;
@@ -462,12 +477,20 @@ export class PipelineRuntime {
               false,
             );
           }
+          // STAGE 06 · PHASE 03 تحصين (S6-AA — نفس سدّ السباق الموثق في خطوة ocr
+          // أعلاه): إدراج مشروط ذرّي بعبارة واحدة يطابق فلتر الفازة حرفياً
+          // (status IN ('draft','approved') حصراً) — دلالة «المرفوضة تُعاد ترجمتها
+          // بقرار مراجعة صريح» محفوظة بالبايت: صف rejected لا يحجب إعادة
+          // الترجمة، والمهمتين المتزامنتين لا تضاعفان draft/approved أبداً.
           for (let i = 0; i < pending.length; i++) {
             const it = pending[i]!;
             const tr = result.items.find((x: { id: string }) => x.id === `s${i}`)!;
-            db.prepare(
+            // تحكيم 03-4 (W7-B/م4): نفس حراسة changes>0 الموثقة في خطوة ocr —
+            // الخاسر المتزامن لا يدين translated رجوعاً إلى ocr.
+            const inserted = db.prepare(
               `INSERT INTO translations (id, region_id, ocr_result_id, source_text, arabic_text, provider_id, model, status, alternatives, created_at)
-               VALUES (?, ?, NULL, ?, ?, ?, ?, 'draft', ?, ?)`,
+               SELECT ?, ?, NULL, ?, ?, ?, ?, 'draft', ?, ?
+               WHERE NOT EXISTS (SELECT 1 FROM translations WHERE region_id = ? AND status IN ('draft','approved'))`,
             ).run(
               // P23/PL3-120: tr_<ms>_<i> بفهرس محلي للصفحة كان يتصادم بين صفحات الدفعة
               newId('tr'),
@@ -478,8 +501,11 @@ export class PipelineRuntime {
               result.model,
               JSON.stringify(tr.alternatives),
               new Date().toISOString(),
+              it.regionId,
             );
-            db.prepare(`UPDATE regions SET proc_status = 'translated' WHERE id = ?`).run(it.regionId);
+            if (inserted.changes > 0) {
+              db.prepare(`UPDATE regions SET proc_status = 'translated' WHERE id = ?`).run(it.regionId);
+            }
           }
         });
         return;
