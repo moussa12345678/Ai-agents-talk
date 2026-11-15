@@ -130,7 +130,10 @@ describe('egress-translation-pipeline (pipeline path) — FR-T6-005 · S5-002 ·
     'egress-translation-pipeline-outside-root: نسخة خارج الجذر بنفس sha256 ⇒ فشل detection بـEGRESS_CONTAINMENT وصفر شبكة وصفر صفوف استخدام',
     async () => {
       const { fn } = stubFetch();
-      const rig = await makeEgressRig(2);
+      // صفحة وحيدة (الفازة 03): عزل الصفحة جعل السيناريوهات المختلطة تكمل — هذا
+      // الاختبار يعزل زاوية الرفض الأمني نقية: الصفحة المسمومة وحيدة فلا شبكة
+      // ولا عدادات إطلاقاً (السيناريو المختلط له اختبار مخصص أدناه)
+      const rig = await makeEgressRig(1);
       const page = rig.pages[0]!;
       const outside = join(rig.ctx.root, '..', `zenith-egress-outside-${process.pid}-${Date.now().toString(36)}.png`);
       copyFileSync(page.originalPath, outside);
@@ -152,6 +155,90 @@ describe('egress-translation-pipeline (pipeline path) — FR-T6-005 · S5-002 ·
         try {
           const row = db.prepare(`SELECT original_path AS p FROM pages WHERE id = ?`).get(page.id) as { p: string };
           expect(row.p).toBe(honest); // توكد الاستعادة (نمط السابقة :500)
+        } finally {
+          db.close();
+        }
+      }
+    },
+    90000,
+  );
+
+  it(
+    'egress-translation-pipeline-outside-root-isolated: الفازة 03 (FR-T6-001) — رفض أمني معزول بين صفحة مسمومة وأخرى سليمة: السليمة تكمل exported والمسمومة فاشلة موثقة وصفر شبكة حقيقية',
+    async () => {
+      const { fn } = stubFetch();
+      // rig وهمي (مزود mock): إثبات «كان سيبلغ الشبكة» لرفض الاحتواء نُقل إلى
+      // الاختبار أحادي الصفحة أعلاه (مزود production حقيقي الشكل)؛ جوهر هذا
+      // الاختبار هو العزل: الرفض يقع قبل أي مزود على أي حال (القارئ المحتوى
+      // يسبق البوابة) — والسليمة تحتاج مساراً كاملاً حتى export
+      const ctx = makeContext();
+      const { meta, chapterId } = await makeProjectWithPages(ctx, { count: 2, mode: 'translation' });
+      const registry = new ProviderRegistry(ctx.appDb, new MemoryVault());
+      const mock = registry.list().find((p) => p.id === 'mock')!;
+      registry.upsert({ ...mock, enabled: true });
+      const gateway = new AiGateway(registry, new InMemoryUsageStore(), {
+        timeoutMs: 5000,
+        maxAttempts: 1,
+        budgetUsd: null,
+        maxRequestsPerRun: null,
+      });
+      const shaper = await ShapingService.create(NASKH);
+      const runtime = new PipelineRuntime({
+        projects: ctx.projects,
+        gateway,
+        shaper,
+        fontsDir: join(process.cwd(), 'resources', 'fonts'),
+      });
+      let pages: { id: string; originalPath: string }[];
+      {
+        const { db } = ctx.projects.openProject(meta.id);
+        try {
+          pages = ctx.projects.listPages(db, chapterId) as unknown as { id: string; originalPath: string }[];
+        } finally {
+          db.close();
+        }
+      }
+      const poisoned = pages[0]!;
+      const healthy = pages[1]!;
+      const outside = join(ctx.root, '..', `zenith-egress-outside-iso-${process.pid}-${Date.now().toString(36)}.png`);
+      copyFileSync(poisoned.originalPath, outside);
+      const honest = poisonOriginalPath(ctx, meta.id, poisoned.id, outside);
+      try {
+        const job = await runtime.run({
+          projectId: meta.id,
+          chapterId,
+          pageIds: null,
+          pipeline: 'translation',
+          options: { runCleanup: false, runQc: false, exportFormat: 'png' },
+        });
+        // العزل (FR-T6-001): الفصل انتهى مع فشل موثق — لا موت للتشغيل
+        expect(job.status).toBe('completed-with-failures');
+        expect(String(job.error)).toContain('EGRESS_CONTAINMENT');
+        const det = job.steps.find((s) => s.id === 'detection')!;
+        expect(det.status).toBe('done-with-failures');
+        // الرفض يسبق البوابة والمزود وهمي لا يلمس fetch — صفر شبكة حقيقية
+        expect(fn).not.toHaveBeenCalled();
+        const { db } = ctx.projects.openProject(meta.id);
+        try {
+          const after = ctx.projects.listPages(db, chapterId);
+          expect(after.find((p) => p.id === poisoned.id)!.status).toBe('failed');
+          expect(after.find((p) => p.id === healthy.id)!.status).toBe('exported');
+          const ev = db.prepare(`SELECT kind, data FROM job_events WHERE kind = 'page-failed'`).all() as { kind: string; data: string }[];
+          const pf = ev.map((e) => JSON.parse(e.data) as { pageId: string; step: string; error: string })
+            .find((d) => d.pageId === poisoned.id);
+          expect(pf).toBeTruthy();
+          expect(pf!.step).toBe('detection');
+          expect(String(pf!.error)).toContain('EGRESS_CONTAINMENT');
+        } finally {
+          db.close();
+        }
+      } finally {
+        poisonOriginalPath(ctx, meta.id, poisoned.id, honest);
+        rmSync(outside, { force: true });
+        const { db } = ctx.projects.openProject(meta.id);
+        try {
+          const row = db.prepare(`SELECT original_path AS p FROM pages WHERE id = ?`).get(poisoned.id) as { p: string };
+          expect(row.p).toBe(honest);
         } finally {
           db.close();
         }

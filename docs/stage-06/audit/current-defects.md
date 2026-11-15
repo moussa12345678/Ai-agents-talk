@@ -4,7 +4,12 @@
 Tree: `stage-6/autonomous-agent-quality-loop` @ `a18d0ec` (P01 فوق `main @ 2d3113f`). Seeded at Phase-01 freeze
 (S6-A..W per `requirements-freeze.md` §5)؛ كل بذرة أُعيد التحقق منها حرفياً على رأس الافتتاح —
 `git diff 2d3113f..a18d0ec -- src/ tests/` فارغ فمواقع التجميد كانت مطابقة بالبت (خلافاً لانجرافات
-افتتاح المرحلة 5). الإسنادات أدناه على رأس هبوط الفازة 02 — تعديلات الفازة أزاحت runtime.ts و zenithAgent.ts بأسطر، والانجراف موثق بالسطور بسابقة `../stage-05/audit/current-defects.md`.
+افتتاح المرحلة 5). الإسنادات أُعيد إرساؤها على الشجرة النهائية للفازة 03 (تحديث موجة التدقيق 3 — سابقة
+توثيق الانجراف بالسطور؛ مسح غرضي شامل لم يبقِ إسناداً معلقاً على شجرة متقادمة) — تعديلات
+الفازتين أزاحت runtime.ts و orchestrator.ts و projectService.ts و ipc.ts و types.ts
+و definitions.ts (zenithAgent أزاحته الفازة 02 وأعيد إرساؤها حينها وبقيت صالحة؛
+gateway/renderer لم تُمسا فإسناداتهما كما هي)؛ شهود الإغلاقات المغلقة قبل الفازة 03
+ميزت مواقعها التاريخية بـ«(عند التسجيل)» أو «(الافتتاح)»، وكل ما بعدها أسطر نهائية.
 
 **قواعد الدورة الحياتية (ميراث سجل المرحلة 5):**
 1. الصف يُفتتح OPEN بسند `file:line` واحد على الأقل — لا صف بلا موقع.
@@ -43,8 +48,8 @@ S5-002 HIGH (دفتر المرحلة 5) — احتواء التنظيف أُغل
 (`security/privacy-and-budget.md` §4) ثم افتُتح بها واجب ADR-0025 D9-ب.
 Closure (تحكيم 02-1 · 2026-11-15 · الفازة 02): **القارئ المحتوى الواحد**
 `src/main/services/ai/containedImage.ts:51` (readImageRefContained — isPathInside+realpath+تطبيع النسبي
-ضد الجذر بمرآة R-ANCHOR) موصول في المواقع الأربعة الحاملة للصور: runtime.ts:258 (detection) · :312
-(ocr) · :758 (vision-qc) · zenithAgent.ts:187 (الوكيل)؛ والمنسّق وُحّد على القارئ نفسه
+ضد الجذر بمرآة R-ANCHOR) موصول في المواقع الأربعة الحاملة للصور (أسطر الشجرة النهائية للفازة 03): runtime.ts:309 (detection) · :369
+(ocr) · :829 (vision-qc) · zenithAgent.ts:187 (الوكيل)؛ والمنسّق وُحّد على القارئ نفسه
 (cleaningInpaint.ts:270-271 — كان readContained الخاصة، الرسائل الثلاث حرفياً فلم ينكسر اختبار محكي
 واحد)؛ واتحاد المهايئات انقلب bytes-only: openaiCompat.ts:220 (PATH_FORBIDDEN حتى مع رافق data +
 IMAGE_BYTES_MISSING) · inpaintingAdapters.ts:124 (readBytesDefensive — فرع قراءة path أُغلق واستيراد
@@ -71,19 +76,19 @@ Feeds: 02 (مغلقة).
 
 **S6-C · HIGH · استهداف فصل خاطئ — chapters[0] دائماً — OPEN**
 Evidence: AgentDashboard.tsx:21 (`chapterId: chapters[0]?.id ?? null` — الفصل المعروض يُتجاهَل) ·
-zenithAgent.ts:567 (احتياط `SELECT id FROM chapters ORDER BY sort_order LIMIT 1`) · runtime.ts:110-111
-(الاحتياط نفسه بالأنبوب — إصابة مباشرة عند :111). مشروع متعدد الفصول = معالجة/كتابة الفصل الخطأ. FR-T6-003 («لا chapters[0] أبداً»).
+zenithAgent.ts:567 (احتياط `SELECT id FROM chapters ORDER BY sort_order LIMIT 1`) · runtime.ts:114-115
+(الاحتياط نفسه بالأنبوب — إصابة مباشرة عند :115 — أسطر الشجرة النهائية للفازة 03). مشروع متعدد الفصول = معالجة/كتابة الفصل الخطأ. FR-T6-003 («لا chapters[0] أبداً»).
 Feeds: 04.
 
 **S6-D · MEDIUM · حلقات الوكيل بلا توكن إلغاء — OPEN**
 Evidence: zenithAgent.ts:182-223 (حلقة detect على صفحات النطاق بلا فحص إلغاء بين الصفحات) · :247-300
 (حلقة typeset كذلك) · :595-611 (withRetry بلا AbortSignal) · :187 (نداء البوابة يحمل runId فقط — مقابل
-مسار الأنابيب الذي يمرر ctx.signal: runtime.ts:258/:317). طلب الإيقاف أثناء فصل لا يبلغ الحلقة.
+مسار الأنابيب الذي يمرر ctx.signal: runtime.ts:309/:369 — أسطر الشجرة النهائية للفازة 03). طلب الإيقاف أثناء فصل لا يبلغ الحلقة.
 FR-T6-003.
 Feeds: 04.
 
 **S6-E · HIGH · فشل Mode B منتصف المسار بعد الدفع (cleanup) — OPEN**
-Evidence: runtime.ts:416-459 (خطوة cleanup تعمل بعد خطوات الترجمة المدفوعة ثم ترمي) · :459
+Evidence (أسطر الشجرة النهائية للفازة 03): runtime.ts:487-530 (خطوة cleanup تعمل بعد خطوات الترجمة المدفوعة ثم ترمي) · :530
 (`CLEANUP_WRITE_EXTINGUISHED:${pageId}` — إطفاء P14/S5-005 يرمي منتصف المهمة بدل رفض مبكر) ·
 zenithAgent.ts:313/:329 (الوكيل يفرض `runCleanup:false` إلا editing — مسار الواجهة الأنبوبي بلا حارس
 مكافئ). FR-T6-006: الرفض يجب أن يسبق أي كلفة AI. (كامن: المزود الوحيد mock.)
@@ -97,68 +102,92 @@ Evidence: zenithAgent.ts:128-139 (`recordDecision(true)` عند :135 غير مش
 Feeds: 15, 16.
 
 **S6-G · MEDIUM · تلوث سياق عابر للفصول (خطوة context) — OPEN**
-Evidence: runtime.ts:341 (`SELECT source_text FROM ocr_results ORDER BY created_at` بلا تصفية صفحة/فصل —
-كل نصوص المشروع تساقط في الطلب) · :345 (INSERT story_context بchapter_id=NULL). السياق المرسل للمزود
+Evidence (أسطر الشجرة النهائية للفازة 03): runtime.ts:397 (`SELECT source_text FROM ocr_results ORDER BY created_at` بلا تصفية صفحة/فصل —
+كل نصوص المشروع تساقط في الطلب) · :405 (INSERT story_context بchapter_id=NULL). السياق المرسل للمزود
 يمزج الفصول ويُفسد الترجمة السياقية في المشاريع المتعددة (كامن بمزود mock). عيب صحة نطاق يُعالَج مع
 عزل/استهداف الأنابيب ويُثبَّت بالكرسي.
 Feeds: 03, 11.
 
-**S6-H · HIGH · خطوات غير idempotent — الاستئناف يكرر الصفوف والكلفة — OPEN**
-Evidence: runtime.ts:319-335 (INSERT ocr_results عند :320 لكل عنصر بلا مفتاح تفرد إقليمي — إعادة التشغيل تضاعف) ·
-:397-410 (INSERT translations عند :398 كذلك) · :80 (حالة التشغيل Map ذاكرة صرفة — لا شيء يُستأنف). FR-T6-002
-(اختبار SIGKILL حقيقي ثم استئناف ⇒ صفر ازدواج).
-Feeds: 03.
+**S6-H · HIGH · خطوات غير idempotent — الاستئناف يكرر الصفوف والكلفة — CLOSED-03**
+Evidence (عند التسجيل): runtime.ts:319-335 (INSERT ocr_results عند :320 لكل عنصر بلا مفتاح تفرد إقليمي — إعادة
+التشغيل تضاعف) · :397-410 (INSERT translations عند :398 كذلك) · :75 (خريطة المهام Map ذاكرة صرفة — لا شيء
+يُستأنف). FR-T6-002 (اختبار SIGKILL حقيقي ثم استئناف ⇒ صفر ازدواج).
+Closure (PHASE 03 · تحكيم 03-1 · 2026-11-15): (1) OCR idempotent — تكديس المناطق بلا OCR فقط
+(runtime.ts:360-365 — `SELECT 1 FROM ocr_results WHERE region_id`) فلا نداء ولا إدراج للموجود؛
+(2) الترجمة idempotent — استبعاد المناطق ذات الترجمة القائمة (runtime.ts:433-438 —
+draft/approved؛ المرفوضة تُعاد بقرار مراجعة صريح)؛ (3) السياق idempotent — معرف حتمي
+`ctx:<pageId>` + ON CONFLICT DO UPDATE (runtime.ts:406-411 — يخفف S6-G لا يغلقها: القراءة
+تبقى عابرة للفصول)؛ (4) تخطي الصفحات المصدّرة في نطاق الفصل (runtime.ts:121-127 — pages.status
+أصبح مستهلكاً بعد أن كان يُكتب فقط). الشهود (6 اختبارات عزل + ثلاثة اختبارات انهيار-استئناف + egress
+المعزول — عائلة الفازة): `pipeline-crash-resume` — SIGKILL وسط ترجمة الصفحة 3 من 4 ثم استئناف: ocr=12 لا 24 · translations=12
+لا 18 · story_context=4 لا 8 · اكتمال تصدير الصفحات الأربع. feeds الفازة 03 مكتملة.
+حد الكلفة الصادق (موجة التدقيق 1 · V03-6/م1): idempotency هذه الفازة يسد ازدواج الصفوف كاملة
+والكلفة لـOCR والترجمة حصراً — الكشف (upsert بلا فحص وجود) والسياق (النداء يسبق الـupsert) وQC
+يُعاد نداؤها لكل صفحة غير مصدّرة عند الاستئناف (فوق mock بلا فاتورة؛ بحلول الفازات 09-10
+للفحص/الحلقة أو بقرار مالك). ونافذة «draft+كتلة» اليتيمة بعد انهيار منتصف التنضيد (withDb غير
+معاملية — ترجمة تبقى draft مع كتلة قائمة) غير ضارة اليوم (معرفات حتمية + upsert تحمي من الازدواج
+والأصل لم يُمس) وموثقة هنا. تحكيم 03-1 · 2026-11-15.
+Feeds: 03 ✓.
 
 **S6-I · MEDIUM · تقدم فصل غير صادق — {0,0} — OPEN**
 Evidence: zenithAgent.ts:323 (`chapterProgress: { done: 0, total: pageIds?.length ?? 0 }` — نطاق الفصل ⇒
 pageIds=null ⇒ {0,0}) · :628 (idleState {0,0}) · لا مستهلك وكيلي لأحداث JobRecord.progress
-(orchestrator.ts:160-161 يرسلها). FR-T6-004.
+(orchestrator.ts:209/:211 يرسلها). FR-T6-004.
 Feeds: 04.
 
-**S6-J · MEDIUM · مهام running للأبد بعد الانهيار — OPEN**
-Evidence: runtime.ts:75 (خريطة المهام في الذاكرة تتبخر بالانهيار بينما صفوف jobs تبقى) · :171 (حذف
+**S6-J · MEDIUM · مهام running للأبد بعد الانهيار — CLOSED-03**
+Evidence (عند التسجيل): runtime.ts:75 (خريطة المهام في الذاكرة تتبخر بالانهيار بينما صفوف jobs تبقى) · :171 (حذف
 الخريطة عند الاكتمال فقط) · :178-186 (control على معرف غائب يعيد سجل findJobRecord المتقادم كما هو —
 status:running) · لا مسح إقلاعي يميز running/paused ⇒ interrupted. FR-T6-002.
-Feeds: 03.
+Closure (PHASE 03 · تحكيم 03-1 · 2026-11-15): `ProjectService.sweepInterruptedJobs()`
+(projectService.ts:667-703) — مسح إقلاعي عند بناء ZenithBackend (ipc.ts:222-228 — fail-soft
+مزدوج الطبقة) فوق كل المشاريع: كل الصفوف الحية المتقادمة
+(queued/running/paused/awaiting-user — التجميد نصّ على running/paused والتوسيع الموثّق يشمل الحالتين
+الحيتين الأخريين) ⇒ interrupted + ended_at + حدث `job-interrupted` {reason:'boot-sweep',
+previousStatus} داخل معاملة واحدة لكل مشروع (L8). الحالة الجديدة في اتحاد JobStatus (عمود نص بلا
+CHECK — صفر هجرات؛ v5 تبقى محفوظة لطابور المراجعة كما جُمّد). الشهود (ثلاثة اختبارات crash-resume: الانهيار-الاستئناف + حالات-المسح-الأربع مع دبوس التوصيل
++ سقف الـ105): المسح يعيد 1 ثم 0 (idempotent) والمهمة المنهارة interrupted مع الحدث والمكتملة الجديدة سجلّان لا طمس.
+تحكيم 03-1 · 2026-11-15.
+Feeds: 03 ✓.
 
 **S6-K · HIGH · استجابة vision-qc مدفوعة تُهدر حرفياً — الحلقة غير قابلة للبناء قبل استهلاكها — OPEN**
-Evidence: runtime.ts:754 (`await gateway.call('vision-qc', ...)` — الناتج لا يُسند إلى متغير إطلاقاً؛
-`void page` عند :750) · :765 (AI_CAPABILITY_MISSING يُبتلع كاختياري). الاكتشاف المحوري W1-B: INSPECT
+Evidence (أسطر الشجرة النهائية للفازة 03): runtime.ts:824 (`await gateway.call('vision-qc', ...)` — الناتج لا يُسند إلى متغير إطلاقاً؛
+`void page` عند :821) · :836 (AI_CAPABILITY_MISSING يُبتلع كاختياري). الاكتشاف المحوري W1-B: INSPECT
 اليوم = نداء يُدفع ثمنه ثم يُرمى؛ والبناء الساذج فوقه يخلق «فاحصاً ينجح دائماً» — لذا L1-L8 وL4 (حظر
 الفحص الفارغ: items:[] لا تُنتج passed أبداً). FR-T6-007/008. (كامن: مزود vision-qc = mock فقط.)
 Feeds: 09, 10.
 
 **S6-L · MEDIUM · لغة المصدر مثبتة «ja» في طلب الترجمة — OPEN**
-Evidence: runtime.ts:374 (`sourceLang: 'ja'` حرفية) مقابل types.ts:36 (`ProjectMeta.sourceLang` موجود
+Evidence (أسطر الشجرة النهائية للفازة 03): runtime.ts:445 (`sourceLang: 'ja'` حرفية) مقابل types.ts:36 (`ProjectMeta.sourceLang` موجود
 ومتجاهَل في مسار runtime). عقد الطلب يكذب على المزود لأي مصدر غير ياباني. يُصلح مع كرسي الفصل/اختبارات
 Mode B أو يوسم قيداً موثقاً.
 Feeds: 11, 13.
 
 **S6-M · HIGH · طابور مراجعة الوكيل RAM يتبخر — لا مثابرة — OPEN**
-Evidence: types.ts:327 (`reviewQueue: {pageId, reason}[]` داخل AgentState — ذاكرة صرفة) · المنتجون
+Evidence (أسطر الشجرة النهائية للفازة 03): types.ts:343 (`reviewQueue: {pageId, reason}[]` داخل AgentState — ذاكرة صرفة) · المنتجون
 يرددونها في ستة مواقع (zenithAgent.ts:276/:286/:292/:434/:489/:606) · W1-C: 4 تمثيلات منفصلة (مراجعات cleanup مثابرة =
 القالب القانوني؛ طابور الوكيل RAM؛ job_events سجل لا دورة حياة؛ عقد ترجمة بلا runtime) — طابور موحد
 غير موجود. FR-T6-010 (جدول SQLite واحد، هجرة v5، AgentState.reviewQueue يصبح إسقاطاً) + FR-T6-011.
 Feeds: 07.
 
 **S6-N · HIGH · مستوى الاستقلالية مخزّن في 3 مواضع ومنفَّذ في صفر — OPEN**
-Evidence: types.ts:38 (ProjectMeta.autonomy) · types.ts:330 (AgentState.autonomy) · SettingsPage.tsx:38-40
+Evidence (أسطر الشجرة النهائية للفازة 03): types.ts:38 (ProjectMeta.autonomy) · types.ts:346 (AgentState.autonomy) · SettingsPage.tsx:38-40
 (settings — الواجهة تعرض full-auto/ai-assisted/manual) — والمستهلك التاريخي حُذف في P20
-(runtime.ts:240-246: تعليق «كانت ترمي AwaitingUserError دائماً (autonomy='manual' مثبتة)... الإصلاح
+(runtime.ts:291-296: تعليق «كانت ترمي AwaitingUserError دائماً (autonomy='manual' مثبتة)... الإصلاح
 الجراحي: الخطوة تكتمل»). الاكتشاف المحوري W1-D. FR-T6-015 (L0-L4 + مصفوفة «الممنوع مطلقاً») + L9
 (لقطة لكل تشغيل).
 Feeds: 05.
 
 **S6-O · HIGH · عدادات الميزانية تُصفَّر لكل مهمة — لا تجميع فصل — OPEN**
 Evidence: gateway.ts:31 (`callCounters = new Map` بمفتاح runId) · :45-53 (runId جديد ⇒ عدادات {0,0,0}
-جديدة) · :59-67 (assertBudget يفحص عدادات ذلك الrunId وحده) · runtime.ts:221 (`runId = job:${ctx.jobId}`
-— كل مهمة صفّارة جديدة؛ فصل عبر مهام ⇒ لا سقف مشترك). «فجوة الميزانية المركزية» W1-D. L10 (فشل فصل
+جديدة) · :59-67 (assertBudget يفحص عدادات ذلك الrunId وحده) · runtime.ts:266 (`runId = job:${ctx.jobId}`
+— كل مهمة صفّارة جديدة؛ فصل عبر مهام ⇒ لا سقف مشترك — أسطر الشجرة النهائية للفازة 03). «فجوة الميزانية المركزية» W1-D. L10 (فشل فصل
 fail-closed + تجميع كل runIds بما فيها تقديرات pending) + FR-T6-016 — مرآة S5-003 (HIGH) حرفياً.
 Feeds: 06.
 
 **S6-P · HIGH · حاقن-ترقيع عبر نص الصفحة إلى أوامر LLM — OPEN (فخ تصميمي يُقضى عليه قبل البناء)**
 Evidence: المسار غير مبني بعد (FR-T6-017) لكن الناقل الحي موجود: نصوص OCR غير الموثوقة تعبر اليوم إلى
-طلبات المزود بلا تعقيم (runtime.ts:341-343 — chapterTexts إلى capability context). أي بناء ساذج لأوامر
+طلبات المزود بلا تعقيم (runtime.ts:397-399 — chapterTexts إلى capability context). أي بناء ساذج لأوامر
 LLM فوق هذا النص يفتح حقن الأوامر (تجاوز ميزانية/فتح كل شيء). التحصين المجمد: اتحاد
 `ParsedAgentCommand` مغلق + إعادة تحقق القيم بمحققات القنوات + خرج LLM = بيانات غير موثوقة (L12/L13).
 Feeds: 14, 18.
@@ -166,7 +195,7 @@ Feeds: 14, 18.
 **S6-Q · MEDIUM · بنود طابور معلقة بعد حذف مالكها — OPEN**
 Evidence: projectService.ts:355-362 (deletePage يحذف صف pages وحده) · schema.sql:278-279/:303
 (cleanup_artifacts/cleanup_reviews تتسلسل ON DELETE CASCADE — الحذف الصامت يبتلع بنود المراجعة بلا أثر
-مرئي) · types.ts:327 (طابور RAM لا يعرف الحذف أصلاً). FR-T6-013: البند يُقرأ ORPHANED fail-visible
+مرئي) · types.ts:343 (طابور RAM لا يعرف الحذف أصلاً). FR-T6-013: البند يُقرأ ORPHANED fail-visible
 وقرار اليتيم يُرفض مصنَّفاً.
 Feeds: 07, 08.
 
@@ -199,8 +228,8 @@ Evidence: tests/integration/agent.test.ts:47 (makeRunner كعب PipelineRunner �
 Feeds: 11, 12, 13.
 
 **S6-V · MEDIUM · متوسط يبتلع فشل صفحة — لا شبكة أحكام لكل صفحة — OPEN**
-Evidence: orchestrator.ts:160 (progress مجمع {done,total} على مستوى المهمة) · :192-202/:205-209 (حالة
-مفردة للمهمة كلها — failed/completed) · runtime.ts:147-149 (الأحداث أفضل-جهد: `catch { /* حدث مفقود
+Evidence (أسطر الشجرة النهائية للفازة 03): orchestrator.ts:211 (progress مجمع {done,total} على مستوى المهمة) · :254-265/:272-284 (حالة
+مفردة للمهمة كلها — failed/completed — مع عزل الصفحة الجديد بالفازة 03) · runtime.ts:159-161 (الأحداث أفضل-جهد: `catch { /* حدث مفقود
 لا يوقف مساراً */ }`). لا ركيزة حكم لكل صفحة أصلاً؛ وعند بناء تقرير الفصل (FR-T6-023) المتوسط وحده
 يخفي الصفحة الفاشلة — القانون: حكم واحد بالضبط لكل صفحة (pass/refuse(سبب)/review) من حالة الصفحة +
 كاناري «صفحة فاشلة بين ناجحات لا تخضرّ التقرير».
@@ -208,28 +237,62 @@ Feeds: 11.
 
 **S6-W · MEDIUM · فرز صفحات غير حتمي — الكرسي يحتاج ترتيباً كلياً — OPEN**
 Evidence: projectService.ts:238 (`ORDER BY sort_order` بلا كاسر تعادل — ترتيب SQLite للمتساوين غير
-مضمون) · runtime.ts:341 (`ORDER BY created_at` — تصادم الملّي واقع موثق منذ P23/PL3-120) ·
+مضمون) · runtime.ts:397 (`ORDER BY created_at` — تصادم الملّي واقع موثق منذ P23/PL3-120) ·
 zenithAgent.ts:586 (`LIMIT 1` بلا ORDER BY في firstRegion). FR-T6-021 (الكرسي بمبيّن أحكام متوقعة لكل
 صفحة/منطقة + بصمات sha256) يتطلب حتمية الترتيب بالبت.
 Feeds: 11.
 
 **S6-X · MEDIUM · (registered Phase 02 · W2-A) احتواء خطوة export في الأنبوب — قراءة واشتقاق خرج بلا فحص — OPEN**
-Evidence: runtime.ts:785-791 (خطوة export تقرأ `originalBuffer: readFileSync(page.originalPath)` عند :790 وتشتق cleanPath/outDir
-من `dirname(page.originalPath)` عند :786/:826 بلا isPathInside) — القناة الموازية `exportRun` في ipc.ts محروسة
+Evidence (أسطر الشجرة النهائية للفازة 03): runtime.ts:855-866 (خطوة export تقرأ `originalBuffer: readFileSync(page.originalPath)` عند :865 وتشتق cleanPath/outDir
+من `dirname(page.originalPath)` عند :861/:901 بلا isPathInside) — القناة الموازية `exportRun` في ipc.ts محروسة
 (isPathInside + ORIGINAL_PATH_UNSAFE) لكن خطوة الأنبوب نفسها ليست كذلك. خارج نطاق L14 الصارم (ليست
 قراءة AI-bound — عملية محلية) لكنها نفس عائلة PL3-067؛ سُجلت عند اكتشاف موجة التحليل W2-A ولم تُصلح
 التزاماً بنظام الفازات (نطاق 02 = FR-T6-005 حصراً). العلاج المقترح عند فازتها: نفس قارئ الاحتواء أو
 حارس isPathInside صريح قبل القراءة والاشتقاق.
 Feeds: 17.
 
+**S6-Y · MEDIUM · (registered Phase 03 · W03-C) تصدير الأنبوب للصيغ الدفعية يطحن سابقه — ملف لكل
+صفحة فوق chapter.pdf/cbz/zip — OPEN**
+Evidence (أسطر الشجرة النهائية للفازة 03): runtime.ts:902 يستدعي `exportPages([spec], …)` بصفحة واحدة لكل دورة (الخطوة صفحية) بينما
+exportService.ts:300-302/:319-322 يكتب `chapter.pdf`/`chapter.cbz` من معطيات الدفعة — فآخر صفحة تدوس
+الملف المشترك وتبقى وحيدة في الناتج. المسار اليدوي
+ipc.ts:818 يجمع الدفعة كاملة فيسلم صحيحاً — العيب في مسار الأنبوب حصراً. اكتشافها W03-C أثناء تحليل
+الفازة 03؛ خارج نطاقها (png هو الافتراضي واختباراتها أحادية الفصل) — لا تلمس قبل الطور 11-12
+(كرسي الفصل) إلا بقرار مالك. **توسيع موجة التدقيق 3 (W5-F/م1 — مثبت حياً)**: أسماء
+png/jpg/psd حتمية داخل الفصل فقط — الاسم `${order+1}` بترتيب داخل-فصلي (exportService.ts:281 ·
+importService.ts:188) ومجلد work/export مشتق من جذر المشروع للفصول كلها (runtime.ts:901):
+الاستهداف الصريح بpageIds عبر فصلين (مسار الوكيل المستقبلي) يجعل صفحتي order-0 من فصلين
+تتصادمان على 0001.png — الثانية تدوس الأولى بصمت وكلتاهما status=exported فتصبح الخسارة دائمة
+بتخطي الاستئناف؛ ادعاء التسجيل الأول «png/jpg/psd سليمة» صُحّح بهذا التوسيع.
+Feeds: 11-12.
+
+**S6-Z · MEDIUM · (registered Phase 03 · موجة التدقيق 1 · V03-6/م2) خيار runQc كان ميتاً — qc تعمل دائماً مهما قيل false — CLOSED-03**
+Evidence (عند التسجيل — رأس الفازة 03): تعريف qc في المسارين بلا optional:true بينما تخطي
+المنسق مشروط بـdef.optional — فكل تشغيلة كانت تؤدي qc حقيقةً (فحوصاً هندسية + نداء
+vision-qc لكل صفحة في مسار الترجمة) حتى مع options.runQc=false. كلفة صامتة وضجيج
+اختبارات مضلل منذ الطور 20 — اكتشفتها موجة التدقيق 1 للفازة 03.
+Closure (PHASE 03 · تحكيم 03-1 · 2026-11-15): optional:true على qc في المسارين
+(definitions.ts:23/:38 — والتخطي عبر optionalEnabled عند orchestrator.ts:304-308) — الخيار
+يعمل كما يوحي اسمه بالاتجاهين: الوكيل يمرر runQc:true دائماً (zenithAgent.ts:314/:330) فلا فقد
+صامت للمستخدم، والقناة القائمة pipeline:run بلا مستدعٍ رندر بعد. الشهود بالاتجاهين: التفعيل
+(اختبارا p23: صمت-التحذيرات واستنفاد-autofit بrunQc:true) والتخطي (شاهد حالة خطوة qc=skipped
+عند runQc:false في اختبار التعافي — pipeline-page-isolation.test.ts، تسليم موجة التدقيق 3).
+Feeds: — (مغلقة بموجة الفازة نفسها).
+
 ---
 
-## Counts (PHASE 02 — 2026-11-15)
+## Counts (PHASE 03 — 2026-11-15)
 
-**24 صفاً** (23 بذرة التجميد S6-A..S6-W + S6-X المسجلة بالفازة 02): **12 HIGH مفتوحة**
-(A · C · E · H · K · M · N · O · P · S · T · U) · **11 MEDIUM مفتوحة** (D · F · G · I · J · L · Q · R · V · W · X)
-· **1 HIGH مغلقة** (B — CLOSED-02 بتحكيم 02-1) · **0 LOW · 0 INFO · 0 CRITICAL** (استمرار سابقة
-المرحلة 5: لم تُسجَّل أي CRITICAL قط).
+**26 صفاً** (23 بذرة التجميد S6-A..S6-W + S6-X المسجلة بالفازة 02 + S6-Y وS6-Z المسجلتين
+بالفازة 03): **11 HIGH مفتوحة** (A · C · E · K · M · N · O · P · S · T · U) · **11 MEDIUM مفتوحة**
+(D · F · G · I · L · Q · R · V · W · X · Y) · **4 مغلقة**: B (HIGH — CLOSED-02 بتحكيم 02-1) ·
+H (HIGH — CLOSED-03) · J (MEDIUM — CLOSED-03) · Z (MEDIUM — CLOSED-03 · اكتشاف وإغلاق بنفس
+موجة التدقيق) · **0 LOW · 0 INFO · 0 CRITICAL** (استمرار سابقة المرحلة 5: لم تُسجَّل أي CRITICAL قط).
+
+ملاحظات الفازة 03: (1) S6-G خُففت لا غُلقت — السياق أصبح idempotent (معرف حتمي لكل صفحة)
+لكن القراءة تبقى عابرة للفصول؛ (2) S6-Y مسجلة جديدة من اكتشاف W03-C (تصدير الأنبوب للصيغ
+الدفعية يطحن سابقه — خارج نطاق الفازة، مؤجلة للطور 11-12)؛ (3) S6-Z مكتشفة ومغلقة بموجة
+التدقيق 1 (V03-6/م2 — الخيار الميت runQc).
 
 تصحيحات/تسويات الدفتر مقابل التجميد: (1) العدّ المعلن «27 بذرة» صُحح إلى 23 (تحكيم 02-1 أعلاه)؛
 (2) استشهاد S5-017 القديم `ipc.ts:148-152` تقادم على الشجرة الحالية — البديل: سطر دفتر المرحلة 5

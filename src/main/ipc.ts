@@ -216,6 +216,16 @@ export class ZenithBackend {
     const settings = this.settings.get();
     this.gateway.setConfig({ budgetUsd: settings.budgetUsd, maxRequestsPerRun: settings.maxRequestsPerRun });
 
+    // STAGE 06 · PHASE 03 (FR-T6-002 · S6-J): المسح الإقلاعي — المهمات الحية
+    // المتقادمة من جلسة منهارة تُعلَّم interrupted مع حدث job-interrupted قبل أي
+    // تفاعل. fail-soft: فشل مسح مشروع لا يمنع الإقلاع أبداً (المسح داخل الخدمة
+    // أيضاً per-project fail-soft — طبقتا حماية)
+    try {
+      this.projects.sweepInterruptedJobs();
+    } catch {
+      /* أفضل جهد — الإقلاع لا يتعطل */
+    }
+
     const fontsDir = join(__dirname, '..', 'resources', 'fonts');
     this.fontsDir = fontsDir;
     this.pipelineRuntime = new PipelineRuntime({
@@ -227,6 +237,10 @@ export class ZenithBackend {
       shaper: null,
       fontsDir,
       onEvent: (job, kind) => {
+        // (حد موثق — الفازة 04/FR-T6-003): أنواع الأحداث الحية الممررة للرندرر
+        // محصورة عمداً بهذه الأربعة؛ page-failed/job-interrupted/page-done تستقر في
+        // job_events (قراءة تاريخية عبر jobs:events/ReviewListPanel) ولا تُبث حية
+        // بعد — الإشراف الحي يوسع هذا المرشح
         if (kind === 'progress' || kind === 'job-completed' || kind === 'job-failed' || kind === 'job-paused') {
           this.win?.webContents.send(IPC.eventJobProgress, job);
         }

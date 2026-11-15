@@ -17,7 +17,10 @@ export const EDITING_PIPELINE: StepDef[] = [
   { id: 'editing', interactive: true },
   { id: 'cleanup', optional: true, capability: 'inpainting' },
   { id: 'typesetting' },
-  { id: 'qc' },
+  // STAGE 06 · PHASE 03 (إصلاح موجة التدقيق 1 · V03-6/م2): optional:true — كان
+  // الخيار options.runQc ميتاً (التخطي في المنسق مشروط بdef.optional) فكل تشغيلة
+  // كانت تؤدي QC حقيقةً مهما مرّر المستخدم. الخيار الآن يعمل كما يوحي اسمه.
+  { id: 'qc', optional: true },
   { id: 'export' },
 ];
 
@@ -30,7 +33,9 @@ export const TRANSLATION_PIPELINE: StepDef[] = [
   { id: 'translation', capability: 'translation' },
   { id: 'cleanup', optional: true, capability: 'inpainting' },
   { id: 'typesetting' },
-  { id: 'qc' },
+  // STAGE 06 · PHASE 03 (إصلاح موجة التدقيق 1 · V03-6/م2): optional:true — كان
+  // options.runQc خياراً ميتاً (راجع EDITING_PIPELINE أعلاه)
+  { id: 'qc', optional: true },
   { id: 'export' },
 ];
 

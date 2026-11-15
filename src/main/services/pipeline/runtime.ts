@@ -103,16 +103,28 @@ export class PipelineRuntime {
     // 2) الصفحات المستهدفة
     const { db } = projects.openProject(req.projectId);
     let pageIds: string[];
+    let skippedExported = 0;
     try {
       if (req.pageIds && req.pageIds.length > 0) {
-        pageIds = req.pageIds;
+        // V03-1/م1 (إصلاح موجة التدقيق 1): إزالة التكرار — المكررات كانت تكسر
+        // صيغة حكم النهاية (صفر نجاح يعلن completed-with-failures) وتحاول
+        // الصفحة نفسها مرتين داخل الخطوة (مخالفة روح L1)
+        pageIds = [...new Set(req.pageIds)];
       } else {
         const chapterId =
           req.chapterId ?? (db.prepare(`SELECT id FROM chapters ORDER BY sort_order LIMIT 1`).get() as any)?.id;
         if (!chapterId) throw new AiError('AI_PROVIDER_ERROR', 'NO_CHAPTER', false);
         const pages = projects.listPages(db, chapterId);
         if (pages.length === 0) throw new AiError('AI_PROVIDER_ERROR', 'NO_PAGES', false);
-        pageIds = pages.map((p) => p.id);
+        // STAGE 06 · PHASE 03 (FR-T6-002): الاستئناف يتخطى الصفحات المكتملة — نطاق
+        // الفصل كله فقط؛ الاستهداف الصريح بpageIds يعالج دائماً ولو كانت مصدّرة
+        // (pages.status تُكتب عند export — لا منطق يستهلكها قبل هذه الفازة؛ الآن أساس التخطي).
+        // حصر التخطي بمسار translation عمد: أنبوب editing إعادة-معالجة بطبيعته
+        // (خطواته محلية صرفة — لا مصدّر مكتمل هناك تُخشى تكرار كلفته)
+        const pending =
+          req.pipeline === 'translation' ? pages.filter((p) => p.status !== 'exported') : pages;
+        skippedExported = pages.length - pending.length;
+        pageIds = pending.map((p) => p.id);
       }
     } finally {
       db.close();
@@ -157,11 +169,44 @@ export class PipelineRuntime {
       },
       onEvent,
       persist,
+      // STAGE 06 · PHASE 03 (FR-T6-001): حدث page-failed + تعليم الصفحة failed
+      // في معاملة واحدة (ProjectService.markPageFailed) + إبلاغ مستمع onEvent
+      onPageFailed: (jobId, pageId, step, error) => {
+        const { db: pdb } = projects.openProject(req.projectId);
+        try {
+          projects.markPageFailed(pdb, jobId, pageId, step, error);
+        } finally {
+          pdb.close();
+        }
+        this.deps.onEvent?.(job, 'page-failed', { step, pageId, error });
+      },
     });
 
     const signal = new AbortController();
     this.jobs.set(job.id, { orchestrator, signal, job, lastStep: null });
     this.lastJobId = job.id;
+
+    // STAGE 06 · PHASE 03 (FR-T6-002): توثيق التخطي قبل أي معالجة — الصف موجود
+    // أولاً (FK: job_events → jobs)؛ والتقدّم يظل صادقاً (السكون لا يُحتسب إنجازاً)
+    if (skippedExported > 0 || pageIds.length === 0) {
+      persist(job);
+    }
+    if (skippedExported > 0) {
+      onEvent(job.id, 'warn', { reason: 'resume-skipped-exported', skipped: skippedExported });
+    }
+    // FR-T6-002: فصل مصدّر بالكامل ⇒ مهمة no-op مكتملة بأمان (لا PAGE_REQUIRED
+    // زائف من خطوات صفحية بلا أهداف) — السلوك موثّق بالحدث لا صامت
+    if (pageIds.length === 0) {
+      job.status = 'completed';
+      job.progress = { done: 0, total: 0 };
+      job.startedAt = new Date().toISOString(); // (V03-5/t1) اكتمال بلا بدء وقت مضبوط = سجل مبتور
+      job.endedAt = new Date().toISOString();
+      persist(job);
+      onEvent(job.id, 'job-started', { pipeline: job.pipeline, pages: 0 });
+      onEvent(job.id, 'job-completed', { reason: 'all-pages-already-exported' });
+      this.jobs.delete(job.id);
+      return job;
+    }
 
     const stepDefs = pipelineFor(req.pipeline);
     const finished = await orchestrator.run(
@@ -224,6 +269,12 @@ export class PipelineRuntime {
       if (!ctx.pageId) throw new Error('PAGE_REQUIRED');
       const { db } = projects.openProject(req.projectId);
       try {
+        // (W4-F/m-1): صفحة محذوفة/غريبة أثناء التشغيل — خطأ مصنَّف واحد عند البوابة
+        // المشتركة بدل TypeError خام من الخطوة الأولى اللاحقة (كان detection ينجح
+        // صامتاً ثم ocr ينهار برسالة غير قابلة للتصنيف)
+        if (!projects.getPageById(db, ctx.pageId)) {
+          throw new AiError('AI_PROVIDER_ERROR', `PAGE_NOT_FOUND:${ctx.pageId}`, false);
+        }
         return await fn(db, ctx.pageId);
       } finally {
         db.close();
@@ -306,11 +357,17 @@ export class PipelineRuntime {
           if (page.mode === 'editing') return; // Mode A صفحة: لا OCR
           const regions = projects.getRegions(db, pageId);
           if (regions.length === 0) return;
+          // STAGE 06 · PHASE 03 (FR-T6-002 · S6-H): idempotent — المنطقة ذات OCR
+          // قائم لا تُعاد (صفر ازدواج صفوف وصفر كلفة عند الاستئناف بعد الانهيار)
+          const todo = regions.filter(
+            (r) => !db.prepare(`SELECT 1 FROM ocr_results WHERE region_id = ? LIMIT 1`).get(r.id),
+          );
+          if (todo.length === 0) return;
           const result = await gateway.call(
             'ocr',
             {
               image: await readImageRefContained(projectRoot, { path: page.originalPath }),
-              regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, language: r.language })),
+              regions: todo.map((r) => ({ id: r.id, bbox: r.bbox, language: r.language })),
             },
             { runId, signal: ctx.signal as AbortSignal },
           );
@@ -337,14 +394,18 @@ export class PipelineRuntime {
       }
       case 'context': {
         await withDb(async (db, pageId) => {
-          void pageId;
           const texts = (db.prepare(`SELECT source_text FROM ocr_results ORDER BY created_at`).all() as any[]).map((r) => r.source_text);
           if (texts.length === 0) return;
           const result = await gateway.call('context', { chapterTexts: texts.map((t, i) => ({ pageId: `p${i}`, text: t })) }, { runId, signal: ctx.signal as AbortSignal });
           ctx.setProvider(result.providerId);
-          db.prepare(`INSERT INTO story_context (id, chapter_id, summary, keywords, created_at) VALUES (?, NULL, ?, ?, ?)`).run(
-            // P23/PL3-120: ctx_<ms> كانت تتصادم بين صفحات الدفعة (UNIQUE crash مثبت P21)
-            newId('ctx'),
+          // STAGE 06 · PHASE 03 (FR-T6-002): idempotent — معرف حتمي لكل صفحة:
+          // إعادة التشغيل تستبدل صف السياق لا أن تضاعفه (كان تراكمياً مع كل
+          // تشغيلة — يخفف S6-G ولا يغلقه: قراءة كل ocr_results تبقى عابرة للفصول)
+          db.prepare(
+            `INSERT INTO story_context (id, chapter_id, summary, keywords, created_at) VALUES (?, NULL, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET summary=excluded.summary, keywords=excluded.keywords, created_at=excluded.created_at`,
+          ).run(
+            `ctx:${pageId}`,
             result.summary,
             JSON.stringify(result.keywords),
             new Date().toISOString(),
@@ -365,12 +426,22 @@ export class PipelineRuntime {
             if (ocr) items.push({ regionId: r.id, source: ocr.source_text });
           }
           if (items.length === 0) return;
+          // STAGE 06 · PHASE 03 (FR-T6-002 · S6-H): idempotent — منطقة لها ترجمة
+          // قائمة (draft/approved) لا تُعاد؛ المرفوضة تُعاد ترجمتها (قرار مراجعة
+          // صريح لا ازدواجاً). الاستئناف يكمّل الصفحات الناقصة حصراً
+          const pending = items.filter(
+            (it) =>
+              !db
+                .prepare(`SELECT 1 FROM translations WHERE region_id = ? AND status IN ('draft','approved') LIMIT 1`)
+                .get(it.regionId),
+          );
+          if (pending.length === 0) return;
           const glossary = (db.prepare(`SELECT source, target_ar FROM glossary`).all() as any[]).map((g) => ({ source: g.source, targetAr: g.target_ar }));
           const ctxRow = db.prepare(`SELECT summary FROM story_context ORDER BY created_at DESC LIMIT 1`).get() as any;
           const result = await gateway.call(
             'translation',
             {
-              segments: items.map((it, i) => ({ id: `s${i}`, text: it.source, regionId: it.regionId })),
+              segments: pending.map((it, i) => ({ id: `s${i}`, text: it.source, regionId: it.regionId })),
               sourceLang: 'ja',
               targetLang: 'ar',
               glossary,
@@ -383,16 +454,16 @@ export class PipelineRuntime {
           // ولا حالة جزئية: أي مقطع بلا ترجمة يوقف المسار قبل cleanup
           // (حماية الرسم من التدمير بلا نص بديل)
           const returnedIds = new Set(result.items.map((x: { id: string }) => x.id));
-          const missingCount = items.filter((_it, i) => !returnedIds.has(`s${i}`)).length;
+          const missingCount = pending.filter((_it, i) => !returnedIds.has(`s${i}`)).length;
           if (missingCount > 0) {
             throw new AiError(
               'AI_BAD_RESPONSE',
-              `PARTIAL_TRANSLATION:${items.length - missingCount}/${items.length}`,
+              `PARTIAL_TRANSLATION:${pending.length - missingCount}/${pending.length}`,
               false,
             );
           }
-          for (let i = 0; i < items.length; i++) {
-            const it = items[i]!;
+          for (let i = 0; i < pending.length; i++) {
+            const it = pending[i]!;
             const tr = result.items.find((x: { id: string }) => x.id === `s${i}`)!;
             db.prepare(
               `INSERT INTO translations (id, region_id, ocr_result_id, source_text, arabic_text, provider_id, model, status, alternatives, created_at)
@@ -563,7 +634,7 @@ export class PipelineRuntime {
                   shapeProfile: effectAwareProfile(shape, region.bbox, stack),
                 } as unknown as typeof styleWithFallbacks)
               : styleWithFallbacks;
-            // P13-C03: أرضية القراءة 10 — النمط الافتراضي يحملها أصلاً (types.ts:367)
+            // P13-C03: أرضية القراءة 10 — النمط الافتراضي يحملها أصلاً (types.ts:387)
             // فالحقن يرفع فقط الأنماط التي خفضها المستخدم دونها (يغلق فجوة
             // fit@8/export@10 — S4-018 — من طرف الأنابيب).
             const floor = Math.max(b.style.minFontSize ?? 0, MIN_READABLE_FONT_PX);
@@ -754,7 +825,7 @@ export class PipelineRuntime {
                 'vision-qc',
                 {
                   // (القراءة قبل حل القدرة مقصودة — فشل-مرئي L14 حتى في خطوة اختيارية:
-                  // الابتلاع الحصري لAI_CAPABILITY_MISSING عند :764 يبقى كما هو)
+                  // الابتلاع الحصري لAI_CAPABILITY_MISSING عند :836 يبقى كما هو)
                   image: await readImageRefContained(projectRoot, { path: page.originalPath }),
                   pageId,
                   regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, text: null })),
@@ -776,7 +847,11 @@ export class PipelineRuntime {
           try {
             if (!shaper) throw new Error('pipeline export: shaper not injected');
             const exportService = new ExportService(shaper, fontsDir);
-            const page = projects.getPageById(db, ctx.pageId)!;
+            // (W5-A/W5-F — استكمال W4-F/m-1): خطوة export تفتح اتصالها الخاص خارج
+            // withDb فحارس الصفحة الشبح المشترك لا يبلغها — نفس الخطأ المصنّف هنا
+            // (نافذة الحذف بين آخر خطوة محروسة ودورة التصدير) بدل TypeError خام
+            const page = projects.getPageById(db, ctx.pageId);
+            if (!page) throw new AiError('AI_PROVIDER_ERROR', `PAGE_NOT_FOUND:${ctx.pageId}`, false);
             const blocks = projects.getTextBlocks(db, ctx.pageId);
             const regions = projects.getRegions(db, ctx.pageId);
             // P18-R1 (wave-2 · ADR-0019 §5): الطبقات بجوار جلب blocks/regions — للحلّال الموحد

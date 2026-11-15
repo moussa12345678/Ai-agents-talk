@@ -32,13 +32,22 @@ function makeRuntime(ctx: ReturnType<typeof makeContext>, gateway: AiGateway, sh
   });
 }
 
-function runReq(meta: { id: string }, chapterId: string, opts: { runCleanup?: boolean } = {}) {
+function runReq(
+  meta: { id: string },
+  chapterId: string,
+  opts: { runCleanup?: boolean; runQc?: boolean; pageIds?: string[] | null } = {},
+) {
   return {
     projectId: meta.id,
     chapterId,
-    pageIds: null as null,
+    // STAGE 06 · PHASE 03 (FR-T6-002): نطاق الفصل يتخطى المكتمل (exported) —
+    // سيناريوهات «إعادة المعالجة» هنا تستهدف الصفحة صراحة بpageIds.
+    // (إصلاح موجة التدقيق 1 · V03-6/م2): runQc صار يعمل فعلاً (كان خياراً ميتاً
+    // — تعريف qc بلا optional:true يجعل التخطي مستحيلاً)؛ أي اختبار يفحص
+    // مسار qc الصفحي يجب أن يفعّله صراحة الآن
+    pageIds: (opts.pageIds ?? null) as string[] | null,
     pipeline: 'translation' as const,
-    options: { runCleanup: opts.runCleanup ?? false, runQc: false, exportFormat: null },
+    options: { runCleanup: opts.runCleanup ?? false, runQc: opts.runQc ?? false, exportFormat: null },
   };
 }
 
@@ -255,14 +264,17 @@ describe('P23/PL3-119: المضلع محفوظ ويُستخدم كقناع', () 
       db.close();
     }
 
-    // تشغيل ثانٍ مع تنظيف: إعادة الكشف ثم رفض مرحلة التنظيف (إطفاء الطور 14)
+    // تشغيل ثانٍ مع تنظيف باستهداف صريح للصفحة (FR-T6-002: نطاق الفصل كله
+    // يتخطى المكتمل — إعادة الكشف هنا قرار معالجة لا استئناف): إعادة الكشف ثم
+    // رفض مرحلة التنظيف (إطفاء الطور 14) معزولاً على الصفحة
     inpaintCalls.length = 0;
-    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true }));
+    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true, pageIds: [pageId!] }));
     // PHASE 14 (S5-005): كتابة work/clean أُطفئت برمي مبكر قبل أي نداء سحابي —
-    // مرحلة cleanup الآن تفشل المهمة بصوت عالٍ (CLEANUP_WRITE_EXTINGUISHED)
-    // حتى لا يُكتب مشتق غير مراجَع؛ صورة العمل تُبنى من المقبولات الحيّة عبر
-    // محرك workingImage.ts. النصف الأول من PL3-119 (حفظ المضلع عبر إعادة
-    // الكشف) ما زال يُختبر هنا؛ نصف «قناع النداء» انتقل مع النداء إلى الطور 16.
+    // الصفحة الوحيدة فشلت في cleanup (معزولة — FR-T6-001) وصفر نجاح ⇒ المهمة
+    // failed بصوت عالٍ (CLEANUP_WRITE_EXTINGUISHED) حتى لا يُكتب مشتق غير
+    // مراجَع؛ صورة العمل تُبنى من المقبولات الحيّة عبر محرك workingImage.ts.
+    // النصف الأول من PL3-119 (حفظ المضلع عبر إعادة الكشف) ما زال يُختبر هنا؛
+    // نصف «قناع النداء» انتقل مع النداء إلى الطور 16.
     expect(job.status).toBe('failed');
     expect(String(job.error)).toContain('CLEANUP_WRITE_EXTINGUISHED');
     expect(inpaintCalls.length).toBe(0); // رمي قبل أي كلفة سحاب — لا نداءات إطلاقاً
@@ -334,11 +346,14 @@ describe('P23/PL3-085: سقف تكلفة التنظيف لكل صفحة — deci
     }
 
     inpaintCalls = 0;
-    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true }));
+    // استهداف صريح للصفحة (FR-T6-002): نطاق الفصل كله كان سيتخطى الصفحة
+    // المصدّرة من التشغيلة الأولى — وإطفاء cleanup يُختبر بإعادة معالجة مقصودة
+    const job = await runtime.run(runReq(meta, chapterId, { runCleanup: true, pageIds: [pageId!] }));
     // PHASE 14 (S5-005): إطفاء كتابة التنظيف — الرمي المبكر قبل أي نداء سحابي
-    // يحلّ محل عدّ القسمات القديم (12 نداء). حارس السقف decideInpaint نفسه لم
-    // يُقتل: واجهته الحية الآن engineDispatch.ts:310 خارج الأنبوب؛ مسار الأنبوب
-    // الجديد يُبنى في الطور 16 فوق المراجعة الصريحة (مقبولات → صورة عمل).
+    // يحلّ محل عدّ القسمات القديم (12 نداء)؛ الصفحة الوحيدة فشلت معزولة (FR-T6-001)
+    // وصفر نجاح ⇒ failed. حارس السقف decideInpaint نفسه لم يُقتل: واجهته
+    // الحية الآن engineDispatch.ts:310 خارج الأنبوب؛ مسار الأنبوب الجديد
+    // يُبنى في الطور 16 فوق المراجعة الصريحة (مقبولات → صورة عمل).
     expect(job.status).toBe('failed');
     expect(String(job.error)).toContain('CLEANUP_WRITE_EXTINGUISHED');
     expect(inpaintCalls).toBe(0); // صفر كلفة سحاب — الرمي قبل الحلقة كلها
@@ -404,7 +419,9 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
   it('تشغيلة mock نقية → صفر أحداث warn إطلاقاً (لا OVERFLOW_/MINFONT_FLOOR/SHAPE_INVALID — لا ضجيج)', async () => {
     const { ctx, meta, chapterId, runtime, db } = await setup();
     db.close();
-    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    // (W4-E/N1): تفعيل qc صريح — بعد إحياء الخيار، runQc:false صار يتخطى qc فعلاً،
+    // فاختبار «صمت qc على الصفحات السليمة» كان سيصبح فارغاً (صمت بالتخطي لا بالسلامة)
+    const job = await runtime.run(runReq(meta, chapterId, { runQc: true })); expect(job.status).toBe('completed');
     const { db: db2 } = ctx.projects.openProject(meta.id);
     try {
       const rows = db2.prepare(`SELECT COUNT(*) c FROM job_events WHERE kind = 'warn'`).get() as any;
@@ -462,7 +479,9 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
     seedOverflowCase(ctx, db, pageId, 'floor', { x: 20, y: 220, w: 300, h: 15 }, null, 'سلام',
       { fontSize: 18, minFontSize: 10, lineHeight: 1.6, autofit: true });
     db.close();
-    const job = await runtime.run(runReq(meta, chapterId)); expect(job.status).toBe('completed');
+    // (إصلاح موجة التدقيق 1): تفعيل qc صريح — التأكيد الرابع أدناه (بروكسي qc
+    // الصفحي C05 §4-2) كان يمر اعتماداً على الخيار الميت قبل إصلاحه
+    const job = await runtime.run(runReq(meta, chapterId, { runQc: true })); expect(job.status).toBe('completed');
     const { db: db2 } = ctx.projects.openProject(meta.id);
     try {
       const blob = warnBlob(db2);
@@ -470,7 +489,9 @@ describe('P13/FR-T4-009 (#12): خيط الفيض — أعلام المراجعة
       expect(blob).toContain('MINFONT_FLOOR:كتلة tb-floor: وصل النص إلى أرضية أصغر حجم مقروء (10px) وما زال يفيض — ارتفاع 16px في شريط 15px — يتطلب مراجعة بشرية');
       expect(blob).toContain('OVERFLOW_GEO:كتلة tb-floor: النص يفيض هندسياً عن الفقاعة عند حجم 10px — ارتفاع النص 16px في شريط كتابي 15px');
       expect(blob).toContain('OVERFLOW_INK:كتلة tb-floor: حبر النص ينزل حتى 17.0px وقاع الشريط الكتابي 15px — سيُقصّ عند التصدير');
-      expect(blob).toContain('وصل النص لأصغر حجم دون ملاءمة كاملة'); // بروكسي qc الصفحي يبقى (C05 §4-2)
+      // بروكسي qc الصفحي يبقى (C05 §4-2) — (إصلاح موجة التدقيق 1: تفعيل صريح —
+      // كان الاختبار يعتمد على الخيار الميت runQc:false-لكن-qc-تعمل دائماً)
+      expect(blob).toContain('وصل النص لأصغر حجم دون ملاءمة كاملة');
     } finally { db2.close(); }
   }, 90000);
 

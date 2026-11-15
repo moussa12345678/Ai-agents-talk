@@ -56,7 +56,10 @@ export interface Page {
   height: number;
   hash: string;
   mode: WorkMode | null;
-  status: 'imported' | 'edited' | 'typeset' | 'exported';
+  // STAGE 06 · PHASE 03 (FR-T6-001): 'failed' — صفحة فشلت داخل تشغيلة (سببها في
+  // job_events بحدث page-failed)؛ ليست محطة محتوى بل علامة خرج قابلة للإصلاح:
+  // إعادة التشغيل تعيد معالجتها (تخطي الاستئناف يشمل 'exported' حصراً)
+  status: 'imported' | 'edited' | 'typeset' | 'exported' | 'failed';
 }
 
 export interface TextRegion {
@@ -225,8 +228,14 @@ export type JobStatus =
   | 'paused'
   | 'awaiting-user'
   | 'completed'
+  // STAGE 06 · PHASE 03 (FR-T6-001): الفصل انتهى مساره والصفحات السليمة أُنجزت —
+  // مع صفحات فاشلة موثقة بحدث page-failed لكل منها
+  | 'completed-with-failures'
   | 'failed'
   | 'cancelled'
+  // STAGE 06 · PHASE 03 (FR-T6-002): مسح إقلاعي — مهمة حية متقادمة من جلسة منهارة
+  // (queued/running/paused/awaiting-user) عُلّمت interrupted مع حدث job-interrupted
+  | 'interrupted'
   | 'stopped';
 
 export type PipelineKind = 'editing' | 'translation';
@@ -244,7 +253,10 @@ export type StepId =
 
 export interface StepState {
   id: StepId;
-  status: 'pending' | 'running' | 'done' | 'skipped' | 'failed' | 'awaiting-user';
+  // STAGE 06 · PHASE 03 (FR-T6-001): 'done-with-failures' — الخطوة أكملت دورتها
+  // مع عزل صفحات فاشلة داخلها (بقية الصفحات نجحت)؛ الصفحات الفاشلة في
+  // failedPages تستبعد من الخطوات اللاحقة بالتهيئة نفسها
+  status: 'pending' | 'running' | 'done' | 'done-with-failures' | 'skipped' | 'failed' | 'awaiting-user';
   retries: number;
   error: string | null;
   providerId: string | null;
@@ -279,12 +291,16 @@ export interface JobEvent {
     | 'step-failed'
     | 'page-started'
     | 'page-done'
+    // STAGE 06 · PHASE 03 (FR-T6-001): عزل الصفحة — سبب الفشل لكل صفحة على حدة
+    | 'page-failed'
     | 'progress'
     | 'job-paused'
     | 'job-resumed'
     | 'job-cancelled'
     | 'job-failed'
     | 'job-completed'
+    // STAGE 06 · PHASE 03 (FR-T6-002): المسح الإقلاعي — توثيق تعليم المتقادم
+    | 'job-interrupted'
     | 'warn';
   data: Record<string, unknown>;
 }

@@ -22,6 +22,10 @@ export interface OrchestratorDeps {
   runStep: (ctx: StepContext) => Promise<void>;
   onEvent: (jobId: string, kind: string, data: Record<string, unknown>) => void;
   persist: (job: JobRecord) => void;
+  /** STAGE 06 · PHASE 03 (FR-T6-001): عزل إخفاق الصفحة — تعليم الصفحة failed +
+   *  إدراج حدث page-failed (السبب) في معاملة واحدة. ينفذه runtime عبر
+   *  ProjectService.markPageFailed (نمط recordCleanupReview — لا اتصالين منفصلين). */
+  onPageFailed?: (jobId: string, pageId: string, step: StepId, error: string) => void;
   sleep?: (ms: number) => Promise<void>;
 }
 
@@ -102,8 +106,20 @@ export class Orchestrator {
     this.controls.set(job.id, c);
     this.running.add(job.id);
 
-    const totalUnits = stepDefs.filter((s) => !s.optional || this.optionalEnabled(s, options)).length * Math.max(1, pageIds.length);
+    // V03-4/م-1 + V03-5/M1 (إصلاح موجة التدقيق 1): المقام الفعلي — الخطوة الصفحية
+    // تُحسب بعدد صفحاتها والخطوة غير الصفحية (import/editing) وحدة واحدة (تهدف
+    // [null]): التشغيلة النظيفة تبلغ 100% بلا تزوير (كانت تنتهي 15/16 و8/10)
+    const activeSteps = stepDefs.filter((s) => !s.optional || this.optionalEnabled(s, options));
+    const totalUnits = activeSteps.reduce(
+      (acc, def) => acc + (PAGE_SCOPED_STEPS.includes(def.id) && pageIds.length > 0 ? pageIds.length : 1),
+      0,
+    );
     let doneUnits = 0;
+    // STAGE 06 · PHASE 03 (FR-T6-001): سجل الصفحات الفاشلة داخل هذه التشغيلة —
+    // الصفحة الفاشلة تُعزل (حدث السبب + تعليمها failed) وتُستبعد من الخطوات
+    // اللاحقة، والتشغيل يستمر لبقية الصفحات (الصفحات السليمة لا تُمس)
+    const failedPages = new Set<string>();
+    const pageFailures: { pageId: string; step: StepId; error: string }[] = [];
 
     if (job.status !== 'paused' && job.status !== 'awaiting-user') {
       job.status = 'running';
@@ -140,32 +156,81 @@ export class Orchestrator {
         this.deps.onEvent(job.id, 'step-started', { step: def.id });
 
         const targets = PAGE_SCOPED_STEPS.includes(def.id) && pageIds.length > 0 ? pageIds : [null];
+        // FR-T6-001: كل صفحات الخطوة فشلت في خطوة سابقة ⇒ تخطٍّ موثّق (لا صفحة تعمل)
+        const liveTargets = targets.filter((p) => p === null || !failedPages.has(p));
+        if (targets.length > 0 && liveTargets.length === 0) {
+          st.status = 'skipped';
+          this.deps.onEvent(job.id, 'step-skipped', { step: def.id, reason: 'pages-failed-earlier' });
+          this.deps.persist(job);
+          continue;
+        }
+        let stepFailed = 0;
+        let stepDone = 0;
         try {
-          for (const pageId of targets) {
+          for (const pageId of liveTargets) {
             await this.waitIfPaused(job, c);
             this.ensureCancelled(c);
             if (signal.aborted) throw Object.assign(new Error('CANCELLED'), { name: 'CancelledError' });
             job.currentPageId = pageId;
             this.deps.onEvent(job.id, 'page-started', { step: def.id, pageId });
-            await this.deps.runStep({
-              jobId: job.id,
-              pageId,
-              stepId: def.id,
-              signal,
-              setProvider: (p) => {
-                st.providerId = p;
-              },
-            });
+            try {
+              await this.deps.runStep({
+                jobId: job.id,
+                pageId,
+                stepId: def.id,
+                signal,
+                setProvider: (p) => {
+                  st.providerId = p;
+                },
+              });
+            } catch (e) {
+              // استثناءات التحكم تبقى قاتلة للمهمة كلها (انتظار-مستخدم/إلغاء)،
+              // وكذلك أخطاء الخطوات غير الصفحية (pageId=null: import/editing)
+              const ename = e instanceof Error ? e.name : undefined;
+              const emsg = e instanceof Error ? e.message : String(e);
+              if (pageId === null || ename === 'AwaitingUser' || ename === 'CancelledError' || signal.aborted) throw e;
+              // FR-T6-001: عزل إخفاق الصفحة — الصفحة K وحدها تفشل (سببها موثّق
+              // في job_events عبر onPageFailed) والتشغيل يستمر لبقية الصفحات
+              failedPages.add(pageId);
+              pageFailures.push({ pageId, step: def.id, error: emsg });
+              // (V03-5/m3 — توثيق دلالة): st.retries هنا عدّاد إخفاقات الصفحات
+              // المعزولة داخل الخطوة (1 لكل صفحة فاشلة) — ليس إعادات محاولة:
+              // إعادة المحاولة عقدُها تشغيلة جديدة (retry=re-run) والبوابة
+              // تعيد داخلياً ضمن maxAttempts فقط
+              st.retries++;
+              stepFailed++;
+              this.deps.onPageFailed?.(job.id, pageId, def.id, emsg);
+              job.progress = { done: doneUnits, total: totalUnits };
+              this.deps.persist(job);
+              continue; // الصفحة التالية — لا موت للتشغيل
+            }
             doneUnits++;
+            stepDone++;
             job.progress = { done: doneUnits, total: totalUnits };
+            this.deps.onEvent(job.id, 'page-done', { step: def.id, pageId }); // تفعيل النوع الساكن
             this.deps.onEvent(job.id, 'progress', { ...job.progress, step: def.id, pageId });
             this.deps.persist(job);
           }
-          st.status = 'done';
-          this.deps.onEvent(job.id, 'step-done', { step: def.id });
+          if (stepFailed > 0) {
+            // حالة الخطوة صادقة: كل صفحاتها فشلت ⇒ failed؛ بعضها ⇒ done-with-failures
+            st.status = stepDone > 0 ? 'done-with-failures' : 'failed';
+            st.error = `${stepFailed}/${liveTargets.length} pages failed`; // (V03-1/م5) المقام الحي لا الأصلي
+            this.deps.persist(job);
+            if (stepDone === 0) {
+              this.deps.onEvent(job.id, 'step-failed', { step: def.id, error: st.error, failedPages: stepFailed });
+            } else {
+              this.deps.onEvent(job.id, 'step-done', { step: def.id, failedPages: stepFailed });
+            }
+          } else {
+            st.status = 'done';
+            this.deps.onEvent(job.id, 'step-done', { step: def.id });
+          }
         } catch (e: any) {
           if (e?.name === 'AwaitingUser') {
             // الخطوة التفاعلية (editing في المسار اليدوي): بوابة انتظار — resume يكمل تلقائياً
+            // (V03-1/م4 — فخ موثق للفازة 04): AwaitingUser من خطوة صفحية وسط صفحاتها
+            // يتخطى بقية صفحات هذه الخطوة بعد الاستئناف (لا رامٍ له اليوم — كود ميت
+            // مثبت: صفر رامٍ لAwaitingUserError في الشجرة)؛ FR-T6-003 يجب أن يعالجه
             st.status = 'awaiting-user';
             job.status = 'awaiting-user';
             this.deps.persist(job);
@@ -202,11 +267,23 @@ export class Orchestrator {
           return job;
         }
       }
-      job.status = 'completed';
-      job.progress = { done: totalUnits, total: totalUnits };
+      // STAGE 06 · PHASE 03 (FR-T6-001): حكم النهاية الصادق — فشل جزئي مع نجاح
+      // جزئي ⇒ completed-with-failures؛ صفر نجاح ⇒ failed؛ التقدّم الفعلي لا الكامل
+      const targetedPages = pageIds.length;
+      if (pageFailures.length > 0 && targetedPages > 0) {
+        const first = pageFailures[0]!;
+        const succeeded = targetedPages - failedPages.size;
+        job.status = succeeded > 0 ? 'completed-with-failures' : 'failed';
+        job.error = `${failedPages.size}/${targetedPages} pages failed (first: ${first.step}: ${first.error})`;
+      } else {
+        job.status = 'completed';
+      }
+      job.progress = { done: doneUnits, total: totalUnits };
       job.endedAt = new Date().toISOString();
       this.deps.persist(job);
-      this.deps.onEvent(job.id, 'job-completed', {});
+      this.deps.onEvent(job.id, job.status === 'failed' ? 'job-failed' : 'job-completed', {
+        failedPages: failedPages.size,
+      });
       return job;
     } catch (e: any) {
       // إلغاء من أي نقطة (بما قبل بدء خطوة) يُوثق ولا يرفض الوعد أبداً
