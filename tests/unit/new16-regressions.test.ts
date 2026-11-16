@@ -140,7 +140,7 @@ const layoutOf = async (text: string, w = 600, h = 80, style: Partial<TypesetSty
 describe('G04 · F02-a — نافذة الانهيار ≤500ms (max-wait) فوق التراجعي في schedulePersist', () => {
   const settings = {
     locale: 'ar' as const,
-    autonomy: 'manual' as const,
+    autonomy: 'L0' as const,
     budgetUsd: null,
     maxRequestsPerRun: null,
     defaultMode: 'editing' as const,
@@ -151,7 +151,7 @@ describe('G04 · F02-a — نافذة الانهيار ≤500ms (max-wait) فو�
   const historyPushCalls: Record<string, unknown>[] = [];
   const PROJECT: ProjectMeta = {
     id: 'p1', name: 'مشروع G04', dirPath: '/tmp/p1', createdAt: '', updatedAt: '',
-    mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0,
+    mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0,
   };
   const PAGES: Page[] = [{
     id: 'pg1', chapterId: 'ch1', order: 0, fileName: 'p001.png',

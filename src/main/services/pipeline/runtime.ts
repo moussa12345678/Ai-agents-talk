@@ -10,7 +10,7 @@ import { AiError } from '../ai/errors';
 // القارئ المحتوى الواحد — الرفض قبل البوابة (صفر شبكة/كلفة/صفوف استخدام عند الهروب).
 import { readImageRefContained } from '../ai/containedImage';
 // PHASE 14 (S5-005): decideInpaint/DEFAULT_INPAINT_BUDGET خرجتا من مرحلة cleanup
-// مع إطفاء كتابة work/clean — عقدهما الحي الآن engineDispatch.ts:310 خارج الأنبوب
+// مع إطفاء كتابة work/clean — عقدهما الحي الآن decideInpaintBudget في engineDispatch خارج الأنبوب
 // (حارس سقف التكلفة لم يُقتل: القبض ما زال في p23-085 عبر تلك الواجهة، ومسار
 // الأنبوب الجديد يُبنى في الطور 16 فوق المراجعة الصريحة).
 import { newId } from '../../db/database';
@@ -79,10 +79,16 @@ interface RunningJob {
  *   عبر معالج العزل أدناه) لاستهلاك وكيلي حي — chapterProgress الوكيلي
  *   مشتق منها (job-started للمقام وprogress@export للبسط).
  * كلاهما اختياري وأفضل-جهد: خطاف يرمي لا يقتل المهمة أبداً (عقيدة الأحداث
- * نفسها — runtime onEvent: «حدث مفقود لا يوقف مساراً»). */
+ * نفسها — runtime onEvent: «حدث مفقود لا يوقف مساراً»).
+ * STAGE 06 · PHASE 05 (FR-T6-015 · L2): onPageGate — بوابة تأكيد-لصفحة داخل
+ * مسار الأنبوب: يستدعيها المنسق قبل معالجة كل صفحة (في كل خطوة صفحية)
+ * وتنتظر رضا بشرياً؛ على عكس الخطافين أعلاه هذه **حاجبة بالقصد** (صمت
+ * المستخدم = توقف الجولة عند حد الصفحة) — عقيدة البوابة عكس عقيدة
+ * الأحداث، وتمريرها اختياري: غيابها (كل المستويات غير L2) = صفر أثر. */
 export interface PipelineRunHooks {
   onJobId?: (jobId: string) => void;
   onEvent?: (kind: string, data: Record<string, unknown>) => void;
+  onPageGate?: (pageId: string, signal: AbortSignal) => Promise<void>;
 }
 
 export class PipelineRuntime {
@@ -268,7 +274,10 @@ export class PipelineRuntime {
 
     const stepDefs = pipelineFor(req.pipeline);
     const finished = await orchestrator.run(
-      { job, stepDefs, pageIds, options: req.options },
+      // STAGE 06 · PHASE 05 (FR-T6-015 · L2): البوابة الصفحية تعبر مع الخطة
+      // — حاضرة حصراً حين يمررها الوكيل (مستوى L2)؛ غيابها لا يمس أي مسار
+      // قائم (خطاف اختياري لا يُستدعى أصلاً)
+      { job, stepDefs, pageIds, options: req.options, pageGate: hooks?.onPageGate },
       signal.signal,
     );
     if (finished.status !== 'awaiting-user') this.jobs.delete(job.id);
@@ -368,7 +377,15 @@ export class PipelineRuntime {
           ctx.setProvider(result.providerId);
           const { db } = projects.openProject(req.projectId);
           try {
+            // STAGE 06 · PHASE 05 (مصفوفة الممنوع مطلقاً — الأقفال، W17-B/م3):
+            // إعادة الكشف لا تدهس المقفل القائم (حارس المضلع في upsertRegion
+            // يحمي polygon وحده — type/bbox/confidence كانت تُستبدل فوق
+            // القفل)؛ الصف المقفل يُتخطى بالكامل — مرآة حلقة الوكيل
+            const existingLocked = new Set(
+              (db.prepare(`SELECT id FROM regions WHERE page_id = ? AND locked = 1`).all(pageId) as { id: string }[]).map((x) => x.id),
+            );
             for (const r of result.regions) {
+              if (existingLocked.has(`${pageId}:${r.id}`)) continue;
               // P20/PL3-166: العقد = نسب مئوية 0-100 — التحويل إلى بكسل مرة واحدة هنا
               // (كان mock يرسل بكسل و openaiCompat نسباً — فساد هندسي بمزود حقيقي)
               const bbox = {
@@ -417,9 +434,14 @@ export class PipelineRuntime {
           if (regions.length === 0) return;
           // STAGE 06 · PHASE 03 (FR-T6-002 · S6-H): idempotent — المنطقة ذات OCR
           // قائم لا تُعاد (صفر ازدواج صفوف وصفر كلفة عند الاستئناف بعد الانهيار)
+          // STAGE 06 · PHASE 05 (الأقفال، W17-B/م4): المقفلة تُستثنى كذلك — مرآة
+          // الخطوتين الشقيقتين (الترجمة/التنظيف)؛ كان الـOCR يدخل نتائجه فوق
+          // المناطق المقفلة ويرقع proc_status لصفوفها
           const todo = regions.filter(
-            (r) => !db.prepare(`SELECT 1 FROM ocr_results WHERE region_id = ? LIMIT 1`).get(r.id),
+            (r) => !r.locked && !db.prepare(`SELECT 1 FROM ocr_results WHERE region_id = ? LIMIT 1`).get(r.id),
           );
+          // (W18-B/م1) هوية المطلوب حصراً — نتائج المزود تُقارن بها أدناه
+          const todoIds = new Set(todo.map((r) => r.id));
           if (todo.length === 0) return;
           const result = await gateway.call(
             'ocr',
@@ -438,6 +460,10 @@ export class PipelineRuntime {
           // يجعل السباق تخطياً لا ازدواجاً — الثانية ترى التزام الأولى فتمتنع.
           // الفحص المسبق يبقى كتحسين كلفة (صفر نداء للعمل المنجز) لا كضمان تفرد.
           for (const item of result.items) {
+            // (W18-B/م1 — تحصين المهلوس): الفلتر أعلاه يحرس ما طلبناه؛ هذا
+            // يحرس ما أعاده المزود — معرف منطقة لم يكن في todo (مقفل ابتُعد
+            // عن الطلب أو أجنبي عن الصفحة) لا يُدخل نتيجة فوقه مهما قال الرد
+            if (!todoIds.has(item.regionId)) continue;
             // تحكيم 03-4 (W7-B/م4): التحديث فقط عند إدراج فعلي — الخاسر في السباق
             // (إدراج مكبوت) لا يدين حالة المنطقة رجوعاً بعدما ربحتها المهمة
             // الأسرع (ocr→translated مسجلاً). نافذة القتل بين إدراج وتحديث فعل
@@ -643,6 +669,10 @@ export class PipelineRuntime {
             if (existingRegionIds.has(tr.region_id)) continue;
             const region = projects.getRegions(db, pageId).find((r) => r.id === tr.region_id);
             if (!region) continue; // ترجمة صفحة أخرى
+            // STAGE 06 · PHASE 05 (مصفوفة الممنوع مطلقاً — الأقفال، W17-B/م2):
+            // منطقة مقفلة لا تُموَّد كتلة من ترجمتها والترجمة لا تُعتّم — قفل
+            // المالك يعني لا مسّ أنبوبيا لها (كان الإنشاء يمر بلا فحص)
+            if (region.locked) continue;
             const layerId = `${pageId}:txt:${tr.id}`;
             projects.upsertLayer(db, {
               id: layerId,
@@ -675,6 +705,10 @@ export class PipelineRuntime {
           const allLayers = projects.getLayers(db, pageId);
           for (const b of allBlocks) {
             const region = b.regionId ? (allRegions.find((r) => r.id === b.regionId) ?? null) : null;
+            // STAGE 06 · PHASE 05 (مصفوفة الممنوع مطلقاً — الأقفال، W17-B/م2):
+            // AutoFit لا يلمس كتلة منطقة مقفلة — مرآة عقيدة filter !locked
+            // في الترجمة/التنظيف (كان يكتب fontSize/renderedAt فوق المقفل)
+            if (region?.locked) continue;
             // P18-R1 (wave-2 · ADR-0019 §5): توحيد الحلّال — كتلة بلا region لها layer.bbox (إغلاق فجوة H05-M2)
             const layer = b.layerId ? allLayers.find((l) => l.id === b.layerId) : undefined;
             const box = resolveTextBox(region, layer, page);

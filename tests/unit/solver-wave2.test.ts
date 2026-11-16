@@ -86,7 +86,7 @@ function seedRegion(
   ctx.projects.upsertRegion(db, {
     id: `r-${id}`, pageId, type: 'dialogue', bbox, polygon: null,
     direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar',
-    bubbleId: null, confidence: 0.9, locked: true, editStatus: 'new', procStatus: 'pending',
+    bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending', // (فازة 05 · تحريك أرضية موثق): كان locked:true عرضياً (القفل ليس موضوع هذا الاختبار) — فلتر الأقفال لخطوة التنضيد كان سيطفئ تحذيراته
   });
   return `r-${id}`;
 }

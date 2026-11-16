@@ -79,7 +79,13 @@ describe('STAGE 06 · PHASE 04 — حارس الإشراف الحي الثابت
     const agentSrc = src('main', 'services', 'agent', 'zenithAgent.ts');
     expect(agentSrc).toContain('onJobId: (jobId) =>');
     expect(agentSrc).toContain('this.patch({ currentJobId: jobId })');
-    expect(agentSrc).toContain('onEvent: (kind, data) => this.onJobEvent(kind, data)');
+    // (فازة 05 · تحريك دبوس موثق — W17-F/ع1): الدبوس القديم كان يثبّت المرور
+    // الحرفي غير المحروس «onEvent: (kind, data) => this.onJobEvent(kind, data)»
+    // — الفازة أغلقت نزيف أحداث الجولات الملغاة داخل عدادات الجولة الجديدة
+    // (خطوة export فوق sharp تكتمل بعد الإلغاء وتبث أحداثها): المرور اليوم
+    // محروس بملكية الجولة (myJobId === this.currentJobId) في موضعي الخطافين
+    expect(agentSrc).toContain('onEvent: (kind, data) => {');
+    expect(agentSrc.match(/if \(myJobId === null \|\| this\.currentJobId !== myJobId\) return;\s*\n\s*this\.onJobEvent\(kind, data\);/g)?.length).toBe(2);
     // توكن الإلغاء يبلغ البوابة في نداء الكشف (S6-D)
     expect(agentSrc).toContain('{ runId: `agent:${projectId}`, signal: token.signal }');
     // حارس الأمر الواحد حاضر (W9-A/م1 · W9-B/م2): busy يمنع التداخل

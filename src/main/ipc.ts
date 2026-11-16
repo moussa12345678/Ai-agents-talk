@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { IPC } from '@shared/contracts/ipc';
 import type { JobRecord } from '@shared/domain/types';
+import type { AutonomyLevel } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-9 · S07): بوابة قيمة سياسة الأرقام — الوحدة النقية (CP0 · S01).
 import { isDigitPolicy } from '@shared/domain/digits';
@@ -340,6 +341,10 @@ export class ZenithBackend {
       let pages: unknown[] = [];
       for (const ch of chapters) pages = pages.concat(this.projects.listPages(db, ch.id));
       db.close();
+      // STAGE 06 · PHASE 05 (FR-T6-015 · W14-A/م3): فتح مشروع يصفّر معلقاً من
+      // مشروع آخر (يُسجل مرفوضاً في قاعدة صاحبه) — لا موافقة تُنفّذ على مشروع
+      // غير المعروض ظناً أنها له
+      this.agent.onProjectOpened(id);
       return { project: meta, chapters, pages };
     });
     ipcMain.handle(IPC.projectSave, (_e, id: string) => this.projects.saveProject(id));
@@ -351,6 +356,15 @@ export class ZenithBackend {
     });
     ipcMain.handle(IPC.projectSetMode, (_e, projectId, level, targetId, mode) => {
       this.projects.setMode(projectId, level, targetId, mode);
+    });
+    // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): كاتب مستوى الاستقلالية — الخدمة
+    // تحرس قائمة السماح (الاتحاد المجمد) وترفض مصنّفاً؛ مرآة الوكيل تُحدّث
+    // للعرض فقط (لا أثر سلوكياً — السلوك يقرأ لقطة L9 عند بدء الجولة التالية؛
+    // الجولة الجارية لا تُمس مطلقاً بقانون L9)
+    ipcMain.handle(IPC.projectSetAutonomy, (_e, projectId: string, level: AutonomyLevel) => {
+      const meta = this.projects.setAutonomy(projectId, level);
+      this.agent.setAutonomy(meta.autonomy);
+      return meta;
     });
     ipcMain.handle(IPC.chapterList, (_e, id: string) => this.projects.listChapters(id));
     // P23/PL3-001: إنشاء فصل — كان بلا قناة: مشروع جديد بلا فصول ولا طريقة لإنشائها من الواجهة
@@ -742,8 +756,16 @@ export class ZenithBackend {
       return { parsed, jobId: res.jobId, note: res.note };
     });
     ipcMain.handle(IPC.agentControl, (_e, action) => {
-      // مراجعة R5: قائمة سماح صريحة — لا dispatch ديناميكي من الواجهة
-      const allowed = { pause: this.agent.pause, resume: this.agent.resume, stop: this.agent.stop } as const;
+      // مراجعة R5: قائمة سماح صريحة — لا dispatch ديناميكي من الواجهة.
+      // STAGE 06 · PHASE 05 (FR-T6-015): confirm/discard — نفس عقد الإشراف
+      // (تأكيد بشري للفعل الموقوف L1/L2 غير الحلقي أو لبوابة الصفحة الحية L2)
+      const allowed = {
+        pause: this.agent.pause,
+        resume: this.agent.resume,
+        stop: this.agent.stop,
+        confirm: this.agent.approve,
+        discard: this.agent.discard,
+      } as const;
       const fn = (allowed as any)[action];
       if (typeof fn !== 'function') throw new Error(`BAD_ACTION:${action}`);
       return fn.call(this.agent);

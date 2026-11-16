@@ -59,10 +59,17 @@ export function applyPageFindReplace(
   replace: string,
   opts: FindReplaceOptions,
   actor: 'user' | 'agent' = 'user',
+  // STAGE 06 · PHASE 05 (FR-T6-015 · مصفوفة الممنوع مطلقاً — الأقفال،
+  // W14-C/م2): استثناء اختياري لمعرّفات مناطق مقفلة — كتلها تخرج من
+  // الخطة والتطبيق كلياً (المسار البشري لا يمرره؛ مسار الوكيل يمرره دائماً)
+  excludeRegionIds: string[] = [],
 ): { plan: FindReplacePlan; applied: number } {
   const { db } = projects.openProject(projectId);
   try {
-    const blocks = projects.getTextBlocks(db, pageId);
+    let blocks = projects.getTextBlocks(db, pageId);
+    if (excludeRegionIds.length > 0) {
+      blocks = blocks.filter((b) => !b.regionId || !excludeRegionIds.includes(b.regionId));
+    }
     const plan = planFindReplace(
       blocks.map((b) => ({ id: b.id, regionId: b.regionId, arabic: b.text, source: sourceOfRegion(db, b.regionId) })),
       find,
@@ -103,10 +110,16 @@ export function applyPageBatchFormat(
   pageId: string,
   patch: BatchFormatPatch,
   actor: 'user' | 'agent' = 'user',
+  // STAGE 06 · PHASE 05 (FR-T6-015 · الأقفال — مرآة applyPageFindReplace):
+  // كتل المناطق المقفلة تخرج من التوحيدي كلياً عند تمرير الاستثناء
+  excludeRegionIds: string[] = [],
 ): { plan: BatchFormatPlan; applied: number } {
   const { db } = projects.openProject(projectId);
   try {
-    const blocks = projects.getTextBlocks(db, pageId);
+    let blocks = projects.getTextBlocks(db, pageId);
+    if (excludeRegionIds.length > 0) {
+      blocks = blocks.filter((b) => !b.regionId || !excludeRegionIds.includes(b.regionId));
+    }
     const plan = planBatchFormat(
       blocks.map((b) => ({ id: b.id, style: b.style as TextStyle })),
       patch,

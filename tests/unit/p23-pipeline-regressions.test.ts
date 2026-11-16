@@ -383,15 +383,16 @@ describe('P23/PL3-085: سقف تكلفة التنظيف لكل صفحة — deci
 const CLOUD: number[][] = [[28, 12], [92, 4], [152, 12], [196, 40], [206, 84], [188, 120],
   [140, 136], [76, 130], [24, 104], [10, 58], [34, 72]];
 
-// بذر حالة فيض: منطقة مقفولة + طبقة مستخدم + كتلة (نمط p23-wiring:106). locked:true تخطّيها
-// translation (فلتر !r.locked — خطوة translation في runtime.ts) فلا كتل draft لها؛ وpolygon على INSERT جديد
+// بذر حالة فيض: منطقة + طبقة مستخدم + كتلة (نمط p23-wiring:106). (فازة 05 —
+// تحريك أرضية موثق في البذر أدناه): البذرة صارت مفتوحة كي لا يطفئ فلتر
+// الأقفال الجديد لخطوة التنضيد خيوط الفيض؛ وpolygon على INSERT جديد
 // يصمد أمام إعادة الكشف (E04 §6 صف 8 — لا اصطدام معرفات mock).
 function seedOverflowCase(ctx: ReturnType<typeof makeContext>, db: Database, pageId: string, id: string,
   bbox: { x: number; y: number; w: number; h: number }, polygon: number[][] | null,
   text: string, style: Record<string, unknown> = {}): void {
   ctx.projects.upsertRegion(db, { id: `r-${id}`, pageId, type: 'dialogue', bbox, polygon,
     direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar',
-    bubbleId: null, confidence: 0.9, locked: true, editStatus: 'new', procStatus: 'pending' });
+    bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending' }); // (فازة 05 · تحريك أرضية موثق): كان locked:true عرضياً — فلتر AutoFit للأقفال (مصفوفة الممنوع مطلقاً) يتخطى المقفل فتخبو تحذيرات خيط الفيض هذه؛ القفل ليس موضوع هذه الاختبارات
   ctx.projects.upsertLayer(db, { id: `l-${id}`, pageId, kind: 'text', name: `طبقة ${id}`, order: 3,
     visible: true, opacity: 1, origin: 'user', bbox: null });
   ctx.projects.upsertTextBlock(db, {

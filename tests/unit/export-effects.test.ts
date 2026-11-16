@@ -397,7 +397,7 @@ describe('ExportService — التأثيرات عبر القمع (PHASE 14 · FR
     ctx.projects.upsertRegion(db, {
       id: 'r-fx', pageId, type: 'dialogue', bbox: { x: 20, y: 20, w: 300, h: 90 }, polygon: null,
       direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar',
-      bubbleId: null, confidence: 0.9, locked: true, editStatus: 'new', procStatus: 'pending',
+      bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending', // (فازة 05 · تحريك أرضية موثق): كان locked:true عرضياً — فلتر الأقفال (مصفوفة الممنوع مطلقاً) يتخطى المقفل فتخبو تحذيرات الخيط؛ القفل ليس موضوع هذا الاختبار
     });
     ctx.projects.upsertLayer(db, {
       id: 'l-fx', pageId, kind: 'text', name: 'طبقة fx', order: 3, visible: true, opacity: 1,

@@ -180,6 +180,7 @@ CREATE TABLE IF NOT EXISTS agent_decisions (
   intent TEXT NOT NULL,
   scope TEXT NOT NULL,
   accepted INTEGER NOT NULL,
+  level TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 

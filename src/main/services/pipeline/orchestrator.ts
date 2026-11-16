@@ -8,6 +8,14 @@ export interface RunPlan {
   pageIds: string[];
   options: { runCleanup: boolean; runQc: boolean };
   startAfter?: StepId | null; // استئناف بعد خطوة (interactive)
+  /** STAGE 06 · PHASE 05 (FR-T6-015 · L2): بوابة تأكيد-لصفحة اختيارية —
+   *  تُستدعى قبل معالجة كل صفحة في كل خطوة صفحية (المستدعي يضمن تأكيداً
+   *  واحداً لكل صفحة عبر إزالة التكرار عنده — المنسق لا يفترض شيئاً عن
+   *  دلالتها). حاجبة بالقصد: الإشارة المُجهضة تفتحها والفحص بعدها يُلغي.
+   *  **عقد الرمي (W14-E/م2): الحل لا الرمي** — أي استثناء من الخطاف يعاد
+   *  مصنّفاً PageGateError (لا يفتح بوابة انتظار أبداً) ويفشل المهمة
+   *  أمينة؛ الإلغاء وحده (CancelledError/إشارة مجهضة) يعبر كما هو. */
+  pageGate?: (pageId: string, signal: AbortSignal) => Promise<void>;
 }
 
 export interface StepContext {
@@ -55,10 +63,16 @@ export class Orchestrator {
 
   async resume(jobId: string): Promise<void> {
     const c = this.controls.get(jobId);
-    if (c?.resume) {
+    // STAGE 06 · PHASE 05 (W14-E/م1): العلم يُصفّر **دائماً** ولو بلا بوابة
+    // إيقاف معلقة — استئنافٌ وصل والمنسق واقف عند بوابة تأكيد صفحة (L2) كان
+    // يضيع صامتاً (resume بلا c.resume كان لا-عمل كاملاً) فتُعالج صفحة تحت
+    // لافتة paused ثم تتوقف التي بعدها رغم استئناف المستخدم — كذب إشرافي
+    if (c) {
       c.pauseRequested = false;
-      c.resume();
-      c.resume = null;
+      if (c.resume) {
+        c.resume();
+        c.resume = null;
+      }
     }
   }
 
@@ -171,6 +185,25 @@ export class Orchestrator {
             await this.waitIfPaused(job, c);
             this.ensureCancelled(c);
             if (signal.aborted) throw Object.assign(new Error('CANCELLED'), { name: 'CancelledError' });
+            // STAGE 06 · PHASE 05 (FR-T6-015 · L2): بوابة التأكيد الصفحية قبل
+            // التقاط الصفحة (الخطوات الصفحية حصراً — pageId غير معدوم)؛ بعد
+            // البوابة يُعاد فحص الإشارة فوراً — إجهاض أثناء الانتظار يُلغي لا
+            // يُكمل (لا صفحة تُعالج بعد إلغاء انتظر عبره المستخدم).
+            // (W14-E/م2): خطاف البوابة **عقده الحل لا الرمي** — أي رمي منه
+            // (بما فيه اسم AwaitingUser من مستقبل خارجي) يُعاد مصنّفاً
+            // PageGateError فلا يفتح بوابة انتظار (فخ V03-1/م4 لا يعود من
+            // هذا الباب) بل يفشل الخطوة/المهمة أمينة برسالة الصنف
+            if (plan.pageGate && pageId !== null) {
+              try {
+                await plan.pageGate(pageId, signal);
+              } catch (gateErr) {
+                if (signal.aborted || (gateErr instanceof Error && gateErr.name === 'CancelledError')) throw gateErr;
+                throw Object.assign(new Error(`PAGE_GATE_ERROR:${(gateErr as Error)?.message ?? String(gateErr)}`), {
+                  name: 'PageGateError',
+                });
+              }
+              if (signal.aborted) throw Object.assign(new Error('CANCELLED'), { name: 'CancelledError' });
+            }
             job.currentPageId = pageId;
             this.deps.onEvent(job.id, 'page-started', { step: def.id, pageId });
             try {

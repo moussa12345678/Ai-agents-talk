@@ -7,6 +7,7 @@ import { useStore } from '../state/store';
 import { t } from '@shared/i18n/index';
 import { window as win } from '../windowShim';
 import { ALL_CAPABILITIES, type AiCapability, type ProviderInfo } from '@shared/contracts/ai';
+import { AUTONOMY_LEVELS, type AutonomyLevel } from '@shared/domain/types';
 
 /** الأنواع المتاحة في الواجهة — تطابق KIND_FACTORIES في providerRegistry */
 const PROVIDER_KINDS: { kind: string; label: string; defaultBaseUrl: string; defaultModel: string }[] = [
@@ -35,10 +36,20 @@ export function SettingsPage() {
     void refresh();
   }, []);
 
-  const setAutonomy = async (autonomy: 'full-auto' | 'ai-assisted' | 'manual') => {
-    await win.zenith.settingsSet({ autonomy });
-    useStore.setState({ settings: { ...settings, autonomy } });
-    toast('ok', 'تم التحديث');
+  // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): هذا الصف هو **الافتراضي للمشاريع
+  // الجديدة** حصراً (يستهلكه projectService عند الإنشاء) — مستوى كل مشروع
+  // قائم يُضبط من لوحة الوكيل (قناة project:set-autonomy)؛ كان الصف يتوهم
+  // التحكم بسلوك الوكيل ولا يصله شيء (S6-N: مخزّن في 3 مواضع منفّذ في صفر)
+  const setAutonomy = async (autonomy: AutonomyLevel) => {
+    // (W14-F/م10) حماية النداء — بنمط setDigitPolicy المجاورة (P15-F04):
+    // فشل القناة يظهر توست خطأ لا وعداً مرفوضاً صامتاً
+    try {
+      await win.zenith.settingsSet({ autonomy });
+      useStore.setState({ settings: { ...settings, autonomy } });
+      toast('ok', 'تم التحديث');
+    } catch (e: unknown) {
+      toast('error', e instanceof Error ? e.message : String(e));
+    }
   };
 
   // P15-C04 (§3 · B01 نقطة 11): سياسة الأرقام الافتراضية — تُستشار عند إنشاء
@@ -71,11 +82,11 @@ export function SettingsPage() {
         </select>
       </div>
       <div className="row">
-        <label>{t('settings.autonomy', locale)}:</label>
-        <select value={settings.autonomy} onChange={(e) => void setAutonomy(e.target.value as any)}>
-          <option value="full-auto">{t('settings.autonomy.full', locale)}</option>
-          <option value="ai-assisted">{t('settings.autonomy.assisted', locale)}</option>
-          <option value="manual">{t('settings.autonomy.manual', locale)}</option>
+        <label>{t('settings.autonomyDefault', locale)}:</label>
+        <select value={settings.autonomy} onChange={(e) => void setAutonomy(e.target.value as AutonomyLevel)}>
+          {AUTONOMY_LEVELS.map((lv) => (
+            <option key={lv} value={lv}>{t(`agent.autonomy.${lv}`, locale)}</option>
+          ))}
         </select>
       </div>
       {/* P15-C04 (§3 · FR-T4-011): صف سياسة الأرقام — بنمط صف autonomy حرفياً

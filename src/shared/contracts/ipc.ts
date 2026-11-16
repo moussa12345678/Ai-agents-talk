@@ -87,6 +87,8 @@ export const IPC = {
   projectBackup: 'project:backup',
   projectRestore: 'project:restore',
   projectSetMode: 'project:set-mode',
+  // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): كاتب مستوى استقلالية المشروع
+  projectSetAutonomy: 'project:set-autonomy',
   chapterList: 'chapter:list',
   chapterCreate: 'chapter:create', // P23/PL3-001: كان إنشاء الفصل بلا قناة — لا مسار استيراد أصلاً
   pageList: 'page:list',
@@ -386,6 +388,9 @@ export interface ZenithApi {
     id: string | null,
     mode: WorkMode | null,
   ): Promise<void>;
+  // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): مستوى استقلالية المشروع — الكاتب
+  // الوحيد لproject_index.autonomy (قائمة سماح بالاتحاد المجمد في الخدمة)
+  projectSetAutonomy(projectId: string, level: AutonomyLevel): Promise<ProjectMeta>;
   chapterList(projectId: string): Promise<Chapter[]>;
   chapterCreate(projectId: string, title: string): Promise<Chapter>;
   pageList(chapterId: string): Promise<Page[]>;
@@ -437,7 +442,11 @@ export interface ZenithApi {
   // محصور [1,1000] بافتراضي 200 (القارئ في projectService.listJobEvents).
   jobsEvents(projectId: string, opts?: { limit?: number }): Promise<JobEventRecord[]>;
   agentCommand(req: AgentCommandRequest): Promise<{ parsed: ParsedAgentCommand; jobId?: string; note?: string }>;
-  agentControl(action: 'pause' | 'resume' | 'stop'): Promise<AgentState>;
+  // STAGE 06 · PHASE 05 (FR-T6-015): تأكيد/رفض الفعل الموقوف وبوابة الصفحة —
+  // امتداد قائمة السماح الحية نفسها (لا قناة جديدة: نفس عقد الإشراف)؛
+  // note اختيارية تعبر للرندرر (W14-A/م2: رفض حرس أو هبوط مستوى لا يبتلع
+  // صامتاً بعد موافقة بشريّة صريحة)
+  agentControl(action: 'pause' | 'resume' | 'stop' | 'confirm' | 'discard'): Promise<AgentState & { note?: string }>;
   agentState(): Promise<AgentState>;
   exportRun(req: ExportRequest): Promise<ExportJob>;
   on(event: 'job:progress', cb: (job: JobRecord) => void): () => void;

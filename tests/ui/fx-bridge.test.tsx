@@ -33,7 +33,7 @@ import type { FxRenderRequest, FxRenderResponse, FontsListEntry, FontsReadResult
 // + الأعضاء الثلاثة الجديدة تحت الاختبار (fxRender/fontsList/fontsRead). ──
 const settings = {
   locale: 'ar' as const,
-  autonomy: 'manual' as const,
+  autonomy: 'L0' as const,
   budgetUsd: null,
   maxRequestsPerRun: null,
   defaultMode: 'editing' as const,
@@ -91,7 +91,7 @@ const fontsReadMock = vi.fn(async (family: string): Promise<FontsReadResult> => 
   settingsGet: async () => settings,
   settingsSet: async (patch: any) => ({ ...settings, ...patch }),
   projectsList: async () => [],
-  projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 }),
+  projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 }),
   projectOpen: async () => ({ project: {}, chapters: [], pages: [] }),
   projectSave: async () => ({ revision: 1 }),
   projectClose: async () => {},
@@ -387,7 +387,7 @@ describe('دخان EditorWorkspace — جسر fx + الخطوط (D5/D7)', () => 
     vi.spyOn(console, 'error').mockImplementation(noop);
   });
 
-  const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع الجسر', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 };
+  const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع الجسر', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 };
   const PAGE: Page = { id: 'pg1', chapterId: 'ch1', order: 0, fileName: 'p001.png', originalPath: '/tmp/p1/pages/p001.png', width: 1200, height: 1800, hash: 'h', mode: 'editing', status: 'imported' };
 
   /** كومة حدّ غير محايدة (بوابة العقد: hex + widthPx∈[0.5,64]) */

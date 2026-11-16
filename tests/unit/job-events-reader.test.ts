@@ -191,14 +191,15 @@ describe('قارئ أحداث المهام — SQL semantics', () => {
 
 // ─── الكتلة (ب): حاضنة p23-pipeline-regressions حرفياً (editing — صفر مزودين) ───
 
-// بذر حالة فيض: منطقة مقفولة + طبقة مستخدم + كتلة (نمط p23:358-373). locked:true
-// لا يعني شيئاً لمسار editing (لا خطوة ترجمة أصلاً) — يبقى كما في الأصل حرفياً.
+// بذر حالة فيض: منطقة + طبقة مستخدم + كتلة (نمط p23:358-373). (فازة 05 —
+// تحريك أرضية موثق في البذر أدناه): البذرة صارت مفتوحة كي لا يطفئ فلتر
+// الأقفال الجديد لخطوة التنضيد خيوط الفيض هذه — القفل ليس موضوع هذا الملف.
 function seedOverflowCase(ctx: ReturnType<typeof makeContext>, db: Database, pageId: string, id: string,
   bbox: { x: number; y: number; w: number; h: number }, polygon: number[][] | null,
   text: string, style: Record<string, unknown> = {}): void {
   ctx.projects.upsertRegion(db, { id: `r-${id}`, pageId, type: 'dialogue', bbox, polygon,
     direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar',
-    bubbleId: null, confidence: 0.9, locked: true, editStatus: 'new', procStatus: 'pending' });
+    bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending' }); // (فازة 05 · تحريك أرضية موثق): كان locked:true عرضياً — فلتر AutoFit للأقفال (مصفوفة الممنوع مطلقاً) يتخطى المقفل فتخبو تحذيرات خيط الفيض هذه؛ القفل ليس موضوع هذه الاختبارات
   ctx.projects.upsertLayer(db, { id: `l-${id}`, pageId, kind: 'text', name: `طبقة ${id}`, order: 3,
     visible: true, opacity: 1, origin: 'user', bbox: null });
   ctx.projects.upsertTextBlock(db, {

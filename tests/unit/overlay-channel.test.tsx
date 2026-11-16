@@ -34,7 +34,7 @@ import type { LineLayout, TextSource } from '@shared/typesetting/model';
 // ── موك IPC كامل (نمط in-canvas-editing.test.tsx:42-100) + قناة textLayout ──
 const settings = {
   locale: 'ar' as const,
-  autonomy: 'manual' as const,
+  autonomy: 'L0' as const,
   budgetUsd: null,
   maxRequestsPerRun: null,
   defaultMode: 'editing' as const,
@@ -56,7 +56,7 @@ const BASE_MOCK: Record<string, unknown> = {
   settingsGet: async () => settings,
   settingsSet: async (patch: any) => ({ ...settings, ...patch }),
   projectsList: async () => [],
-  projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 }),
+  projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 }),
   projectOpen: async () => ({ project: {}, chapters: [], pages: [] }),
   projectSave: async () => ({ revision: 1 }),
   projectClose: async () => {},
@@ -115,7 +115,7 @@ function armMock(withChannel: boolean) {
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 // ── الزرع (نمط in-canvas-editing.test.tsx:107-127) ──
-const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع الجسر', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 };
+const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع الجسر', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 };
 const PAGE: Page = { id: 'pg1', chapterId: 'ch1', order: 0, fileName: 'p001.png', originalPath: '/tmp/p1/pages/p001.png', width: 1200, height: 1800, hash: 'h', mode: 'editing', status: 'imported' };
 
 const BLOCK_TEXT = 'واحد اثنان ثلاثة'; // 16 وحدة: L1='واحد اثنان' [0..10) · L2=' ثلاثة' [10..16)

@@ -23,7 +23,7 @@ import type { AgentCommandRequest } from '@shared/contracts/ipc';
 
 const settings = {
   locale: 'ar' as const,
-  autonomy: 'manual' as const,
+  autonomy: 'L0' as const,
   budgetUsd: null,
   maxRequestsPerRun: null,
   defaultMode: 'editing' as const,
@@ -47,7 +47,7 @@ beforeAll(() => {
     settingsGet: async () => settings,
     settingsSet: async (patch: Record<string, unknown>) => ({ ...settings, ...patch }),
     projectsList: async () => [],
-    projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'translation', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 }),
+    projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'translation', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 }),
     projectOpen: async () => ({ project: {}, chapters: [], pages: [] }),
     projectSave: async () => ({ revision: 1 }),
     projectClose: async () => {},
@@ -89,7 +89,7 @@ const project: ProjectMeta = {
   mode: 'translation',
   sourceLang: 'ja',
   targetLang: 'ar',
-  autonomy: 'manual',
+  autonomy: 'L0',
   revision: 0,
 };
 
@@ -125,8 +125,11 @@ function agentStateWith(patch: Partial<AgentState>): AgentState {
     reviewQueue: [],
     running: false,
     paused: false,
-    autonomy: 'manual',
+    autonomy: 'L0',
     currentJobId: null,
+    // STAGE 06 · PHASE 05 (FR-T6-015): عضوا المستوى الجديدان في جهاز الحالة
+    pendingApproval: null,
+    awaitingPageConfirm: null,
     ...patch,
   };
 }

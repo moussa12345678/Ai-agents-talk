@@ -399,16 +399,19 @@ describe('Persistence soundness (acceptance #17 — PHASE 18)', () => {
     const beforeBytes = readStoredTextBlockBytes(dbFile);
 
     // خفض user_version إلى V-1 عبر اتصال مباشر — بلا مسّ للأعمدة أو البيانات.
-    // صدق التصميم: سلسلة PROJECT_MIGRATIONS الحالية (database.ts) هجراتها إما فارغة
-    // (v2) أو DDL وذن IF NOT EXISTS (v3) — فالخفض إلى 1 لا يترك أعمدة ناقصة/زائدة؛
-    // مطابق لما تبدو عليه قاعدة إصدار أقدم فعلاً. (إن نمت السلسلة بهجرات DDL فالخفض
-    // الساذج لم يعد آمناً — تعطّل هذا التوكيد عمداً كحارس يلزم إعادة النظر.)
-    // STAGE-5/P05: هجرة v3 نمت فعلاً لكن DDLها وذن IF NOT EXISTS — فمحاكاة الخفض إلى 1 تظل آمنة بالتصميم.
+    // صدق التصميم (محدّث STAGE 06 · PHASE 05 — W14-D/م2): السلسلة اختلطت
+    // الآن أنماطها — v2 فارغة، v3/v4 جداول جديدة بDDL وذن، وv5 عمود ALTER
+    // بشرط وجودي `when` — الخفض الساذج إلى 1 يترك قاعدة أعمدها أغنى من قاعدة
+    // v1 حقيقية (عمود level موجود) لكن الشرط الوجودي يمتص عدم التماثل عند
+    // إعادة الفتح (when=false ⇒ تخطى ALTER وختم فقط) فالترقية idempotent
+    // والنتيجة النهائية متطابقة. (إن نمت السلسلة بهجرة DDL على جدول قائم
+    // بلا شرط وجودي فالخفض الساذج لم يعد آمناً — تعطّل هذا التوكيد عمداً
+    // كحارس يلزم إعادة النظر.)
     {
       const raw = new Database(dbFile);
       try {
         const v = raw.pragma('user_version', { simple: true }) as number;
-        expect(v).toBe(4); // PHASE 14: v4 (working_images)
+        expect(v).toBe(5); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v5 (agent_decisions.level)
         raw.pragma('user_version = 1');
         expect(raw.pragma('user_version', { simple: true })).toBe(1);
       } finally {
@@ -419,7 +422,7 @@ describe('Persistence soundness (acceptance #17 — PHASE 18)', () => {
     // إعادة الفتح عبر الخدمة — مُشغّل الهجرات (runProjectMigrations) يعمل ويرقّي
     const reopened = ctx.projects.openProject(meta.id);
     try {
-      expect(reopened.db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
+      expect(reopened.db.pragma('user_version', { simple: true })).toBe(5); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v5 (agent_decisions.level)
       const after = readPageState(ctx.projects, reopened.db, chapterId, page.id);
       expect(JSON.stringify(after.pages)).toBe(JSON.stringify(before.pages));
       expect(JSON.stringify(after.layers)).toBe(JSON.stringify(before.layers));

@@ -59,12 +59,23 @@ export function classifyHttpStatus(status: number, body: string): { code: AiErro
   return { code: 'AI_PROVIDER_ERROR', retryable: false };
 }
 
-/** تنقيح: يستبدل أي سر محتمل في نص السجل */
+/** تنقيح: يستبدل أي سر محتمل من الأنماط المعروفة في نص السجل
+ *  (STAGE 06 · PHASE 05 · W15-A/م8: أُضيف نمطا Replicate r8_ وGitHub
+ *  الكلاسيكية ghp_ — بادئات مزودي التطبيق الفعليين؛ مفاتيح UUID النقية
+ *  (Clipdrop) لا نمط آمن لها بلا إيجابيات كاذبة على معرفات UUID الشرعية) */
 export function redact(input: string): string {
   return input
-    .replace(/(authorization\s*[:=]\s*)(\S+)/gi, '$1[REDACTED]')
-    .replace(/(api[-_]?key\s*[:=]\s*)(\S+)/gi, '$1[REDACTED]')
+    // (W17-C/م3 + W18-C/ع3) authorization تُعالَج أولاً بقاعدة مدمجة تقبل
+    // الأشكال المقتبسة: النسخ القديمة كانت (أ) تلتهم كلمة Bearer كقيمة
+    // فتنجو بقية التوكن («Authorization: Bearer abc123» ⇒ «[REDACTED] abc123»)،
+    // و(ب) تنكسر أمام علامات الاقتباس فتسرّب قيم JSON كاملة
+    // («{"api_key": "live-secret"}» كانت تُخزَّن كما هي). القيمة الآن تتوقف
+    // عند الاقتباس/القوس الختامي فيبقى الشكل صالحاً والسر منقّحاً
+    .replace(/(authorization\s*["']?\s*[:=]\s*["']?\s*)(?:["']?\s*bearer\s+)?["']?\s*[^"'\s}]+/gi, '$1[REDACTED]')
+    .replace(/(api[-_]?key\s*["']?\s*[:=]\s*["']?\s*)["']?\s*[^"'\s}]+/gi, '$1[REDACTED]')
     .replace(/\b(sk-[A-Za-z0-9]{8})[A-Za-z0-9-]*\b/g, '$1[REDACTED]')
     .replace(/\b(github_pat_)[A-Za-z0-9_]+\b/g, '$1[REDACTED]')
+    .replace(/\b(ghp_)[A-Za-z0-9]{20,}\b/g, '$1[REDACTED]')
+    .replace(/\b(r8_[A-Za-z0-9]{8})[A-Za-z0-9-]*\b/g, '$1[REDACTED]')
     .replace(/\b(bearer\s+)\S+/gi, '$1[REDACTED]');
 }
