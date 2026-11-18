@@ -22,6 +22,7 @@ import type {
   WorkMode,
 } from '@shared/domain/types';
 import { normalizeAutonomyLevel } from '@shared/domain/types';
+import { enqueueReviewItem, agentQueueProjection } from '../queue/queueStore';
 import type BetterSqlite3 from 'better-sqlite3';
 import type { ParsedAgentCommand } from '@shared/contracts/ipc';
 import type { AiGateway } from '../ai/gateway';
@@ -437,6 +438,7 @@ export class ZenithAgent {
    *  لا موافقة تُنفّذ على مشروع غير المعروض ظناً أنها له (نفس مبدأ المعلق
    *  العابر؛ الحلقة صاحبتها تخرج كإلغاء صادق عند حدّ صفحتها) */
   onProjectOpened(projectId: string): void {
+    this.reloadReviewQueue(projectId);
     const p = this.pending;
     if (p && p.ctx.projectId !== projectId) {
       this.pending = null;
@@ -958,6 +960,15 @@ export class ZenithAgent {
             String(e.message).startsWith('CHAPTER_BUDGET_')
           ) {
             const required = String(e.message).startsWith('CHAPTER_BUDGET_REQUIRED');
+            // STAGE 06 · PHASE 07 (FR-T6-010): سقف الفصل منتج طابور — بند
+            // واحد مجمّد (dedup) لا تكدّس لكل صفحة (الباقية لم تُحاول أصلاً)
+            this.enqueueReview(projectId, {
+              family: 'chapter-budget',
+              reasonCode: required ? 'CHAPTER_BUDGET_REQUIRED' : 'CHAPTER_BUDGET_EXHAUSTED',
+              reason: required
+                ? `توقف الكشف عند رفض ميزانية الفصل (لا سقف مضبوط) عند ${processed} من ${pagesTotal} صفحة.`
+                : `توقف الكشف عند استنفاد سقف ميزانية الفصل عند ${processed} من ${pagesTotal} صفحة — الشبكة متوقفة عند الرفض.`,
+            });
             return {
               note: required
                 ? `توقف الكشف عند ${processed} من ${pagesTotal} صفحة: لا سقف ميزانية فصل مضبوط — الرفض الاحترازي قبل الشبكة (اضبط سقف الفصل من الإعدادات أولاً).`
@@ -1066,24 +1077,24 @@ export class ZenithAgent {
                 if (res.kind === 'empty') continue; // NEW-03-02: فقاعة فارغة — لا تصغير ولا حفظ
                 if (res.kind === 'invalid') {
                   // NEW-03-01/03: مدخل فاسد — صف مراجعة صريح لا جواب صامت
-                  this.patch({
-                    reviewQueue: [...this.state.reviewQueue, {
-                      pageId,
-                      reason: `كتلة نص بمدخلات غير صالحة (${res.issues.map((i) => i.code).join(', ')})`,
-                    }],
+                  this.enqueueReview(projectId, {
+                    family: 'qc',
+                    pageId,
+                    reasonCode: 'BLOCK_INVALID',
+                    reason: `كتلة نص بمدخلات غير صالحة (${res.issues.map((i) => i.code).join(', ')})`,
                   });
                   continue;
                 }
                 const style = { ...b.style, fontSize: res.fontSize };
                 this.projects.upsertTextBlock(db, { ...b, style, renderedAt: new Date().toISOString() });
                 if (res.overflow) {
-                  this.patch({ reviewQueue: [...this.state.reviewQueue, { pageId, reason: 'نص يفيض عن الفقاعة حتى بأصغر حجم' }] });
+                  this.enqueueReview(projectId, { family: 'qc', pageId, reasonCode: 'OVERFLOW_INK_MIN', reason: 'نص يفيض عن الفقاعة حتى بأصغر حجم' });
                 }
                 // P18-R1 (wave-2 · D5): توازن العوازل — صف مراجعة استشاري غير حاجب
                 // بنمط علم الفيض القائم (X9a سلوك معرَّف لا رفض)
                 const bal = isolateBalance(typeof b.text === 'string' ? b.text : '');
                 if (!bal.balanced && bal.advisories) {
-                  this.patch({ reviewQueue: [...this.state.reviewQueue, { pageId, reason: bal.advisories.map((a) => a.message).join('؛') }] });
+                  this.enqueueReview(projectId, { family: 'qc', pageId, reasonCode: 'ISOLATE_ADVISORY', reason: bal.advisories.map((a) => a.message).join('؛') });
                 }
               }
               this.patch({ currentPageId: pageId, completedOps: this.state.completedOps + 1, phase: 'VERIFY' });
@@ -1373,11 +1384,11 @@ export class ZenithAgent {
           });
           if (res.kind === 'empty') return { note: 'فقاعة فارغة — لا ملاءمة ولا حفظ (NEW-03-02).' };
           if (res.kind === 'invalid') {
-            this.patch({
-              reviewQueue: [...this.state.reviewQueue, {
-                pageId: ctx.pageId,
-                reason: `ملاءمة بمدخلات غير صالحة (${res.issues.map((i) => i.code).join(', ')})`,
-              }],
+            this.enqueueReview(projectId, {
+              family: 'qc',
+              pageId: ctx.pageId,
+              reasonCode: 'FIT_INVALID',
+              reason: `ملاءمة بمدخلات غير صالحة (${res.issues.map((i) => i.code).join(', ')})`,
             });
             return { note: `ملاءمة مرفوضة: ${res.issues.map((i) => i.code).join(', ')}` };
           }
@@ -1428,9 +1439,16 @@ export class ZenithAgent {
             if (fit.fontSize <= floor) flags.push(`FLOOR_REACHED:منطقة ${regionId}: وصلت أرضية القراءة (${floor}px) والنص لا يلائم — يتطلب مراجعة بشرية`);
           }
           if (flags.length > 0) {
-            this.patch({
-              reviewQueue: [...this.state.reviewQueue, ...flags.map((reason) => ({ pageId: ctx.pageId!, reason }))],
-            });
+            for (const reason of flags) {
+              // الكود المصنف = بادئة العلم المستقرة بعقد (B06) — مفتاح dedup
+              this.enqueueReview(projectId, {
+                family: 'qc',
+                pageId: ctx.pageId,
+                regionId,
+                reasonCode: reason.split(':')[0] || 'QC_FLAG',
+                reason,
+              });
+            }
           }
           this.projects.upsertTextBlock(db, {
             ...block,
@@ -1519,6 +1537,13 @@ export class ZenithAgent {
             String(e.message).startsWith('CHAPTER_BUDGET_')
           ) {
             const required = String(e.message).startsWith('CHAPTER_BUDGET_REQUIRED');
+            this.enqueueReview(projectId, {
+              family: 'chapter-budget',
+              reasonCode: required ? 'CHAPTER_BUDGET_REQUIRED' : 'CHAPTER_BUDGET_EXHAUSTED',
+              reason: required
+                ? 'رفض ميزانية الفصل: لا سقف مضبوط — الرفض الاحترازي قبل الشبكة.'
+                : 'رفض ميزانية الفصل: السقف مستنفد — الشبكة متوقفة عند الرفض.',
+            });
             return {
               note: required
                 ? 'رفض ميزانية الفصل: لا سقف مضبوط — الرفض الاحترازي قبل الشبكة (اضبط سقف الفصل من الإعدادات أولاً).'
@@ -1539,6 +1564,42 @@ export class ZenithAgent {
   }
 
   // ---- أدوات ----
+
+  /** STAGE 06 · PHASE 07 (FR-T6-010 · S6-M): الإدراج الموحد — كل منتجي المراجعة
+   *  يمرون هنا حصراً: الجدول المثابر (هجرة v7) ثم إسقاط AgentState.reviewQueue
+   *  منه (لا مصفوفة RAM بعد الآن — إعادة التشغيل لا تُفرغ الطابور). dedup
+   *  بالفهرس الفريد الجزئي (family, page, region, reason_code) WHERE status='OPEN'
+   *  — على الكود المصنف لا النص الحر؛ نفس العيب بعد DISMISS يفتح بنداً جديداً
+   *  (لا تكتيم دائماً). الإسقاط بسقف مسمّى (البث لا يحمل الجدول كاملاً). */
+  private enqueueReview(
+    projectId: string,
+    item: { family: 'qc' | 'cleanup' | 'needs-cloud' | 'chapter-budget' | 'translation'; pageId?: string | null; regionId?: string | null; reasonCode: string; reason: string },
+  ): void {
+    if (!projectId) return; // بلا مشروع معروف: لا إدراج (فشل مبكر خارج نطاق الطابور)
+    const { db } = this.projects.openProject(projectId);
+    let projection: { pageId: string; reason: string }[];
+    try {
+      enqueueReviewItem(db, item);
+      projection = agentQueueProjection(db);
+    } finally {
+      db.close();
+    }
+    this.patch({ reviewQueue: projection });
+  }
+
+  /** STAGE 06 · PHASE 07 (FR-T6-010): إعادة تحميل الإسقاط من الجدول — عند فتح
+   *  مشروع (ipc) وبعد كل قرار queue:decide؛ الإسقاط مشتق دائماً لا ذاكرة. */
+  reloadReviewQueue(projectId: string): void {
+    if (!projectId) return;
+    const { db } = this.projects.openProject(projectId);
+    let projection: { pageId: string; reason: string }[];
+    try {
+      projection = agentQueueProjection(db);
+    } finally {
+      db.close();
+    }
+    this.patch({ projectId, reviewQueue: projection });
+  }
 
   private scopePages(projectId: string, ctx: { chapterId: string | null; pageId: string | null }, scope: ParsedAgentCommand['scope']): string[] {
     const { db } = this.projects.openProject(projectId);
@@ -1607,7 +1668,13 @@ export class ZenithAgent {
         }
         const retryable = e instanceof AiError && e.retryable;
         if (!retryable || attempt > MAX_OP_RETRIES) {
-          this.patch({ failedOps: this.state.failedOps + 1, reviewQueue: [...this.state.reviewQueue, { pageId: this.state.currentPageId ?? '', reason: `فشل ${op}: ${e instanceof Error ? e.message : String(e)}` }] });
+          this.patch({ failedOps: this.state.failedOps + 1 });
+          this.enqueueReview(this.state.projectId ?? '', {
+            family: 'qc',
+            pageId: this.state.currentPageId ?? '',
+            reasonCode: 'OP_FAILED',
+            reason: `فشل ${op}: ${e instanceof Error ? e.message : String(e)}`,
+          });
           return false; // لا يوقف بقية الفصل — يدرج في طابور المراجعة
         }
         this.patch({ retryCount: this.state.retryCount + 1 });

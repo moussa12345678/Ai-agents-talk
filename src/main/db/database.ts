@@ -173,6 +173,35 @@ const PROJECT_MIGRATIONS: Array<{ to: number; sql: string[]; when?: (db: Databas
       return !cols.some((c) => c.name === 'level');
     },
   },
+  // v7 (STAGE 06 · PHASE 07 — FR-T6-010 · S6-M): طابور المراجعة الموحد المثابر
+  // — جدول review_queue + فهارسه. جدول جديد بلا when (CREATE IF NOT EXISTS وذن
+  // أصيلاً؛ على القواعد القديمة ينشئه المخطط القاعدي عند الفتح قبل المُشغّل فمهمة
+  // الإدخالة الختم الصادق بـ7 — تعليق v3 نفسه). ملاحظة العدّ: v6 تبقى محجوزة
+  // لذاكرة FR-T6-018 (ملاحظة v5 أعلاه) — أي إدخالة to:6 بعد انتشار v7 كود ميت
+  // (سطر التخطي v >= m.to) فمن يهبط بـ FR-T6-018 بعد هذه يأخذ v8 ويحدّث الملاحظة؛
+  // وتجميد FR-T6-010 («هجرة v5») تقادم بالتصحيح المؤرخ 06-0 (المصفوفة صف 14).
+  {
+    to: 7,
+    sql: [
+      `CREATE TABLE IF NOT EXISTS review_queue (
+        id TEXT PRIMARY KEY,
+        family TEXT NOT NULL,
+        page_id TEXT NOT NULL DEFAULT '',
+        region_id TEXT NOT NULL DEFAULT '',
+        reason_code TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        decided_by TEXT,
+        decided_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_review_queue_open_dedup
+        ON review_queue (family, page_id, region_id, reason_code) WHERE status = 'OPEN';
+      CREATE INDEX IF NOT EXISTS idx_review_queue_status ON review_queue (status);`,
+    ],
+  },
 ];
 
 function runProjectMigrations(db: Database.Database): void {

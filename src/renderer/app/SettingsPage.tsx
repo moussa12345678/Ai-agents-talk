@@ -116,13 +116,15 @@ export function SettingsPage() {
         />
         <button
           onClick={async () => {
-            await win.zenith.settingsSet({
+            // STAGE 06 · PHASE 07 (إغلاق S6-AD): مزامنة متجر العرض بعد الحفظ
+            const saved = await win.zenith.settingsSet({
               budgetUsd: budget.trim() === '' ? null : Number(budget),
               maxRequestsPerRun: maxReq.trim() === '' ? null : Number(maxReq),
               // STAGE 06 · PHASE 06 (FR-T6-016): سقف الفصل — فراغ ⇒ null
               // (الرفض الاحترازي عند المسار السحابي الحقيقي)
               chapterBudgetUsd: chapterBudget.trim() === '' ? null : Number(chapterBudget),
             });
+            useStore.setState({ settings: saved });
             toast('ok', 'تم حفظ حدود الإنفاق');
           }}
         >

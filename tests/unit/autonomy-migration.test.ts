@@ -45,14 +45,14 @@ describe('STAGE 06 · PHASE 05 — هجرة v5: agent_decisions.level (FR-T6-015
     const v1 = db.pragma('user_version', { simple: true }) as number;
     const cols1 = (db.prepare(`PRAGMA table_info(agent_decisions)`).all() as { name: string }[]).map((c) => c.name);
     db.close();
-    expect(v1).toBe(5); // سلسلة الهجرات وصلت آخرها
+    expect(v1).toBe(7); // سلسلة الهجرات وصلت آخرها
     expect(cols1).toContain('level');
     // فتح ثانٍ: الختم يمنع إعادة التنفيذ (ALTER على عمود موجود كان سيرمي)
     const db2 = openProjectDb(file, PROJECT_SCHEMA);
     const v2 = db2.pragma('user_version', { simple: true }) as number;
     const cols2 = (db2.prepare(`PRAGMA table_info(agent_decisions)`).all() as { name: string }[]).map((c) => c.name);
     db2.close();
-    expect(v2).toBe(5);
+    expect(v2).toBe(7);
     expect(cols2).toContain('level');
   });
 
@@ -62,7 +62,7 @@ describe('STAGE 06 · PHASE 05 — هجرة v5: agent_decisions.level (FR-T6-015
     makeOldV4Db(file);
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(5);
+      expect(db.pragma('user_version', { simple: true })).toBe(7);
       const cols = (db.prepare(`PRAGMA table_info(agent_decisions)`).all() as { name: string }[]).map((c) => c.name);
       expect(cols).toContain('level');
       const old = db.prepare(`SELECT command, level FROM agent_decisions WHERE id = 'dec_old'`).get() as { command: string; level: string };

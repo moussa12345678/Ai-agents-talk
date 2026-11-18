@@ -218,12 +218,12 @@ Evidence (أسطر الشجرة النهائية للفازة 03): runtime.ts:44
 Mode B أو يوسم قيداً موثقاً.
 Feeds: 11, 13.
 
-**S6-M · HIGH · طابور مراجعة الوكيل RAM يتبخر — لا مثابرة — OPEN**
+**S6-M · HIGH · طابور مراجعة الوكيل RAM يتبخر — لا مثابرة — CLOSED-07**
 Evidence (أسطر الشجرة النهائية للفازة 03): types.ts:343 (`reviewQueue: {pageId, reason}[]` داخل AgentState — ذاكرة صرفة) · المنتجون
 يرددونها في ستة مواقع (zenithAgent.ts:276/:286/:292/:434/:489/:606) · W1-C: 4 تمثيلات منفصلة (مراجعات cleanup مثابرة =
 القالب القانوني؛ طابور الوكيل RAM؛ job_events سجل لا دورة حياة؛ عقد ترجمة بلا runtime) — طابور موحد
 غير موجود. FR-T6-010 (جدول SQLite واحد، هجرة v5، AgentState.reviewQueue يصبح إسقاطاً) + FR-T6-011.
-Feeds: 07.
+Closed-07: جدول review_queue (هجرة v7) + enqueueReviewItem بديدب النهر الفريد الجزئي + إسقاط مشتق دائماً (reloadReviewQueue) + 24 شاهداً + بوابات 198/2825+1skip.
 
 **S6-N · HIGH · مستوى الاستقلالية مخزّن في 3 مواضع ومنفَّذ في صفر — CLOSED (Stage 06 · Phase 05)**
 Evidence (أسطر الشجرة النهائية للفازة 03): types.ts:38 (ProjectMeta.autonomy) · types.ts:346 (AgentState.autonomy) · SettingsPage.tsx:38-40
@@ -266,7 +266,7 @@ settled-timeout-unsettled بلا تسوية لاحقة) — احتياط fail-cl
 budgetUsd)؛ (5) عدّاد الطلبات الفصلي يحصي النداءات المجانية فوق الوهمي أيضاً (عدّ صادق) والدولار للمدفوع
 حصراً. Feeds: — (مغلقة بموجات الفازة نفسها: W1 تحليل + W2 تدقيق + إصلاح مركزي 1 + W3 إعادة تدقيق).
 
-**S6-AD · MEDIUM · زر حفظ حدود الإنفاق لا يحدّث متجر العرض — OPEN (موروثة — صيدها W2-G/م7 أثناء تدقيق الفازة 06)**
+**S6-AD · MEDIUM · زر حفظ حدود الإنفاق لا يحدّث متجر العرض — CLOSED-07 (useStore.setState بعد settingsSet للثلاثة معاً)**
 Evidence: SettingsPage.tsx زر حفظ budgetUsd/maxRequestsPerRun/chapterBudgetUsd يرسل settingsSet ولا يستدعي
 useStore.setState (بعكس setAutonomy/setDigitPolicy) ⇒ العودة لتبويب الإعدادات تعرض القيمة القديمة (المتجر
 يُرطَّب عند الإقلاع فقط) بينما القاعدة والبوابة تنفّذان المحفوظ فعلاً. خلل سلامة عرض فقط — مسار الإنفاق سليم،

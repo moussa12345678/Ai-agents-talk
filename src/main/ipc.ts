@@ -1,5 +1,7 @@
 // ipc.ts — تركيب الخدمات + تسجيل قنوات IPC (طبقة الوصل — تستورد electron عمداً) (PHASE 12)
 import { ipcMain, safeStorage, type BrowserWindow } from 'electron';
+import { enqueueReviewItem, listReviewQueue, decideReviewItem, countOpenReviewItems } from './services/queue/queueStore';
+import { validateQueueListRequest, validateQueueDecideRequest } from '@shared/contracts/queueChannels';
 import { join, extname } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import Database from 'better-sqlite3';
@@ -280,6 +282,25 @@ export class ZenithBackend {
         // وعزل الفاشلة (page-failed) والاستئناف والإلغاء فور صدورها — الحدث
         // الكامل يبقى محفوظاً في job_events للقراءة التاريخية (jobs:events)
         // مهما توسع المرشح الحي.
+        // STAGE 06 · PHASE 07 (FR-T6-010): منتج «سقف مستنفد» — فشل مهمة أنبوب
+        // برفض ميزانية فصل يدرج بنداً واحداً مجمّداً (dedup) في طابور المشروع
+        if (kind === 'job-failed' && job.error && String(job.error).includes('CHAPTER_BUDGET_')) {
+          try {
+            const { db: qdb } = this.projects.openProject(job.projectId);
+            try {
+              enqueueReviewItem(qdb, {
+                family: 'chapter-budget',
+                reasonCode: String(job.error).startsWith('CHAPTER_BUDGET_REQUIRED') ? 'CHAPTER_BUDGET_REQUIRED' : 'CHAPTER_BUDGET_EXHAUSTED',
+                reason: `توقفت مهمة الأنبوب (${job.id}) عند رفض ميزانية الفصل: ${String(job.error).slice(0, 200)}`,
+              });
+              this.agent.reloadReviewQueue(job.projectId);
+            } finally {
+              qdb.close();
+            }
+          } catch {
+            /* أفضل جهد — الفشل موثق في job.error أصلاً */
+          }
+        }
         if (LIVE_JOB_EVENT_KINDS.has(kind)) {
           this.win?.webContents.send(IPC.eventJobProgress, job);
         }
@@ -669,6 +690,33 @@ export class ZenithBackend {
         return handleCleanupPageState(db, this.projectDirOf(r.projectId), r);
       } finally { db.close(); }
     });
+    // STAGE 06 · PHASE 07 (FR-T6-011): قناتا الطابور — محقق مصنّف قبل أي
+    // خدمة (نمط cleanupChannels حرفياً)؛ القرار بشري حصراً (decided_by='user' — L5)
+    ipcMain.handle(IPC.queueList, (_e, req: unknown) => {
+      const r = validateQueueListRequest(req);
+      if (!r.ok) throw new Error(`INVALID_INPUT:${r.code}@${r.field}: ${r.detail}`);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return listReviewQueue(db, r.limit);
+      } finally {
+        db.close();
+      }
+    });
+    ipcMain.handle(IPC.queueDecide, (_e, req: unknown) => {
+      const r = validateQueueDecideRequest(req);
+      if (!r.ok) throw new Error(`INVALID_INPUT:${r.code}@${r.field}: ${r.detail}`);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        const verdict = decideReviewItem(db, r.itemId, r.decision);
+        if (verdict !== 'ok') throw new Error(`QUEUE_${verdict}:${r.itemId}`);
+        const openCount = countOpenReviewItems(db);
+        this.agent.reloadReviewQueue(r.projectId);
+        return { ok: true, openCount };
+      } finally {
+        db.close();
+      }
+    });
+
     ipcMain.handle(IPC.cleanupCandidateImage, (_e, req: unknown) => {
       const r = this.cleanupReq<CleanupCandidateImageRequest>(validateCleanupCandidateImageRequest(req), req);
       const { db } = this.projects.openProject(r.projectId);

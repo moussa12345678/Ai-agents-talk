@@ -18,6 +18,7 @@ import type {
   AutonomyLevel,
 } from '../domain/types';
 import type { ProviderInfo, UsageRecord, AiCapability } from './ai';
+import type { QueueItemRecord } from './queueChannels';
 // PHASE 16 (S5-006 · تحكيم 16-3): أنواع قنوات عائلة التنظيف — العقد النقي المجمد
 import type {
   CleanupPageStateRequest,
@@ -145,6 +146,9 @@ export const IPC = {
   // قراءة أحداث المهام — تحذيرات الأنابيب (job_events) تصل لمساحة التحرير
   // بدل حصرها في قاعدة البيانات بلا مستهلك بشري.
   jobsEvents: 'jobs:events',
+  // STAGE 06 · PHASE 07 (FR-T6-011): قناتا الطابور الموحد
+  queueList: 'queue:list',
+  queueDecide: 'queue:decide',
   agentCommand: 'agent:command',
   agentControl: 'agent:control',
   agentState: 'agent:state',
@@ -446,6 +450,10 @@ export interface ZenithApi {
   // P19 (قائمة مراجعة المحرر): أحداث المهام للمشروع — أحدثها أولاً؛ limit
   // محصور [1,1000] بافتراضي 200 (القارئ في projectService.listJobEvents).
   jobsEvents(projectId: string, opts?: { limit?: number }): Promise<JobEventRecord[]>;
+  // STAGE 06 · PHASE 07 (FR-T6-011): قناتا الطابور — عقد queueChannels النقي
+  // (محققات مصنّفة قبل أي خدمة؛ القرار بشري حصراً — L5)
+  queueList(req: { projectId: string; limit?: number }): Promise<QueueItemRecord[]>;
+  queueDecide(req: { projectId: string; itemId: string; decision: 'DECIDED' | 'DISMISSED' }): Promise<{ ok: true; openCount: number }>;
   agentCommand(req: AgentCommandRequest): Promise<{ parsed: ParsedAgentCommand; jobId?: string; note?: string }>;
   // STAGE 06 · PHASE 05 (FR-T6-015): تأكيد/رفض الفعل الموقوف وبوابة الصفحة —
   // امتداد قائمة السماح الحية نفسها (لا قناة جديدة: نفس عقد الإشراف)؛
