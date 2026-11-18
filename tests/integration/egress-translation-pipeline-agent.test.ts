@@ -86,6 +86,10 @@ async function makeAgentRig(count = 1): Promise<AgentRig> {
     maxAttempts: 1,
     budgetUsd: null,
     maxRequestsPerRun: null,
+    // STAGE 06 · PHASE 06 (FR-T6-016 — أرضية تتحرك بقانون): مزود حقيقي الشكل
+    // + نداء كشف فصلي ⇒ السقف الفصلي null يرفض احترازياً قبل الشبكة؛ سقف
+    // صريح سخي هنا كي يبقى شاهد هذا الملف على ما صنعه أصلاً (احتواء egress)
+    chapterBudgetUsd: 100,
   });
   const agent = new ZenithAgent(
     ctx.projects,

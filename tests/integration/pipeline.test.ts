@@ -166,6 +166,11 @@ describe('MODE B — Translation pipeline (mock provider)', () => {
         maxAttempts: 2,
         budgetUsd: null,
         maxRequestsPerRun: null,
+        // STAGE 06 · PHASE 06 (FR-T6-016 — أرضية تتحرك بقانون موثق): مزود
+        // production حقيقي الشكل + تشغيلة فصل ⇒ السقف الفصلي null يرفض احترازياً
+        // قبل الشبكة الآن؛ سقف صريح سخي هنا كي يبقى شهود هذا الاختبار على ما
+        // صنعه أصلاً: إعادة المحاولة على 503 (سابقة أرضيات runCleanup في ف04)
+        chapterBudgetUsd: 100,
       }, () => {}, async () => {});
       const shaper = await ShapingService.create(NASKH);
       const runtime = new PipelineRuntime({

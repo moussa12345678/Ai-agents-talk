@@ -168,6 +168,11 @@ export interface AppSettings {
   autonomy: AutonomyLevel;
   budgetUsd: number | null;
   maxRequestsPerRun: number | null;
+  /** STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O): سقف ميزانية الفصل بالدولار
+   *  — تجميع مشترك عبر كل runIds الفصل (job:* + agent:*) مع تقديرات pending؛
+   *  null مع مسار سحابي حقيقي ⇒ رفض احترازي قبل الشبكة (مرآة S5-003).
+   *  الدمج الرجعي في get() يكمّل القواعد القديمة بلا هجرة (نمط digitPolicy). */
+  chapterBudgetUsd: number | null;
   defaultMode: WorkMode;
   devMockProvider: boolean;
   /** P15 (C01-3 · FR-T4-011): سياسة الأرقام عند التنضيد — 'preserve' امتناع

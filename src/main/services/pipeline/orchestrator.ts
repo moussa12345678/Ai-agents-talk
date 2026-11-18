@@ -1,6 +1,9 @@
 // Orchestrator — تنفيذ المهام بتحكم كامل: إيقاف/استئناف/إلغاء/تخطٍّ/إعادة (PHASE 20)
 import type { JobRecord, StepId, StepState } from '@shared/domain/types';
 import { pipelineFor, PAGE_SCOPED_STEPS, type StepDef } from './definitions';
+// STAGE 06 · PHASE 06 (FR-T6-016 — إصلاح مركزي 1/W2-E): تمييز رفض ميزانية الفصل
+// مقيد بالصنف والكود مع البادئة — نص جسم خطأ مزود وحده لا يكفي
+import { AiError } from '@main/services/ai/errors';
 
 export interface RunPlan {
   job: JobRecord;
@@ -229,6 +232,24 @@ export class Orchestrator {
               const ename = e instanceof Error ? e.name : undefined;
               const emsg = e instanceof Error ? e.message : String(e);
               if (pageId === null || ename === 'CancelledError' || signal.aborted) throw e;
+              // STAGE 06 · PHASE 06 (FR-T6-016 · S6-O): رفض ميزانية الفصل شرط
+              // تشغيلة لا عيب صفحة — التمييز مقيد بالثلاثية (صنف AiError + كود
+              // AI_BUDGET_EXCEEDED + بادئة الرسالة) فلا يُزوَّر من نص جسم خطأ
+              // مزود يبدأ بالبادئة نفسها (إصلاح مركزي 1 — W2-E/م1: جسم HTTP
+              // الخام يدخل رسالة AiError عبر openaiCompat — أما الكود فتصنّفه
+              // البوابة بنفسها ولا يُقلَّد). الصفحات الباقية لم تُحاول أصلاً
+              // (الشبكة متوقفة عند الرفض — «السقف المشترك يتجمد») فلا تُعلَّم
+              // failed ولا تُعزل صفحة-صفحة (كان كل تالٍ سيفشل بالسقف نفسه
+              // ويكدّس أحداثاً بلا كلفة جديدة)؛ الرمي يبلغ حارس الخطوة فيصدر
+              // الحكم المصنّف failed على المهمة كلها برسالة السقف نفسها
+              // (شاهد التزييف المضاد: spoof-provider-prefix-still-isolates)
+              if (
+                e instanceof AiError &&
+                e.code === 'AI_BUDGET_EXCEEDED' &&
+                (emsg.startsWith('CHAPTER_BUDGET_EXHAUSTED:') || emsg.startsWith('CHAPTER_BUDGET_REQUIRED:'))
+              ) {
+                throw e;
+              }
               // FR-T6-001: عزل إخفاق الصفحة — الصفحة K وحدها تفشل (سببها موثّق
               // في job_events عبر onPageFailed) والتشغيل يستمر لبقية الصفحات
               failedPages.add(pageId);

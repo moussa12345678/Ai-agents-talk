@@ -140,6 +140,10 @@ export class PipelineRuntime {
     const { db } = projects.openProject(req.projectId);
     let pageIds: string[];
     let skippedExported = 0;
+    // STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O): نطاق ميزانية الفصل الذي
+    // يُمرَّر لكل نداءات بوابة هذه التشغيلة — البوابة تُجمِّع السقف الفصلي عبر
+    // كل runIds الفصل (job:* + agent:*) بتقديرات pending وترفض fail-closed
+    let budgetScope: string | undefined;
     try {
       if (req.pageIds && req.pageIds.length > 0) {
         // V03-1/م1 (إصلاح موجة التدقيق 1): إزالة التكرار — المكررات كانت تكسر
@@ -165,6 +169,23 @@ export class PipelineRuntime {
           req.pipeline === 'translation' ? pages.filter((p) => p.status !== 'exported') : pages;
         skippedExported = pages.length - pending.length;
         pageIds = pending.map((p) => p.id);
+      }
+      // STAGE 06 · PHASE 06 (FR-T6-016): حل النطاق الفصلي — فصل صريح من
+      // الطلب، أو الفصل الموحّد للصفحات المستهدفة صراحة (استهداف صفحات من
+      // فصول مختلفة/يتيمة = بلا نطاق فصلي — سلوك runId المفرد موثقاً هنا؛
+      // لا تخمين أبداً — عقيدة S6-C نفسها). الاستئناف داخل الجلسة نفسها
+      // يستأنف العدّاد الفصلي الحي (عدادات البوابة عمرها عمر العملية).
+      if (req.chapterId) {
+        budgetScope = `chapter:${req.chapterId}`;
+      } else if (pageIds.length > 0) {
+        const chapters = new Set<string>();
+        for (const pid of pageIds) {
+          const row = db
+            .prepare(`SELECT chapter_id FROM pages WHERE id = ?`)
+            .get(pid) as { chapter_id: string | null } | undefined;
+          if (row?.chapter_id) chapters.add(row.chapter_id);
+        }
+        if (chapters.size === 1) budgetScope = `chapter:${chapters.values().next().value}`;
       }
     } finally {
       db.close();
@@ -213,7 +234,9 @@ export class PipelineRuntime {
 
     const orchestrator = new Orchestrator({
       runStep: async (ctx) => {
-        await this.executeStep(ctx, req);
+        // STAGE 06 · PHASE 06 (FR-T6-016): النطاق الفصلي يعبر مع الخطوة —
+        // كل نداء بوابة في executeStep يستقبله من هنا
+        await this.executeStep(ctx, req, budgetScope);
       },
       onEvent,
       persist,
@@ -326,6 +349,9 @@ export class PipelineRuntime {
   private async executeStep(
     ctx: { jobId: string; pageId: string | null; stepId: StepId; signal: import('node:events').EventEmitter | AbortSignal; setProvider: (p: string) => void },
     req: PipelineRunRequest,
+    // STAGE 06 · PHASE 06 (FR-T6-016): نطاق ميزانية الفصل — undefined = نداءات
+    // بلا قانون فصلي (سلوك runId المفرد السابق حرفياً)
+    budgetScope?: string,
   ): Promise<void> {
     const { projects, gateway, shaper, fontsDir } = this.deps;
     const projectId = req.projectId;
@@ -373,7 +399,7 @@ export class PipelineRuntime {
           const page = this.deps.projects.getPageById(_db, pageId);
           if (page?.mode === 'editing') return; // إيقاف ترجمة صفحة منفردة (Mode A صفحة)
           if (!page) return;
-          const result = await gateway.call('detection', { image: await readImageRefContained(projectRoot, { path: page.originalPath }) }, { runId, signal: ctx.signal as AbortSignal });
+          const result = await gateway.call('detection', { image: await readImageRefContained(projectRoot, { path: page.originalPath }) }, { runId, signal: ctx.signal as AbortSignal, budgetScope });
           ctx.setProvider(result.providerId);
           const { db } = projects.openProject(req.projectId);
           try {
@@ -449,7 +475,7 @@ export class PipelineRuntime {
               image: await readImageRefContained(projectRoot, { path: page.originalPath }),
               regions: todo.map((r) => ({ id: r.id, bbox: r.bbox, language: r.language })),
             },
-            { runId, signal: ctx.signal as AbortSignal },
+            { runId, signal: ctx.signal as AbortSignal, budgetScope },
           );
           ctx.setProvider(result.providerId);
           // STAGE 06 · PHASE 03 تحصين (S6-AA — سباق التزامني، صاده مدقق V03-2/م1
@@ -495,7 +521,7 @@ export class PipelineRuntime {
         await withDb(async (db, pageId) => {
           const texts = (db.prepare(`SELECT source_text FROM ocr_results ORDER BY created_at`).all() as any[]).map((r) => r.source_text);
           if (texts.length === 0) return;
-          const result = await gateway.call('context', { chapterTexts: texts.map((t, i) => ({ pageId: `p${i}`, text: t })) }, { runId, signal: ctx.signal as AbortSignal });
+          const result = await gateway.call('context', { chapterTexts: texts.map((t, i) => ({ pageId: `p${i}`, text: t })) }, { runId, signal: ctx.signal as AbortSignal, budgetScope });
           ctx.setProvider(result.providerId);
           // STAGE 06 · PHASE 03 (FR-T6-002): idempotent — معرف حتمي لكل صفحة:
           // إعادة التشغيل تستبدل صف السياق لا أن تضاعفه (كان تراكمياً مع كل
@@ -546,7 +572,7 @@ export class PipelineRuntime {
               glossary,
               context: ctxRow?.summary ?? undefined,
             },
-            { runId, signal: ctx.signal as AbortSignal },
+            { runId, signal: ctx.signal as AbortSignal, budgetScope },
           );
           ctx.setProvider(result.providerId);
           // P23/PL3-118: استجابة ناقصة = فشل صريح قبل أي إدراج — لا نجاح صامت
@@ -948,7 +974,10 @@ export class PipelineRuntime {
                   pageId,
                   regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, text: null })),
                 },
-                { runId, signal: ctx.signal as AbortSignal },
+                // STAGE 06 · PHASE 06 (FR-T6-016): رفض ميزانية الفصل لا يُبتلع مع
+                // AI_CAPABILITY_MISSING أبداً — خطوة qc اختيارية بقدرة غائبة، أما
+                // سقف الفصل فشرط تشغيلة يبلغ المنسق (الشبكة متوقفة عند الرفض)
+                { runId, signal: ctx.signal as AbortSignal, budgetScope },
               );
             } catch (e) {
               if (e instanceof AiError && e.code === 'AI_CAPABILITY_MISSING') return; // اختياري بصدق

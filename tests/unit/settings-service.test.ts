@@ -59,6 +59,7 @@ const ALL_DEFAULTS = {
   autonomy: 'L0',
   budgetUsd: null,
   maxRequestsPerRun: null,
+    chapterBudgetUsd: null, // STAGE 06 · PHASE 06 (FR-T6-016): سقف الفصل — أرضية تتحرك بقانون موثق
   defaultMode: 'editing',
   devMockProvider: true,
   digitPolicy: 'preserve',

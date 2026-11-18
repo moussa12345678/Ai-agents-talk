@@ -16,6 +16,13 @@ export interface UsageStore {
 export interface GatewayOptions {
   runId: string;
   signal?: AbortSignal;
+  /** STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O): نطاق ميزانية الفصل — عند
+   *  حضوره تُطبَّق أحكام L10 على النداء: تجميع السقف الفصلي عبر كل runIds
+   *  الفصل (job:* + agent:*) مع تقديرات pending، وإعادة فحص قبل كل محاولة
+   *  مدفوعة، ورفض احترازي قبل الشبكة عند سقف null بمزود حقيقي (مرآة S5-003).
+   *  غيابه يُبقي سلوك runId المفرد السابق بايت-بايت (كل العقود والاختبارات
+   *  القائمة تمرر {runId, signal?} حصراً). */
+  budgetScope?: string;
 }
 
 export interface GatewayConfig {
@@ -23,12 +30,27 @@ export interface GatewayConfig {
   maxAttempts: number; // 3
   budgetUsd: number | null;
   maxRequestsPerRun: number | null;
+  /** STAGE 06 · PHASE 06 (FR-T6-016 · L10): سقف ميزانية الفصل بالدولار —
+   *  اختياري الاتحاد لموافقة كل حروف config القائمة؛ null/غياب مع مسار
+   *  سحابي حقيقي (production) وbudgetScope ⇒ رفض احترازي قبل الشبكة.
+   *  عمره عمر الإعدادات (يعبر setConfig) مثل budgetUsd تماماً. */
+  chapterBudgetUsd?: number | null;
 }
 
 export type GatewayLogger = (msg: string, data?: Record<string, unknown>) => void;
 
 export class AiGateway {
   private callCounters = new Map<string, { requests: number; costUsd: number; images: number }>();
+
+  /** STAGE 06 · PHASE 06 (FR-T6-016 · S6-O): عدادات ميزانية الفصل — تجميع حي
+   *  عبر كل runIds الفصل (job:* + agent:*) في نطاق واحد، مع تقديرات pending
+   *  للنداءات الطائرة (الحجز قبل الإرسال والتسوية بعد العودة — مرآة دفتر
+   *  pending→settled في FR-T5-015). عمرها عمر العملية مثل callCounters
+   *  القائمة (لا تُصفّر أبداً)؛ api_usage يبقى التاريخ/الواجهة كما كان. */
+  private chapterCounters = new Map<
+    string,
+    { requests: number; costUsd: number; pendingRequests: number; pendingCostUsd: number }
+  >();
 
   constructor(
     private registry: ProviderRegistry,
@@ -66,6 +88,112 @@ export class AiGateway {
     }
   }
 
+  // ---- STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O): قانون ميزانية الفصل ----
+
+  private chapterEntry(scope: string): { requests: number; costUsd: number; pendingRequests: number; pendingCostUsd: number } {
+    let c = this.chapterCounters.get(scope);
+    if (!c) {
+      c = { requests: 0, costUsd: 0, pendingRequests: 0, pendingCostUsd: 0 };
+      this.chapterCounters.set(scope, c);
+    }
+    return c;
+  }
+
+  /** تجميع الفصل الحي (مع تقديرات pending) — للفحص المسبق من المتصلين وللشهود.
+   *  قراءة نقية لا تُنشئ عدّاداً (بخلاف chapterEntry). */
+  chapterUsage(scope: string): { requests: number; costUsd: number; pendingRequests: number; pendingCostUsd: number } {
+    const c = this.chapterCounters.get(scope);
+    return {
+      requests: c?.requests ?? 0,
+      costUsd: c?.costUsd ?? 0,
+      pendingRequests: c?.pendingRequests ?? 0,
+      pendingCostUsd: c?.pendingCostUsd ?? 0,
+    };
+  }
+
+  /** L10: سقف الفصل — الفحص يشمل تقديرات pending (النداءات الطائرة) فلا يجتاز
+   *  نداءان متوازيان السقفَ كلٌّ بمفرده. سقف null لا يُحسم هنا بل بعد حل
+   *  المزود (فحص production — مرآة S5-003 الحرفية). رسالة الرفض تحمل
+   *  البادئة المصنّفة CHAPTER_BUDGET_EXHAUSTED (عقد التمييز في المنسق/الوكيل —
+   *  مقيد هناك بالصنف والكود مع البادئة فلا يُزوَّر من نص مزود).
+   *  تمايز التسجيل مقصود وموثق: هذا الرفض لا يسجل صف blocked — مرآة
+   *  assertBudget القائمة التي لم تسجل قط؛ التسجيل حكر على رفض fail-closed
+   *  (recordChapterBlocked أدناه). سقف سالب يرفض كل نداء فصلي (اتجاه
+   *  fail-closed — مرآة budgetUsd القائم). */
+  private assertChapterBudget(scope: string): void {
+    const cap = this.config.chapterBudgetUsd ?? null;
+    if (cap === null) return;
+    const u = this.chapterUsage(scope);
+    const total = u.costUsd + u.pendingCostUsd;
+    if (total >= cap) {
+      throw new AiError(
+        'AI_BUDGET_EXCEEDED',
+        `CHAPTER_BUDGET_EXHAUSTED: سقف ميزانية الفصل $${total.toFixed(2)}/${cap} مستهلك (${scope}) — الشبكة متوقفة عند الرفض`,
+        false,
+      );
+    }
+  }
+
+  /** حجز pending قبل الإرسال حصراً — كل رفض يسبق الحجز بلا أثر على العدادات */
+  private reserveChapter(scope: string, est: number): void {
+    const c = this.chapterEntry(scope);
+    c.pendingRequests++;
+    c.pendingCostUsd += est;
+  }
+
+  /** تسوية الحجز بعد عودة المحاولة — عقود التسوية الأربعة:
+   *  ok: تحرير التقدير + عدّاد فعلي (serverCost أو التقدير المحلي نفسه)
+   *  error عادي (503/شبكة): تحرير التقدير + طلب بلا كلفة (لم تُنفَّذ خدمياً)
+   *  timeout محتمل الفوترة: التقدير يبقى ملتزماً في costUsd — حجز محافظ إلى
+   *    الأبد (قد فُوترت خدمياً ولا تسوية لاحقة هنا؛ مرآة settled-timeout-
+   *    unsettled في FR-T5-015) — موثق كقيد في سجل العيوب
+   *  blocked (إلغاء أثناء الطيران): تحرير التقدير + طلب (المحاولة وقعت فعلاً) */
+  private settleChapter(
+    scope: string,
+    est: number,
+    outcome: 'ok' | 'error' | 'timeout' | 'blocked',
+    actualCost: number | null,
+  ): void {
+    const c = this.chapterEntry(scope);
+    c.pendingRequests = Math.max(0, c.pendingRequests - 1);
+    c.pendingCostUsd = Math.max(0, c.pendingCostUsd - est);
+    c.requests++;
+    if (outcome === 'ok') c.costUsd += actualCost ?? est;
+    else if (outcome === 'timeout') c.costUsd += est;
+  }
+
+  /** صف استخدام blocked لرفض ميزانية الفصل — يوثّق الرفض في المتجر/الواجهة
+   *  بلا أي عدّاد (الرفض لم يفتح الشبكة أصلاً) — مرآة recordBlocked في S5-003
+   *  (مع images: req.image ? 1 : 0 كالمرآة). إصلاح مركزي 1 (W2-J/م10ب):
+   *  التسجيل أفضل-جهد — رميٌّ من متجر الاستخدام لا يستبدل الصنف المرسل أبداً */
+  private recordChapterBlocked(
+    runId: string,
+    info: ProviderInfo,
+    capability: AiCapability,
+    request: any,
+    message: string,
+  ): void {
+    try {
+      this.usage.record({
+        id: `u_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+        runId,
+        providerId: info.id,
+        capability,
+        status: 'blocked',
+        latencyMs: 0,
+        segments: 0,
+        inTokens: null,
+        outTokens: null,
+        images: request?.image ? 1 : 0,
+        costUsd: null,
+        createdAt: new Date().toISOString(),
+      });
+    } catch {
+      /* صف المراقبة أفضل-جهد — الرفض المصنف يرمى مهما حدث */
+    }
+    this.log('chapter budget blocked', { runId, provider: redact(info.id), capability, reason: message });
+  }
+
   private static capabilityMethod(capability: AiCapability): keyof AnyAiProvider {
     switch (capability) {
       case 'detection': return 'detect';
@@ -87,11 +215,19 @@ export class AiGateway {
     opts: GatewayOptions = { runId: 'adhoc' },
   ): Promise<any> {
     const runId = opts.runId;
+    // STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O): نطاق ميزانية الفصل — عند
+    // حضوره تُطبَّق أحكام L10 (تجميع عبر runIds + pending + إعادة فحص قبل كل
+    // محاولة مدفوعة + fail-closed عند سقف null بمزود حقيقي)؛ غيابه = سلوك
+    // runId المفرد السابق بايت-بايت
+    const scope = opts.budgetScope ?? null;
     const method = AiGateway.capabilityMethod(capability) as string;
     this.log(`gateway.call ${capability}`, { runId });
 
     // 1) الميزانية قبل أي شيء
     this.assertBudget(runId);
+    // FR-T6-016 (أ/و): سقف الفصل يُفحص قبل حل المزود — التشغيلة فوق السقف
+    // تُرفض مبكراً بصفر عمل؛ السقف null يُحسم بعد الحل (فحص production)
+    if (scope) this.assertChapterBudget(scope);
 
     // 2) حل المزود
     const resolved = await this.registry.resolveForCapability(capability);
@@ -107,6 +243,32 @@ export class AiGateway {
       throw new AiError('AI_CAPABILITY_MISSING', `${info.id} lacks ${method}`, false, info.id);
     }
 
+    // STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O — مرآة S5-003 حرفياً):
+    // مسار سحابي حقيقي (production) + سقف فصل null ⇒ رفض قبل الشبكة وقبل أي
+    // محاولة. resolveForCapability بلا شبكة أصلاً (DB+Vault فقط) فالرفض هنا
+    // يسبق أي fetch قطعاً — البادئة المصنّفة CHAPTER_BUDGET_REQUIRED هي عقد
+    // التمييز في المنسق/الوكيل. المزود الوهمي (production=false) معفى — كل
+    // أرضيات mock الحية (الإشراف/Mode B/الاستقلالية/الأنبوب) لا تُمس.
+    if (scope && (this.config.chapterBudgetUsd ?? null) === null && info.production === true) {
+      const msg =
+        'CHAPTER_BUDGET_REQUIRED: لا سقف ميزانية فصل مضبوط — الرفض الاحترازي قبل الشبكة (FR-T6-016 · S6-O · مرآة S5-003)';
+      this.recordChapterBlocked(runId, info, capability, request, msg);
+      throw new AiError('AI_BUDGET_EXCEEDED', msg, false, info.id);
+    }
+    // تقدير الحجز الفصلي (pending) — نفس صيغة التقدير المحلي في recordUsage
+    // حرفياً (unit × max(1, segments||images))؛ لا تسعير ⇒ تقدير 0 (حجز طلبات
+    // فقط — سقف الفصل بالدولار فالكلفة المجهولة لا تحجز دولاراً وهمياً)
+    const segs = Array.isArray(request?.segments)
+      ? request.segments.length
+      : Array.isArray(request?.regions)
+        ? request.regions.length
+        : 0;
+    const imgs = request?.image ? 1 : 0;
+    const chapterEst =
+      scope && cfg.pricing && cfg.pricing[capability] != null
+        ? cfg.pricing[capability]! * Math.max(1, segs || imgs)
+        : 0;
+
     // 3) المحاولة مع المهلة/الإلغاء/الإعادة
     let attempt = 0;
     let lastErr: AiError | null = null;
@@ -118,6 +280,13 @@ export class AiGateway {
       }
       // P20/PL3-086: فحص الميزانية قبل كل محاولة (كان قبل النداء الأول فقط — المحاولة الأخيرة تتجاوز)
       this.assertBudget(runId);
+      // FR-T6-016 (ج/ب): إعادة فحص سقف الفصل قبل كل محاولة مدفوعة بما فيها
+      // تقديرات pending، ثم حجز التقدير للنداء الطائر — نداءان متوازيان على
+      // الفصل لا يجتاز كل منهما السقف بمفرده
+      if (scope) {
+        this.assertChapterBudget(scope);
+        this.reserveChapter(scope, chapterEst);
+      }
       const timeoutCtrl = new AbortController();
       const timer = setTimeout(() => timeoutCtrl.abort(new Error('TIMEOUT')), this.config.timeoutMs);
       const onOuterAbort = () => timeoutCtrl.abort(new Error('CANCELLED'));
@@ -129,7 +298,18 @@ export class AiGateway {
           log: (m: string, d?: Record<string, unknown>) => this.log(m, d),
         });
         const latency = Date.now() - t0;
-        this.recordUsage(runId, info, capability, 'ok', latency, request, result, cfg.pricing);
+        // إصلاح مركزي 1 (موجة 2 — W2-J/م5 + W2-A/م9): تسجيل النجاح أفضل-جهد —
+        // رميٌّ من متجر الاستخدام (بث webContents على نافذة مدمرة) لا يهدر نتيجة
+        // ناجحة مفوترة بإعادة محاولة عمياء (تصنيف AI_NETWORK) ولا يجمد حجز
+        // الفصل؛ التسوية الفصلية إلزامية تسبق أي خروج
+        let okCost: number | null = null;
+        try {
+          okCost = this.recordUsage(runId, info, capability, 'ok', latency, request, result, cfg.pricing);
+        } catch {
+          /* التاريخ أفضل-جهد — التسوية الفصلية أدناه إلزامية */
+        } finally {
+          if (scope) this.settleChapter(scope, chapterEst, 'ok', okCost ?? chapterEst);
+        }
         return result;
       } catch (e: any) {
         const latency = Date.now() - t0;
@@ -142,11 +322,38 @@ export class AiGateway {
                 ? new AiError('AI_CANCELLED', 'cancelled', false, info.id)
                 : new AiError('AI_NETWORK', String(e?.message ?? e), true, info.id);
         if (aiErr.code === 'AI_CANCELLED') {
-          this.recordUsage(runId, info, capability, 'blocked', latency, request, null, cfg.pricing);
+          // إصلاح مركزي 1: التسجيل أفضل-جهد + التسوية إلزامية (المحاولة وقعت فعلاً)
+          try {
+            this.recordUsage(runId, info, capability, 'blocked', latency, request, null, cfg.pricing);
+          } catch {
+            /* التاريخ أفضل-جهد */
+          }
+          if (scope) this.settleChapter(scope, chapterEst, 'blocked', null);
           throw aiErr;
         }
         lastErr = aiErr;
-        this.recordUsage(runId, info, capability, 'error', latency, request, null, cfg.pricing);
+        // إصلاح مركزي 1: نفس الدرع على مسار الخطأ — رميٌّ من المتجر لا يتخطى التسوية
+        try {
+          this.recordUsage(runId, info, capability, 'error', latency, request, null, cfg.pricing);
+        } catch {
+          /* التاريخ أفضل-جهد */
+        }
+        if (scope) {
+          // FR-T6-016 (د): لا إعادة محاولة عمياء على timeout قابل للفوترة —
+          // المهلة قد تكون نُفِّذت خدمياً (فُوترت) فالإعادة التلقائية نداء
+          // مدفوع أعمى؛ التقدير يبقى ملتزماً في سقف الفصل (حجز محافظ — مرآة
+          // settled-timeout-unsettled في FR-T5-015 مع فرقين موثقين: الدفتر
+          // يخزن صفاً صريح الحالة قابل للتدقيق بينما هنا الحجز في عدّاد ذاكرة
+          // عمره العملية؛ وصف الاستخدام يعرض costUsd=null — المجهول يبقى
+          // مجهولاً في التاريخ — بينما السقف يحتاط بالتقدير). حصراً على
+          // النداءات الفصلية (scope) — بلا نطاق يبقى سلوك الإعادة القائم
+          // كما هو (شاهده: legacy-timeout-retry-preserved-no-scope).
+          if (aiErr.code === 'AI_TIMEOUT') {
+            this.settleChapter(scope, chapterEst, 'timeout', null);
+            throw aiErr;
+          }
+          this.settleChapter(scope, chapterEst, 'error', null);
+        }
         if (!aiErr.retryable || attempt >= this.config.maxAttempts) throw aiErr;
         const delay = aiErr.retryAfterMs ?? Math.min(1000 * 2 ** (attempt - 1), 8000);
         this.log(`gateway retry ${capability} after ${delay}ms (attempt ${attempt})`, {
@@ -183,6 +390,8 @@ export class AiGateway {
     });
   }
 
+  /** تسجيل استخدام محاولة واحدة — تعيد التكلفة المحسوبة (serverCost أو التقدير
+   *  المحلي للنجاح فقط) كي تُسوَّى بها ميزانية الفصل من المستدعي (FR-T6-016) */
   private recordUsage(
     runId: string,
     info: ProviderInfo,
@@ -192,7 +401,7 @@ export class AiGateway {
     request: any,
     result: any,
     pricing: Record<string, number> | null,
-  ): void {
+  ): number | null {
     const segments = Array.isArray(request?.segments) ? request.segments.length : Array.isArray(request?.regions) ? request.regions.length : 0;
     const images = request?.image ? 1 : 0;
     let costUsd: number | null = null;
@@ -226,6 +435,7 @@ export class AiGateway {
     c.images += images;
     if (rec.costUsd != null) c.costUsd += rec.costUsd;
     this.log('usage recorded', { runId, provider: redact(info.id), capability, status, costUsd });
+    return rec.costUsd;
   }
 }
 

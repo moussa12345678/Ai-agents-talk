@@ -225,7 +225,15 @@ export class ZenithBackend {
         const arr = this.usageLogs.get(u.runId.split(':')[0] ?? 'adhoc') ?? [];
         arr.push(u);
         this.usageLogs.set(u.runId.split(':')[0] ?? 'adhoc', arr);
-        this.win?.webContents.send(IPC.eventUsage, u);
+        // STAGE 06 · PHASE 06 (إصلاح مركزي 1 — W2-J/م5): بث الاستخدام أفضل-جهد —
+        // نافذة مدمرة/مغلقة ترمي من webContents.send فتُفشل ردّ record كله
+        // (إدخال DB المجاور محمي أصلاً) فتتجمد تسوية حجوزات ميزانية الفصل؛
+        // نفس عقيدة الأحداث في الأنبوب: خطاف يرمي لا يقتل مساراً
+        try {
+          this.win?.webContents.send(IPC.eventUsage, u);
+        } catch {
+          /* نافذة غير جاهزة — التاريخ في القاعدة يكفي */
+        }
       },
       sum: () => ({ requests: 0, costUsd: 0, images: 0 }), // البوابة تجمع داخلياً
     });
@@ -236,7 +244,13 @@ export class ZenithBackend {
       in_tokens INTEGER, out_tokens INTEGER, images INTEGER NOT NULL DEFAULT 0,
       cost_usd REAL, created_at TEXT NOT NULL)`);
     const settings = this.settings.get();
-    this.gateway.setConfig({ budgetUsd: settings.budgetUsd, maxRequestsPerRun: settings.maxRequestsPerRun });
+    // STAGE 06 · PHASE 06 (FR-T6-016): سقف الفصل يعبر إلى البوابة مع رفيقيه —
+    // نقطة التمرير الوحيدة عند الإقلاع (نقطة إعادة التمرير: settingsSet أعلاه)
+    this.gateway.setConfig({
+      budgetUsd: settings.budgetUsd,
+      maxRequestsPerRun: settings.maxRequestsPerRun,
+      chapterBudgetUsd: settings.chapterBudgetUsd,
+    });
 
     // STAGE 06 · PHASE 03 (FR-T6-002 · S6-J): المسح الإقلاعي — المهمات الحية
     // المتقادمة من جلسة منهارة تُعلَّم interrupted مع حدث job-interrupted قبل أي
@@ -317,6 +331,12 @@ export class ZenithBackend {
       if ('maxRequestsPerRun' in safe && safe.maxRequestsPerRun !== null && !Number.isFinite(Number(safe.maxRequestsPerRun))) {
         safe.maxRequestsPerRun = null;
       }
+      // STAGE 06 · PHASE 06 (FR-T6-016): سقف الفصل رقمي nullable — نفس نمط
+      // budgetUsd حرفياً (تعقيم صامت إلى null؛ الرفض الصوت محجوز لاتحادات
+      // enum المغلقة كdigitPolicy أدناه — التضارب الموثق قائم)
+      if ('chapterBudgetUsd' in safe && safe.chapterBudgetUsd !== null && !Number.isFinite(Number(safe.chapterBudgetUsd))) {
+        safe.chapterBudgetUsd = null;
+      }
       // P15 (C01-9 · B01-5 · B04-ب(2) — تعارض #7 محسوم دمجاً): بوابة قيمة سياسة
       // الأرقام — رفض صوت للرقعة كاملة (لا تطهير صامت بنمط budgetUsd أعلاه —
       // تضارب مقصود موثق: قيمة enum فاسدة «نجاح منحرف» صنف NEW-03-03). الرسالة
@@ -327,7 +347,11 @@ export class ZenithBackend {
         throw new AiError('AI_PROVIDER_ERROR', `DIGIT_POLICY_INVALID: قيمة سياسة الأرقام غير صالحة (${String(safe.digitPolicy)}) — المسموح: preserve | arabic-indic | western`, false);
       }
       const next = this.settings.set(safe);
-      this.gateway.setConfig({ budgetUsd: next.budgetUsd, maxRequestsPerRun: next.maxRequestsPerRun });
+      this.gateway.setConfig({
+        budgetUsd: next.budgetUsd,
+        maxRequestsPerRun: next.maxRequestsPerRun,
+        chapterBudgetUsd: next.chapterBudgetUsd,
+      });
       return next;
     });
 

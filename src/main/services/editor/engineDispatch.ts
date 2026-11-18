@@ -415,34 +415,38 @@ export function collectPairs(projects: ProjectService, projectId: string, pageId
 /** تدقيق سحابي عبر البوابة (قدرة context) بمطالبات contextEngine الجاهزة
  *  STAGE 06 · PHASE 04 (FR-T6-003 · S6-D): signal اختياري يمر للبوابة — نداء
  *  الوكيل يُلغى في الطيران مثل نداءات الأنبوب حرفياً (المعامل الرابع اختياري
- *  كي لا تُكسر المستدعيات القائمة). */
+ *  كي لا تُكسر المستدعيات القائمة).
+ *  STAGE 06 · PHASE 06 (FR-T6-016 · S6-O): budgetScope اختياري (المعامل
+ *  الخامس) — نطاق ميزانية الفصل؛ غيابه يُبقي سلوك runId المفرد كما هو. */
 export async function proofreadViaGateway(
   gateway: AiGateway,
   runId: string,
   pairs: { id: string; source: string; arabic: string }[],
   signal?: AbortSignal,
+  budgetScope?: string,
 ): Promise<string> {
   const { messages } = proofreadPrompt(pairs);
   const result = await gateway.call(
     'context',
     { chapterTexts: [{ pageId: 'proofread', text: messages.map((m) => m.content).join('\n') }] },
-    { runId, signal },
+    { runId, signal, budgetScope },
   );
   return result.summary;
 }
 
-/** مراجعة بدائل سحابية عبر البوابة (نفس عقد signal أعلاه — FR-T6-003) */
+/** مراجعة بدائل سحابية عبر البوابة (نفس عقد signal/budgetScope أعلاه — FR-T6-003/016) */
 export async function alternativesViaGateway(
   gateway: AiGateway,
   runId: string,
   pairs: { id: string; arabic: string; alternatives: string[] }[],
   signal?: AbortSignal,
+  budgetScope?: string,
 ): Promise<string> {
   const { messages } = alternativesPrompt(pairs);
   const result = await gateway.call(
     'context',
     { chapterTexts: [{ pageId: 'alternatives-review', text: messages.map((m) => m.content).join('\n') }] },
-    { runId, signal },
+    { runId, signal, budgetScope },
   );
   return result.summary;
 }

@@ -790,8 +790,13 @@ export class ZenithAgent {
         // أميناً لا أن يختلط عدّه وحالته مع الجاري
         if (!token) return { note: 'أمر جارٍ — أوقفه أولاً بزر الإيقاف أو انتظر اكتماله.' };
         this.patch({ running: true, paused: false, task: 'detecting', phase: 'EXECUTE' });
+        // STAGE 06 · PHASE 06 (FR-T6-016): العدادات مرفوعة فوق try كي تحملها
+        // ملاحظة رفض ميزانية الفصل الأمينة أدناه (توقف عند N من M)
+        let processed = 0;
+        let pagesTotal = 0;
         try {
           const pages = this.scopePages(projectId, ctx, parsed.scope);
+          pagesTotal = pages.length;
           // (W9-B/م7): النطاق الفارغ يُعلن صادقاً ويصفّر التقدم — لا عرض تقدم
           // الأمر السابق كأنه تقدم هذا النطاق
           if (pages.length === 0) {
@@ -803,7 +808,6 @@ export class ZenithAgent {
           const projectRoot = metaDetect?.dirPath;
           // (شكل موحد مع حراس الأنبوب الثلاثة — معرف المشروع مضموم تشخيصاً: V02-6/م1)
           if (!projectRoot) throw new AiError('AI_PROVIDER_ERROR', `PROJECT_NOT_FOUND:${projectId}`, false);
-          let processed = 0;
           let cancelled = false;
           // STAGE 06 · PHASE 05 (FR-T6-015 · L2): مجموعة الصفحات المؤكدة هذه
           // الجولة — تأكيد واحد بالضبط لكل صفحة (لا لكل محاولة داخلية)
@@ -846,7 +850,15 @@ export class ZenithAgent {
                   { image: await readImageRefContained(projectRoot, { path: page.originalPath }) },
                   // FR-T6-003 (S6-D): الإلغاء يبلغ البوابة نفسها (كان runId
                   // وحده — الأنبوب يمرر signal والوكيل لا)
-                  { runId: `agent:${projectId}`, signal: token.signal },
+                  // STAGE 06 · PHASE 06 (FR-T6-016 · S6-O): نطاق ميزانية الفصل —
+                  // نداءات الوكيل (agent:*) ومهمات الأنبوب (job:*) على الفصل نفسه
+                  // تتجمع في سقف واحد داخل البوابة؛ بلا فصل صريح يبقى النداء
+                  // بسلوك runId المفرد (لا تخمين — عقيدة S6-C)
+                  {
+                    runId: `agent:${projectId}`,
+                    signal: token.signal,
+                    ...(ctx.chapterId ? { budgetScope: `chapter:${ctx.chapterId}` } : {}),
+                  },
                 );
                 const { db } = this.projects.openProject(projectId);
                 try {
@@ -934,6 +946,25 @@ export class ZenithAgent {
                 ? `اكتشف على ${pages.length} صفحة. (${queueAdded} بند مراجعة في الطابور)`
                 : `اكتشف على ${pages.length} صفحة.`,
           };
+        } catch (e) {
+          // STAGE 06 · PHASE 06 (FR-T6-016 · S6-O): رفض ميزانية الفصل يوقف حلقة
+          // الفصل كلها بملاحظة أمينة — الصفحات الباقية لم تُحاول أصلاً (الشبكة
+          // متوقفة عند الرفض) فلا تُكدَّس بنود طابور بلا كلفة جديدة (كانت كل
+          // صفحة تالية تفشل بالسقف واحداً واحداً — ثقب W1-D/ن5+ن6 نفسه). البادئة
+          // المصنّفة CHAPTER_BUDGET_* يصدرها حصراً رفض البوابة الفصلي
+          if (
+            e instanceof AiError &&
+            e.code === 'AI_BUDGET_EXCEEDED' &&
+            String(e.message).startsWith('CHAPTER_BUDGET_')
+          ) {
+            const required = String(e.message).startsWith('CHAPTER_BUDGET_REQUIRED');
+            return {
+              note: required
+                ? `توقف الكشف عند ${processed} من ${pagesTotal} صفحة: لا سقف ميزانية فصل مضبوط — الرفض الاحترازي قبل الشبكة (اضبط سقف الفصل من الإعدادات أولاً).`
+                : `توقف الكشف عند ${processed} من ${pagesTotal} صفحة: سقف ميزانية الفصل مستنفد — الشبكة متوقفة عند الرفض والصفحات المتبقية لم تُحاول.`,
+            };
+          }
+          throw e;
         } finally {
           // (W12-A/4أ): رقع السكون للمالك حصراً — أمر مُلغى استلم غيرُه النافذة
           // لا يدوس running:false فوق أمر حي
@@ -1468,13 +1499,31 @@ export class ZenithAgent {
         const token = this.beginRun();
         if (!token) return { note: 'أمر جارٍ — أوقفه أولاً بزر الإيقاف أو انتظر اكتماله.' };
         try {
+          // STAGE 06 · PHASE 06 (FR-T6-016): نفس نطاق ميزانية الفصل يمر مع نداء
+          // السياق — تجميع السقف عبر runIds الفصل كله (agent:* + job:*)
+          const chapterScope = ctx.chapterId ? `chapter:${ctx.chapterId}` : undefined;
           const summary = parsed.intent === 'proofread'
-            ? await engines.proofreadViaGateway(this.gateway, `agent:${projectId}`, pairs, token.signal)
-            : await engines.alternativesViaGateway(this.gateway, `agent:${projectId}`, pairs, token.signal);
+            ? await engines.proofreadViaGateway(this.gateway, `agent:${projectId}`, pairs, token.signal, chapterScope)
+            : await engines.alternativesViaGateway(this.gateway, `agent:${projectId}`, pairs, token.signal, chapterScope);
           return { note: summary.slice(0, 500) || 'اكتمل التدقيق.' };
         } catch (e) {
           if (e instanceof AiError && e.code === 'AI_CAPABILITY_MISSING') {
             return { note: 'لا يوجد مزود مفعّل يوفر قدرة السياق — فعّل مزوداً من الإعدادات.' };
+          }
+          // STAGE 06 · PHASE 06 (FR-T6-016): رفض ميزانية الفصل ملاحظة أمينة لا
+          // استثناءً يتسرب خارج executeCommand (ثقب W1-D/ن5 القائم للسقف عموماً —
+          // يُغلق هنا لحصر البادئة الفصلية الجديدة دون مس سلوك غيرها)
+          if (
+            e instanceof AiError &&
+            e.code === 'AI_BUDGET_EXCEEDED' &&
+            String(e.message).startsWith('CHAPTER_BUDGET_')
+          ) {
+            const required = String(e.message).startsWith('CHAPTER_BUDGET_REQUIRED');
+            return {
+              note: required
+                ? 'رفض ميزانية الفصل: لا سقف مضبوط — الرفض الاحترازي قبل الشبكة (اضبط سقف الفصل من الإعدادات أولاً).'
+                : 'رفض ميزانية الفصل: السقف مستنفد — الشبكة متوقفة عند الرفض.',
+            };
           }
           throw e;
         } finally {
@@ -1544,6 +1593,18 @@ export class ZenithAgent {
       } catch (e) {
         // الإلغاء رحيل صمت — ليس فشلاً يوثّق
         if (signal?.aborted && e instanceof AiError && e.code === 'AI_CANCELLED') return false;
+        // STAGE 06 · PHASE 06 (FR-T6-016 · S6-O): رفض ميزانية الفصل يُعاد رميه
+        // لا يُبتلع فشل-صفحة — استنفاد/غياب سقف الفصل شرط تشغيلة يوقف حلقة
+        // الفصل كلها (الشبكة متوقفة عند الرفض؛ الصفحات الباقية لم تُحاول فلا
+        // تُكدّس بنود طابور بلا كلفة جديدة). حصراً للبادئة الفصلية المصنّفة —
+        // رفض السقف العادي (budgetUsd/maxRequestsPerRun) يبقى فشل-صفحة كما كان
+        if (
+          e instanceof AiError &&
+          e.code === 'AI_BUDGET_EXCEEDED' &&
+          String(e.message).startsWith('CHAPTER_BUDGET_')
+        ) {
+          throw e;
+        }
         const retryable = e instanceof AiError && e.retryable;
         if (!retryable || attempt > MAX_OP_RETRIES) {
           this.patch({ failedOps: this.state.failedOps + 1, reviewQueue: [...this.state.reviewQueue, { pageId: this.state.currentPageId ?? '', reason: `فشل ${op}: ${e instanceof Error ? e.message : String(e)}` }] });

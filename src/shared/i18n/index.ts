@@ -174,6 +174,9 @@ export const ar = {
   'agent.pageConfirm.approve': 'وافق وواصل',
   'settings.budget': 'سقف الإنفاق لكل تشغيلة (دولار، اتركه فارغاً بلا حد)',
   'settings.maxRequests': 'حد الطلبات لكل تشغيلة',
+  // STAGE 06 · PHASE 06 (FR-T6-016 · L10): سقف مشترك لكل تشغيلات الفصل (مهام
+  // الأنبوب ونداءات الوكيل معاً) — الفارغ مع مزود حقيقي رفض احترازي قبل الشبكة
+  'settings.chapterBudget': 'سقف الإنفاق لكل فصل (دولار — فارغ = رفض احترازي للمسار السحابي الحقيقي)',
   // P15 (C01-10 · B01 §i18n · FR-T4-011): سياسة نظام الأرقام — تسمية منقّطة
   // بنمط التسميات المنقّطة القائمة (حسم C01-10 لتعارض B04/C04 المسطّحة).
   'settings.digitPolicy': 'سياسة نظام الأرقام عند التنضيد',
@@ -492,6 +495,8 @@ export const en: Record<MessageKey, string> = {
   'agent.pageConfirm.approve': 'Approve and continue',
   'settings.budget': 'Spending cap per run (USD, empty = unlimited)',
   'settings.maxRequests': 'Request cap per run',
+  // STAGE 06 · PHASE 06 (FR-T6-016): chapter budget — shared across all chapter runs.
+  'settings.chapterBudget': 'Spending cap per chapter (USD, empty = fail-closed for real cloud)',
   // P15 (C01-10 · B01 §i18n · FR-T4-011): dotted naming per the established pattern.
   'settings.digitPolicy': 'Digit system policy (typesetting)',
   'settings.digitPolicy.preserve': 'Preserve digits as typed (no conversion)',

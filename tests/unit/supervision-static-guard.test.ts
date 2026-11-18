@@ -87,7 +87,9 @@ describe('STAGE 06 · PHASE 04 — حارس الإشراف الحي الثابت
     expect(agentSrc).toContain('onEvent: (kind, data) => {');
     expect(agentSrc.match(/if \(myJobId === null \|\| this\.currentJobId !== myJobId\) return;\s*\n\s*this\.onJobEvent\(kind, data\);/g)?.length).toBe(2);
     // توكن الإلغاء يبلغ البوابة في نداء الكشف (S6-D)
-    expect(agentSrc).toContain('{ runId: `agent:${projectId}`, signal: token.signal }');
+    expect(agentSrc).toContain('runId: `agent:${projectId}`');
+    expect(agentSrc).toContain('signal: token.signal');
+    // STAGE 06 · PHASE 06 (FR-T6-016): النداء الفصلي صار متعدد الأسطر بحقل budgetScope — الحارس يطابق الشكل الجديد
     // حارس الأمر الواحد حاضر (W9-A/م1 · W9-B/م2): busy يمنع التداخل
     expect(agentSrc).toContain('if (this.busy) return null;');
     expect(agentSrc).toContain('if (!token) return');

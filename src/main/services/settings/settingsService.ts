@@ -12,6 +12,10 @@ const DEFAULTS: AppSettings = {
   autonomy: 'L0',
   budgetUsd: null,
   maxRequestsPerRun: null,
+  // STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O): سقف ميزانية الفصل — null
+  // افتراضاً (fail-closed: مسار سحابي حقيقي بلا سقف ⇒ رفض قبل الشبكة).
+  // الدمج الرجعي في get() يكمّل القواعد القديمة بلا هجرة (نمط digitPolicy).
+  chapterBudgetUsd: null,
   defaultMode: 'editing',
   devMockProvider: true,
   // P15 (C01-3 · B01-4): سياسة الأرقام الافتراضية — الغياب = امتناع (FR-T4-011).

@@ -173,6 +173,9 @@ export const useStore = create<AppState>((set, get) => {
       autonomy: 'L0',
       budgetUsd: null,
       maxRequestsPerRun: null,
+      // STAGE 06 · PHASE 06 (FR-T6-016): سقف ميزانية الفصل — null افتراضاً
+      // (الرفض الاحترازي عند المسار السحابي الحقيقي — مرآة S5-003)
+      chapterBudgetUsd: null,
       defaultMode: 'editing',
       devMockProvider: true,
       // P15 (C01-3 · B01-13): literal الإعدادات — اتحاد AppSettings المغلق يجرد
