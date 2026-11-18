@@ -238,7 +238,7 @@ function seedOverflowCase(ctx: ReturnType<typeof makeContext>, db: Database, pag
   text: string, style: Record<string, unknown> = {}): void {
   ctx.projects.upsertRegion(db, { id: `r-${id}`, pageId, type: 'dialogue', bbox, polygon,
     direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar',
-    bubbleId: null, confidence: 0.9, locked: true, editStatus: 'new', procStatus: 'pending' });
+    bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending' }); // (فازة 05 · تحريك أرضية موثق): كان locked:true عرضياً — فلتر AutoFit للأقفال (مصفوفة الممنوع مطلقاً) يتخطى المقفل فتخبو تحذيرات خيط الفيض هذه؛ القفل ليس موضوع هذه الاختبارات
   ctx.projects.upsertLayer(db, { id: `l-${id}`, pageId, kind: 'text', name: `طبقة ${id}`, order: 3,
     visible: true, opacity: 1, origin: 'user', bbox: null });
   ctx.projects.upsertTextBlock(db, {

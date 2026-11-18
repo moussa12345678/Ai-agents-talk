@@ -18,6 +18,7 @@ import type {
   AutonomyLevel,
 } from '../domain/types';
 import type { ProviderInfo, UsageRecord, AiCapability } from './ai';
+import type { QueueItemRecord } from './queueChannels';
 // PHASE 16 (S5-006 · تحكيم 16-3): أنواع قنوات عائلة التنظيف — العقد النقي المجمد
 import type {
   CleanupPageStateRequest,
@@ -87,6 +88,8 @@ export const IPC = {
   projectBackup: 'project:backup',
   projectRestore: 'project:restore',
   projectSetMode: 'project:set-mode',
+  // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): كاتب مستوى استقلالية المشروع
+  projectSetAutonomy: 'project:set-autonomy',
   chapterList: 'chapter:list',
   chapterCreate: 'chapter:create', // P23/PL3-001: كان إنشاء الفصل بلا قناة — لا مسار استيراد أصلاً
   pageList: 'page:list',
@@ -143,6 +146,9 @@ export const IPC = {
   // قراءة أحداث المهام — تحذيرات الأنابيب (job_events) تصل لمساحة التحرير
   // بدل حصرها في قاعدة البيانات بلا مستهلك بشري.
   jobsEvents: 'jobs:events',
+  // STAGE 06 · PHASE 07 (FR-T6-011): قناتا الطابور الموحد
+  queueList: 'queue:list',
+  queueDecide: 'queue:decide',
   agentCommand: 'agent:command',
   agentControl: 'agent:control',
   agentState: 'agent:state',
@@ -166,6 +172,11 @@ export interface AppSettings {
   autonomy: AutonomyLevel;
   budgetUsd: number | null;
   maxRequestsPerRun: number | null;
+  /** STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O): سقف ميزانية الفصل بالدولار
+   *  — تجميع مشترك عبر كل runIds الفصل (job:* + agent:*) مع تقديرات pending؛
+   *  null مع مسار سحابي حقيقي ⇒ رفض احترازي قبل الشبكة (مرآة S5-003).
+   *  الدمج الرجعي في get() يكمّل القواعد القديمة بلا هجرة (نمط digitPolicy). */
+  chapterBudgetUsd: number | null;
   defaultMode: WorkMode;
   devMockProvider: boolean;
   /** P15 (C01-3 · FR-T4-011): سياسة الأرقام عند التنضيد — 'preserve' امتناع
@@ -236,7 +247,7 @@ export interface BatchFormatRequest {
  *  اتحاد بنمط FindReplaceRequest، التمييز بنيوي: 'blockId' in req ⇒ (أ)؛ وإلا (ب).
  *  (أ) الثلاثي إلزامي (لا مسح O(مشاريع) بنمط pageGet — الرندرر يملكه دائماً).
  *  (ب) يطابق توقيع المحرك حرفياً layout(text, box, Partial<TypesetStyle>)
- *  (layout.ts:899) — القناة لا تدمج شيئاً خفياً (لا digitPolicy من الإعدادات). */
+ *  (layout.ts — صنف المحرك) — القناة لا تدمج شيئاً خفياً (لا digitPolicy من الإعدادات). */
 export type TextLayoutRequest =
   | { projectId: string; pageId: string; blockId: string } // (أ) كتلة مخزنة
   | { text: string; style: Partial<TypesetStyle>; box: LayoutBox }; // (ب) تنضيد حر
@@ -386,6 +397,9 @@ export interface ZenithApi {
     id: string | null,
     mode: WorkMode | null,
   ): Promise<void>;
+  // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): مستوى استقلالية المشروع — الكاتب
+  // الوحيد لproject_index.autonomy (قائمة سماح بالاتحاد المجمد في الخدمة)
+  projectSetAutonomy(projectId: string, level: AutonomyLevel): Promise<ProjectMeta>;
   chapterList(projectId: string): Promise<Chapter[]>;
   chapterCreate(projectId: string, title: string): Promise<Chapter>;
   pageList(chapterId: string): Promise<Page[]>;
@@ -436,8 +450,16 @@ export interface ZenithApi {
   // P19 (قائمة مراجعة المحرر): أحداث المهام للمشروع — أحدثها أولاً؛ limit
   // محصور [1,1000] بافتراضي 200 (القارئ في projectService.listJobEvents).
   jobsEvents(projectId: string, opts?: { limit?: number }): Promise<JobEventRecord[]>;
-  agentCommand(req: AgentCommandRequest): Promise<{ parsed: ParsedAgentCommand; jobId?: string }>;
-  agentControl(action: 'pause' | 'resume' | 'stop'): Promise<AgentState>;
+  // STAGE 06 · PHASE 07 (FR-T6-011): قناتا الطابور — عقد queueChannels النقي
+  // (محققات مصنّفة قبل أي خدمة؛ القرار بشري حصراً — L5)
+  queueList(req: { projectId: string; limit?: number }): Promise<QueueItemRecord[]>;
+  queueDecide(req: { projectId: string; itemId: string; decision: 'DECIDED' | 'DISMISSED' }): Promise<{ ok: true; openCount: number }>;
+  agentCommand(req: AgentCommandRequest): Promise<{ parsed: ParsedAgentCommand; jobId?: string; note?: string }>;
+  // STAGE 06 · PHASE 05 (FR-T6-015): تأكيد/رفض الفعل الموقوف وبوابة الصفحة —
+  // امتداد قائمة السماح الحية نفسها (لا قناة جديدة: نفس عقد الإشراف)؛
+  // note اختيارية تعبر للرندرر (W14-A/م2: رفض حرس أو هبوط مستوى لا يبتلع
+  // صامتاً بعد موافقة بشريّة صريحة)
+  agentControl(action: 'pause' | 'resume' | 'stop' | 'confirm' | 'discard'): Promise<AgentState & { note?: string }>;
   agentState(): Promise<AgentState>;
   exportRun(req: ExportRequest): Promise<ExportJob>;
   on(event: 'job:progress', cb: (job: JobRecord) => void): () => void;

@@ -7,9 +7,11 @@
 //   (1) المحوّل (inpaintMaskConverter.ts) والمصنِّفون (providerCapabilities.ts)
 //       يخضعان لقانون P08 كاملاً: تجميد محدِّدات الاستيراد حرفياً (استاتيكية
 //       وديناميكية)، ولا fetch، ولا node:fs/path، ولا sqlite، ولا require.
-//   (2) المهايئات (inpaintingAdapters.ts) تستورد node:fs/promises وfetch بحق
-//       (استثناء موثق في رأسها) — فبرهانها سلوكي: خنق globalThis.fetch برمي
-//       ZERO-NETWORK قبل أي استيراد؛ ثم استيراد ديناميكي وبناء تحت الخنق.
+//   (2) المهايئات (inpaintingAdapters.ts) تستعمل fetch بحق عند التشغيل — أما
+//       node:fs فمحظور عليها حرفياً منذ STAGE 06 · PHASE 02 (L14: bytes-only —
+//       PATH_FORBIDDEN عند استلام مسار؛ التثبيت adapters-bytes-only-law أدناه) —
+//       فبرهانها سلوكي: خنق globalThis.fetch برمي ZERO-NETWORK قبل أي استيراد؛
+//       ثم استيراد ديناميكي وبناء تحت الخنق.
 //   (3) حدود الاستيراد الساكنة (حسم 09-18): لا ملف خارج cleaningInpaint.ts
 //       يستورد inpaintingAdapters — كنس لكل .ts تحت src/ تكرارياً.
 // ومع خطّاف إصدار sharp/libvips (نمط P08) وختمَي الإصدار.
@@ -100,12 +102,16 @@ describe('تجميد استيرادات سجل القدرات (المصنِّف�
   });
 });
 
-// ---------- المهايئات: الاستثناء الموثق (لا قانون نصياً صفر-شبكة) ----------
-describe('مهايئ الترميم: الاستثناء الموثق بدل القانون النصي', () => {
-  it('adapters-declared-exception: يستورد node:fs/promises ويوثّق fetchImpl القابل للحقن — القراءة الدفاعية من path استثناء معلن (قانون 1 في رأس الملف)', () => {
+// ---------- المهايئات: القانون الموثق بعد إغلاق الاستثناء (STAGE 06 · PHASE 02) ----------
+describe('مهايئ الترميم: bytes-only بعد إغلاق استثناء path (L14/FR-T6-005)', () => {
+  it('adapters-bytes-only-law: لا استيراد node:fs/promises إطلاقاً — المسار مرفوض PATH_FORBIDDEN وfetchImpl القابل للحقن يبقى موثقاً (قانون 1 في رأس الملف)', () => {
+    // STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002): الاستثناء الموثق القديم
+    // («القراءة الدفاعية من path») أُغلق حرفياً بالقانون المجمد L14 — المهايئ
+    // يستقبل بايتات فقط. التثبيت انقلب: غياب fs إلزامي وحضور PATH_FORBIDDEN إلزامي.
     // لا نطبق قانون صفر-شبكة نصياً هنا: المهايئ يستعمل الشبكة بحق عند التشغيل.
     // البرهان السلوكي يسكن مجموعة «خنق الشبكة» أدناه.
-    expect(ADAPTERS_SRC.includes("from 'node:fs/promises'")).toBe(true);
+    expect(ADAPTERS_SRC.includes("from 'node:fs/promises'")).toBe(false);
+    expect(ADAPTERS_SRC.includes('PATH_FORBIDDEN')).toBe(true);
     expect(ADAPTERS_SRC.includes('fetchImpl')).toBe(true);
   });
 });

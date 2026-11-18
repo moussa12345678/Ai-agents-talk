@@ -387,7 +387,7 @@ describe('التكامل والأداء (تنشط مع هبوط توصيل CP0)'
       const { db } = ctx.projects.openProject(meta.id);
       const pageId = ctx.projects.listPages(db, chapterId)[0]!.id;
       ctx.projects.upsertRegion(db, { id: 'r-fx', pageId, type: 'dialogue', bbox: { x: 40, y: 40, w: 300, h: 120 }, polygon: null,
-        direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar', bubbleId: null, confidence: 0.9, locked: true, editStatus: 'new', procStatus: 'pending' });
+        direction: 'rtl', script: 'arabic', orientation: 'horizontal', language: 'ar', bubbleId: null, confidence: 0.9, locked: false, editStatus: 'new', procStatus: 'pending' }); // (فازة 05 · تحريك أرضية موثق): كان locked:true عرضياً — فلتر AutoFit للأقفال (مصفوفة الممنوع مطلقاً) يتخطى المقفل فتخبو تحذيرات خيط الفيض هذه؛ القفل ليس موضوع هذه الاختبارات
       ctx.projects.upsertLayer(db, { id: 'l-fx', pageId, kind: 'text', name: 'طبقة fx', order: 3, visible: true, opacity: 1, origin: 'user', bbox: null });
       ctx.projects.upsertTextBlock(db, {
         id: 'tb-fx', layerId: 'l-fx', regionId: 'r-fx', text: 'ظل فاسد',

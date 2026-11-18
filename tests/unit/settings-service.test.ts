@@ -52,12 +52,14 @@ import { makeContext, makeProjectWithPages, NASKH } from '../helpers/context';
 
 const FONTS = join(process.cwd(), 'resources', 'fonts');
 
-/** DEFAULTS حرفياً (settingsService.ts:5-14 بعد S06) — مصدر الحقيقة للحالة ① */
+/** DEFAULTS حرفياً (const DEFAULTS في settingsService — مرساة رمزية لا نطاق
+ *  أسطر ينجرق بإضافات الفازات) — مصدر الحقيقة للحالة ① */
 const ALL_DEFAULTS = {
   locale: 'ar',
-  autonomy: 'manual',
+  autonomy: 'L0',
   budgetUsd: null,
   maxRequestsPerRun: null,
+    chapterBudgetUsd: null, // STAGE 06 · PHASE 06 (FR-T6-016): سقف الفصل — أرضية تتحرك بقانون موثق
   defaultMode: 'editing',
   devMockProvider: true,
   digitPolicy: 'preserve',
@@ -107,7 +109,15 @@ describe('SettingsService — قاعدة الإعدادات (app_settings KV)', 
     const got = new SettingsService(ctx.appDb).get();
     expect(got.locale).toBe('en'); // الصف القديم محترم — لا دهس
     expect(got.digitPolicy).toBe('preserve'); // مكمَّل من DEFAULTS (دمج get :30)
-    expect(got.autonomy).toBe('manual'); // بقية الافتراضات كذلك
+    // STAGE 06 · PHASE 05 (FR-T6-015): الافتراضي L0 — وبقية الافتراضات كذلك؛
+    // والقيمة القديمة المخزنة تُطبَّع هبوطاً على حد القراءة (تطبيع موحد)
+    expect(got.autonomy).toBe('L0');
+    ctx.appDb
+      .prepare(`INSERT INTO app_settings (key, value) VALUES ('autonomy', ?) ON CONFLICT(key) DO UPDATE SET value = ?`)
+      .run(JSON.stringify('manual'), JSON.stringify('manual'));
+    expect(new SettingsService(ctx.appDb).get().autonomy).toBe('L0'); // 'manual' القديمة → L0
+    ctx.appDb.prepare(`UPDATE app_settings SET value = ? WHERE key = 'autonomy'`).run(JSON.stringify('full-auto'));
+    expect(new SettingsService(ctx.appDb).get().autonomy).toBe('L3'); // 'full-auto' القديمة → L3
   });
 });
 

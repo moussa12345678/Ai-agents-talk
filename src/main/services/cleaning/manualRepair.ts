@@ -29,6 +29,7 @@
 //     المحرك تقليدي صرف فوق أفعال P08 المجمدة حصراً (15-4).
 
 import type Database from 'better-sqlite3';
+import { enqueueCleanupReviewQueueItem } from './cleanupStore';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -701,6 +702,8 @@ export async function runManualRepair(
     // الترقية (15-6): recordCleanupReview يتطلب REVIEW_REQUIRED قبل القبول —
     // المحرك يرقّي فور هبوط المصنوع (لا قبول تلقائي أبداً).
     setCleanupJobStatus(db, jobId, 'REVIEW_REQUIRED');
+    // STAGE 06 · PHASE 08 (FR-T6-012): هبوط REVIEW_REQUIRED ⇒ بند طابور موحد
+    enqueueCleanupReviewQueueItem(db, jobId, artifact.id, 'مصنوع إصلاح يدوي بانتظار مراجعتك (قبول/رفض)');
 
     log?.('manual-repair candidate', { jobId, opsApplied, affectedPx, artifactId: artifact.id });
     return {

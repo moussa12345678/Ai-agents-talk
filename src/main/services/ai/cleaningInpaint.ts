@@ -12,11 +12,11 @@
 //      قابل للفوترة قد يكون أُنشئ لدى المزود قبل انقطاعنا).
 //  (5) محاولة واحدة أبداً — لا إعادة تلقائية على مهلة نداء قابل للفوترة (بروتوكول
 //      التحقق §3)؛ الإعادة الصريحة عمل المستخدم (FR-T5-011).
-//  (6) الاحتواء: كل قراءة ملف عبر isPathInside(projectRoot, path) — S5-002/PL3-067.
-//  (7) المهايئ يتسلم بايتات فقط — كل I/O واحتواؤه هنا.
+//  (6) الاحتواء: كل قراءة ملف عبر القارئ المحتوى الواحد readImageRefContained
+//      (isPathInside+realpath) — S5-002/PL3-067 · موحّد STAGE 06/P02 (L14).
+//  (7) المهايئ يتسلم بايتات فقط — كل I/O واحتواؤه هنا (PATH_FORBIDDEN عند المهايئ).
 // ============================================================================
 
-import { readFile } from 'node:fs/promises';
 import type {
   CleaningInpaintRequest,
   CleaningInpaintResult,
@@ -30,7 +30,9 @@ import { AiError, redact } from './errors';
 import type { UsageStore } from './gateway';
 import { KIND_LABELS } from './providerRegistry';
 import type { ProviderRegistry } from './providerRegistry';
-import { isPathInside } from '../security/containment';
+// STAGE 06 · PHASE 02 (FR-T6-005 · L14): القارئ المحتوى الواحد لكل قراءة AI-bound —
+// توحيد readContained الخاصة هنا داخل readImageRefContained (نفس الرسائل حرفياً).
+import { readImageRefContained } from './containedImage';
 
 export const CLEANING_INPAINT_VERSION = 'cleaning-inpaint:v1';
 
@@ -125,24 +127,6 @@ function classifyCallFailure(e: unknown, providerId: string): AiError {
     return new AiError('AI_CANCELLED', 'cancelled', false, providerId);
   }
   return new AiError('AI_NETWORK', redact(msg), true, providerId);
-}
-
-/**
- * قراءة محتواة (القانون 6): كل بايتات تُقرأ من القرص يجب أن تكون داخل جذر
- * المشروع — isPathInside يحل symlinks عبر realpath (PL3-177/PL3-067).
- */
-async function readContained(projectRoot: string, path: string | undefined): Promise<Uint8Array> {
-  if (!path) {
-    throw new AiError('AI_PROVIDER_ERROR', 'BYTES_OR_PATH_REQUIRED:لا data ولا مسار — عقد الصورة/القناع مكسور', false);
-  }
-  if (!isPathInside(projectRoot, path)) {
-    throw new AiError('AI_PROVIDER_ERROR', 'EGRESS_CONTAINMENT:المسار خارج جذر المشروع', false);
-  }
-  try {
-    return new Uint8Array(await readFile(path));
-  } catch (e) {
-    throw new AiError('AI_PROVIDER_ERROR', `FILE_READ_FAILED:${String((e as Error)?.message ?? e).slice(0, 120)}`, false);
-  }
 }
 
 // ---- تسجيل أنواع المهايئات في السجل (idempotent على مستوى الوحدة) ----
@@ -279,14 +263,16 @@ async function executeCleaningInpaint(
     }
   }
 
-  // (و) الاحتواء والبايتات (القانون 6/7): data تُمرر كما هي؛ المسار يُقرأ عبر
-  //     isPathInside حصراً — ثم يُبنى طلب مُطبَّع يحمل بايتات فقط للمهايئ.
-  const imageBytes = req.image.data ?? (await readContained(opts.projectRoot, req.image.path));
-  const maskBytes = req.mask.rasterPng.data ?? (await readContained(opts.projectRoot, req.mask.rasterPng.path));
+  // (و) الاحتواء والبايتات (القانون 6/7 · موحّد STAGE 06/P02 — L14/FR-T6-005):
+  //     data تُمرر كما هي؛ المسار يُقرأ عبر القارئ المحتوى الواحد readImageRefContained
+  //     (isPathInside + realpath + تطبيع النسبي ضد الجذر) — ثم يُبنى طلب مُطبَّع
+  //     يحمل بايتات فقط للمهايئ (PATH_FORBIDDEN هناك — اتحاد مغلق لكل المهايئات).
+  const imageRef = await readImageRefContained(opts.projectRoot, req.image);
+  const maskRef = await readImageRefContained(opts.projectRoot, req.mask.rasterPng);
   const normalizedReq: CleaningInpaintRequest = {
     ...req,
-    image: { data: imageBytes, mimeType: req.image.mimeType ?? 'image/png' },
-    mask: { ...req.mask, rasterPng: { data: maskBytes, mimeType: 'image/png' } },
+    image: { data: imageRef.data, mimeType: imageRef.mimeType },
+    mask: { ...req.mask, rasterPng: { data: maskRef.data, mimeType: 'image/png' } },
   };
 
   // (ز) الدفتر قبل الإرسال (القانون 4): صف pending يُكتب قبل النداء — كل رفض

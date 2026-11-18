@@ -4,9 +4,10 @@
 // replicate-flux-fill / clipdrop-clean). قوانين مجمدة لهذا الملف:
 //
 //  1. بايتات تدخل وبايتات تخرج حصراً — المهايئ لا يفتح ملفاً ولا يملك احتواءً؛
-//     المنسّق (cleaningInpaint) يملك كل I/O + isPathInside. القراءة الدفاعية من
-//     path (node:fs/promises) استثناء موثق: عقد ImageRef يسمح بمسار فقط،
-//     والمنسّق يضمن data دائماً قبل النداء — بلا فحص احتواء هنا عمداً.
+//     المنسّق (cleaningInpaint) يملك كل I/O + isPathInside. STAGE 06 · PHASE 02
+//     (FR-T6-005 · L14 · S5-002): فرع قراءة path أُغلق نهائياً — المهايئ يستقبل
+//     بايتات فقط ويرفض المسار صوتاً عالياً (PATH_FORBIDDEN)؛ القراءة المحتواة
+//     مسؤولية المتصل عبر readImageRefContained الواحد.
 //  2. fetchImpl قابل للحقن للاختبارات (قاعدة المشروع §20/صف 33): كل نتيجة عبر
 //     مزود وهمي/مزيف تُوسم ولا تُستشهد كنجاح مزود حقيقي أبداً.
 //  3. طلب شبكي واحد لكل نداء inpaint — لا دفعات. الخطة المقطّعة KŌMA تُرفض
@@ -22,7 +23,6 @@
 //     بأبعاد تخالف الخطة (S5-008: لا ثقة صامتة بأبعاد نسخة «النظيف»).
 // ============================================================================
 
-import { readFile } from 'node:fs/promises';
 import type {
   CleaningInpaintRequest,
   CleaningInpaintResult,
@@ -108,21 +108,22 @@ async function loadSharp(): Promise<SharpModule> {
   return sharpModulePromise;
 }
 
-// ---- أدوات بايتات دفاعية (المنسّق يضمن data؛ path استثناء موثق بلا احتواء هنا) ----
+// ---- أدوات بايتات دفاعية (المنسّق يضمن data دائماً — cleaningInpaint يطبّع قبل النداء) ----
+// STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002): المسار ممنوع على المهايئ —
+// PATH_FORBIDDEN حتى لو رافقه data (عقد مكسور بذاته). القراءة المحتواة عند المتصل.
+// (الاسم تاريخي من عهد «القراءة الدفاعية» — الوظيفة الآن: استخراج بايتات-فقط من
+// المرجع. اختلاف صيغة الرسالة عن openaiCompat/mock مقصود: مميّز ${what} يفصل
+// IMAGE/MASK في تشخيص العقد المكسور — البادئة الموحدة PATH_FORBIDDEN هي العقد.)
 
 async function readBytesDefensive(
   ref: { data?: Uint8Array; path?: string },
   what: 'IMAGE' | 'MASK',
   providerId: string,
 ): Promise<Uint8Array> {
-  if (ref.data) return ref.data;
-  if (ref.path) {
-    try {
-      return new Uint8Array(await readFile(ref.path));
-    } catch (e) {
-      throw new AiError('AI_PROVIDER_ERROR', `${what}_READ_FAILED:${String((e as Error)?.message ?? e).slice(0, 120)}`, false, providerId);
-    }
+  if (ref.path != null) {
+    throw new AiError('AI_PROVIDER_ERROR', `PATH_FORBIDDEN:${what} — المهايئ يستقبل بايتات فقط (L14/FR-T6-005)`, false, providerId);
   }
+  if (ref.data) return ref.data;
   throw new AiError('AI_PROVIDER_ERROR', `${what}_BYTES_MISSING:لا data ولا path — عقد المرجع مكسور`, false, providerId);
 }
 
@@ -494,7 +495,9 @@ export function createInpaintingAdapterForKind(
   const spec = specOpt;
   const policy = PROVIDER_DIMS_POLICIES[mapping.family];
   const isReplicate = mapping.family === 'replicate-lama' || mapping.family === 'replicate-flux-fill';
-  const doFetch: typeof fetch = opts.fetchImpl ?? globalThis.fetch.bind(globalThis);
+  // STAGE 06 · P02 (V02-2/م4): الالتقاط مؤجّل إلى وقت النداء — أي استبدال fetch في
+  // الاختبارات بعد إنشاء المهايئ يُلتقط (كان الالتقاط وقت المصنع يهرب من الخناق)
+  const doFetch: typeof fetch = opts.fetchImpl ?? ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
 
   async function inpaint(req: CleaningInpaintRequest, ctx: ProviderCallContext): Promise<CleaningInpaintResult> {
     // (a) بوابة المفتاح — قبل أي عمل
@@ -503,7 +506,8 @@ export function createInpaintingAdapterForKind(
 
     const sharp = (await loadSharp()).default;
 
-    // (b) بايتات الصورة: المنسّق يضمن data؛ القراءة من path دفاعية بلا احتواء (قانون 1)
+    // (b) بايتات الصورة: المنسّق يضمن data (cleaningInpaint يطبّع قبل النداء)؛
+    //     المسار ممنوع على المهايئ — PATH_FORBIDDEN (L14/FR-T6-005)
     const imageBytes0 = await readBytesDefensive(req.image, 'IMAGE', cfg.id);
 
     // (c) ميتاداتا sharp: الأبعاد تطابق مرساة القناع والصيغة موثقة للمزود
@@ -805,6 +809,9 @@ export function createMockCleaningAdapter(cfg: { id: string }): InpaintingAdapte
       // لا شبكة أبداً ولا مفتاح ولا ميزانية — فك الأبعاد فقط ثم إعادة البايتات كما دخلت
       const sharp = (await loadSharp()).default;
       const bytes = await readBytesDefensive(req.image, 'IMAGE', cfg.id);
+      // STAGE 06 · P02 (V02-1/م2): تناظر الدفاع العمقي — القناع يخضع لنفس بوابة
+      // bytes-only (المهايئات الحقيقية تفحص الاثنين عند :511/:540)
+      void (await readBytesDefensive(req.mask.rasterPng, 'MASK', cfg.id));
       let w: number | undefined;
       let h: number | undefined;
       try {

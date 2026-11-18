@@ -30,7 +30,7 @@ import type {
   JobRecord,
   FontProfile,
 } from '@shared/domain/types';
-import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
+import { DEFAULT_TEXT_STYLE, AUTONOMY_LEVELS, normalizeAutonomyLevel } from '@shared/domain/types';
 import { openProjectDb, jsonParse, newId } from '../../db/database';
 import { PROJECT_SCHEMA } from '../../db/schema';
 // P19 (قائمة مراجعة المحرر): سجل الحدث كما يقرؤه المحرر عبر jobs:events.
@@ -71,7 +71,10 @@ export class ProjectService {
       mode: r.mode as WorkMode,
       sourceLang: r.source_lang,
       targetLang: 'ar',
-      autonomy: r.autonomy as AutonomyLevel,
+      // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): التطبيع على حد القراءة —
+      // القواعد القديمة تحمل manual/ai-assisted/full-auto فتُسقط على L0/L1/L3؛
+      // المخزن يُكتب دائماً بالاتحاد الجديد عبر setAutonomy/الإنشاء.
+      autonomy: normalizeAutonomyLevel(r.autonomy),
       revision: r.revision,
     }));
   }
@@ -81,12 +84,17 @@ export class ProjectService {
     const dir = join(this.projectsRoot, id);
     for (const sub of ['originals', 'work', 'backups']) mkdirSync(join(dir, sub), { recursive: true });
     const now = new Date().toISOString();
+    // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): مصدر الحقيقة الوحيد للمستوى هو
+    // صف المشروع — المشاريع الجديدة ترث الافتراضي من إعدادات التطبيق (مفتاح
+    // autonomy في app_settings بنفس قاعدة appDb؛ قيمة قديمة/مجهولة تُطبَّع
+    // هبوطاً إلى L0). كان الإنشاء يصلّب 'manual' بلا أي مستهلك.
+    const defaultLevel = this.defaultAutonomy();
     this.appDb
       .prepare(
         `INSERT INTO project_index (id, name, dir_path, mode, autonomy, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'manual', ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, name, dir, mode, now, now);
+      .run(id, name, dir, mode, defaultLevel, now, now);
     const db = openProjectDb(join(dir, 'zenith.db'), SCHEMA);
     db.prepare(`INSERT INTO project_state (key, value) VALUES ('meta', ?)`).run(
       JSON.stringify({ name, mode }),
@@ -94,6 +102,38 @@ export class ProjectService {
     db.close();
     this.writeSnapshot(dir, { revision: 0, savedAt: now });
     return this.getMeta(id)!;
+  }
+
+  /** STAGE 06 · PHASE 05 (FR-T6-015): الافتراضي للمشاريع الجديدة — من مفتاح
+   *  autonomy في app_settings (نفس قاعدة appDb؛ الصف قد لا يوجد بعد فيُرفض
+   *  إلى L0). القيمة القديمة تُطبَّع بنفس خريطة التطبيع الموحدة. */
+  private defaultAutonomy(): AutonomyLevel {
+    try {
+      const row = this.appDb.prepare(`SELECT value FROM app_settings WHERE key = 'autonomy'`).get() as
+        | { value: string }
+        | undefined;
+      if (!row) return 'L0';
+      try {
+        return normalizeAutonomyLevel(JSON.parse(row.value));
+      } catch {
+        return 'L0';
+      }
+    } catch {
+      return 'L0';
+    }
+  }
+
+  /** STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): كاتب المستوى الوحيد — قائمة سماح
+   *  بالاتحاد المجمد (كل قيمة خارج الاتحاد تُرفض مصنّفة قبل أي كتابة)؛ لا
+   *  يلمس updated_at (تغيير سياسة لا محتوى — قائمة المشاريع لا تُعاد ترتيبها
+   *  بتغيير المستوى، بنمط setMode عند مستوى المشروع). */
+  setAutonomy(projectId: string, level: AutonomyLevel): ProjectMeta {
+    if (!(AUTONOMY_LEVELS as readonly string[]).includes(level)) {
+      throw new Error(`BAD_AUTONOMY_LEVEL:${String(level)}`);
+    }
+    const res = this.appDb.prepare(`UPDATE project_index SET autonomy = ? WHERE id = ?`).run(level, projectId);
+    if (res.changes === 0) throw new Error(`PROJECT_NOT_FOUND:${projectId}`);
+    return this.getMeta(projectId)!;
   }
 
   getMeta(id: string): ProjectMeta | null {
@@ -609,7 +649,11 @@ export class ProjectService {
        VALUES (@id, @chapterId, @pageIds, @pipeline, @mode, @status, @steps, @currentStep,
          @currentPageId, @progress, @error, @startedAt, @endedAt)
        ON CONFLICT(id) DO UPDATE SET status=@status, steps=@steps, current_step=@currentStep,
-         current_page_id=@currentPageId, progress=@progress, error=@error, ended_at=@endedAt`,
+         current_page_id=@currentPageId, progress=@progress, error=@error,
+         -- (W4-A/V-1): started_at=COALESCE — الإدراج المبكر للفازة 03 (سلامة FK لحدث
+         -- warn) يسبق ضبط startedAt؛ بدون هذا السطر تبقى مهام الاستئناف/no-op بNULL
+         -- في قاعدة البيانات (تّهبط لذيل listJobs وتغادر نافذة الـ100)
+         started_at=COALESCE(jobs.started_at, @startedAt), ended_at=@endedAt`,
     ).run({
       ...job,
       pageIds: JSON.stringify(job.pageIds),
@@ -628,6 +672,74 @@ export class ProjectService {
       kind,
       JSON.stringify(data),
     );
+  }
+
+  /** STAGE 06 · PHASE 03 (FR-T6-001 · عزل الصفحة): تعليم صفحة فاشلة + إدراج حدث
+   *  page-failed (السبب) في معاملة واحدة — نمط recordCleanupReview حرفياً: لا فرق
+   *  اتصالين بين تحديث الحالة وإدراج الحدث (الثلمة التي رصدها تحليل الفازة).
+   *  علامة 'failed' على pages.status ليست محطة محتوى بل خرج قابل للإصلاح: إعادة
+   *  التشغيل تعيد معالجة الصفحة (تخطي الاستئناف يشمل 'exported' حصراً).
+   *  (V03-5/m5): الحدث يحمل الحالة السابقة للصفحة — مرآة job-interrupted (L8:
+   *  قابلية اشتقاق حالة المحتوى قبل الفشل من السجل وحده). */
+  markPageFailed(db: Database.Database, jobId: string, pageId: string, step: string, error: string): void {
+    const tx = db.transaction(() => {
+      const previous = db.prepare(`SELECT status AS s FROM pages WHERE id = ?`).get(pageId) as
+        | { s: string }
+        | undefined;
+      db.prepare(`UPDATE pages SET status = 'failed' WHERE id = ?`).run(pageId);
+      db.prepare(`INSERT INTO job_events (id, job_id, ts, kind, data) VALUES (?, ?, ?, 'page-failed', ?)`).run(
+        newId('ev'),
+        jobId,
+        Date.now(),
+        JSON.stringify({ step, pageId, error, previousPageStatus: previous?.s ?? 'unknown' }),
+      );
+    });
+    tx();
+  }
+
+  /** STAGE 06 · PHASE 03 (FR-T6-002 · S6-J): المسح الإقلاعي — كل مهمة حية متقادمة
+   *  من جلسة منهارة (queued/running/paused/awaiting-user — كل الحالات الحية؛
+   *  التجميد نصّ على running/paused والتوسيع الموثّق يشمل أختيهما الحيتين) تُعلَّم
+   *  interrupted مع حدث job-interrupted يحمل الحالة السابقة (L8: سجل حتمي).
+   *  fail-soft: فشل فتح مشروع واحد لا يمنع مسح البقية ولا يُسقط الإقلاع.
+   *  يعيد العدد الكلي للصفوف المعلَّمة (شاهد الاختبار). لا يمر عبر listJobs —
+   *  سقفه 100 صف (سقف listJobs في هذا الملف)؛ SQL مباشر بلا سقف. */
+  sweepInterruptedJobs(): number {
+    let swept = 0;
+    for (const meta of this.listProjects()) {
+      let db: Database.Database | null = null;
+      try {
+        db = openProjectDb(join(meta.dirPath, 'zenith.db'), SCHEMA);
+        const conn = db; // التثبيت لنشر التضييق داخل إغلاق المعاملة
+        const stale = conn
+          .prepare(`SELECT id, status FROM jobs WHERE status IN ('queued','running','paused','awaiting-user')`)
+          .all() as { id: string; status: string }[];
+        if (stale.length === 0) continue;
+        const tx = conn.transaction(() => {
+          for (const row of stale) {
+            conn.prepare(`UPDATE jobs SET status = 'interrupted', error = 'INTERRUPTED: stale live job swept at boot', ended_at = ? WHERE id = ?`).run(
+              new Date().toISOString(),
+              row.id,
+            );
+            conn.prepare(`INSERT INTO job_events (id, job_id, ts, kind, data) VALUES (?, ?, ?, 'job-interrupted', ?)`).run(
+              newId('ev'),
+              row.id,
+              Date.now(),
+              JSON.stringify({ reason: 'boot-sweep', previousStatus: row.status }),
+            );
+          }
+        });
+        tx();
+        swept += stale.length;
+      } catch (err) {
+        // (V03-5/m2) مرئية التشخيص: فشل مسح مشروع لا يمنع البقية ولا الإقلاع،
+        // لكنه لا يختفي بصمت — الصفوف المتقادمة ستبقى حية بلا مسح
+        console.warn('[sweepInterruptedJobs] project sweep failed:', meta.id, err);
+      } finally {
+        db?.close();
+      }
+    }
+    return swept;
   }
 
   listJobs(projectId: string): JobRecord[] {

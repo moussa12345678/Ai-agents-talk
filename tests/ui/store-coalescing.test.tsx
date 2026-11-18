@@ -9,12 +9,12 @@ import type { TextStyle, TextBlock, Layer, Page, ProjectMeta } from '@shared/dom
 
 describe('P16-CP1 — F02-a: نافذة الانهيار ≤500ms + خمول 500ms (schedulePersist max-wait)', () => {
   const settings = {
-    locale: 'ar' as const, autonomy: 'manual' as const, budgetUsd: null, maxRequestsPerRun: null,
+    locale: 'ar' as const, autonomy: 'L0' as const, budgetUsd: null, maxRequestsPerRun: null,
     defaultMode: 'editing' as const, devMockProvider: true, digitPolicy: 'preserve' as const,
   };
   const pageUpdateCalls: { pageId: unknown; patch: unknown }[] = [];
   const historyPushCalls: Record<string, unknown>[] = [];
-  const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع CP1', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 };
+  const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع CP1', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 };
   const PAGES: Page[] = [
     { id: 'pg1', chapterId: 'ch1', order: 0, fileName: 'p001.png', originalPath: '/tmp/p1/pages/p001.png', width: 1200, height: 1800, hash: 'h', mode: 'editing', status: 'imported' },
   ];

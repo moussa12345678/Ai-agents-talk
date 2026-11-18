@@ -2,7 +2,28 @@
 // قواعد: كل كيان نصي يحمل direction/script · النص الأصلي منفصل عن المترجم · غياب الترجمة لا يبطل المشروع.
 
 export type WorkMode = 'editing' | 'translation';
-export type AutonomyLevel = 'full-auto' | 'ai-assisted' | 'manual';
+// STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): مستويات الاستقلالية السلوكية الخمسة
+// المجمدة — كانت القيمة القديمة ('full-auto'|'ai-assisted'|'manual') مخزّنة في
+// ثلاثة مواضع ومنفَّذة في صفر (S6-N). الاتحاد الجديد هو عقد السلوك الوحيد:
+//   L0 اقتراح-فقط (صفر تنفيذ/صفر بوابة) · L1 تأكيد-لفعل · L2 تأكيد-لصفحة
+//   (الحلقات الصفحية تؤكد كل صفحة؛ الأفعال غير الحلقية تؤكد مرة) ·
+//   L3 فصل-ذاتي-بطابور (البنود تُعرض في الملاحظة) · L4 صامت (الطابور مؤجل
+//   لا متجاوز — البنود تُسجَّل في الطابور بلا تعداد تفاعلي).
+// القبول يبقى بشرياً في كل المستويات (قانون L5) — لا مستوى يرقّي ناتجاً أبداً.
+export type AutonomyLevel = 'L0' | 'L1' | 'L2' | 'L3' | 'L4';
+
+/** STAGE 06 · PHASE 05 (FR-T6-015): تطبيع قيمة الاستقلالية على كل حد قراءة —
+ * القيم القديمة (full-auto/ai-assisted/manual) تُخزَّن في قواعد موجودة فتُسقط
+ * على أقرب مستوى مجمد (manual→L0 · ai-assisted→L1 · full-auto→L3)؛ كل قيمة
+ * أخرى (بما فيها المفقودة) تسقط على L0 — الفشل إلى التحفظ لا إلى التصعيد. */
+export function normalizeAutonomyLevel(v: unknown): AutonomyLevel {
+  if (v === 'L0' || v === 'L1' || v === 'L2' || v === 'L3' || v === 'L4') return v;
+  if (v === 'full-auto') return 'L3';
+  if (v === 'ai-assisted') return 'L1';
+  return 'L0'; // 'manual' وكل مجهول — الأشد تحفظاً
+}
+
+export const AUTONOMY_LEVELS: readonly AutonomyLevel[] = ['L0', 'L1', 'L2', 'L3', 'L4'] as const;
 export type Actor = 'user' | 'agent';
 
 export type RegionType =
@@ -56,7 +77,10 @@ export interface Page {
   height: number;
   hash: string;
   mode: WorkMode | null;
-  status: 'imported' | 'edited' | 'typeset' | 'exported';
+  // STAGE 06 · PHASE 03 (FR-T6-001): 'failed' — صفحة فشلت داخل تشغيلة (سببها في
+  // job_events بحدث page-failed)؛ ليست محطة محتوى بل علامة خرج قابلة للإصلاح:
+  // إعادة التشغيل تعيد معالجتها (تخطي الاستئناف يشمل 'exported' حصراً)
+  status: 'imported' | 'edited' | 'typeset' | 'exported' | 'failed';
 }
 
 export interface TextRegion {
@@ -225,8 +249,14 @@ export type JobStatus =
   | 'paused'
   | 'awaiting-user'
   | 'completed'
+  // STAGE 06 · PHASE 03 (FR-T6-001): الفصل انتهى مساره والصفحات السليمة أُنجزت —
+  // مع صفحات فاشلة موثقة بحدث page-failed لكل منها
+  | 'completed-with-failures'
   | 'failed'
   | 'cancelled'
+  // STAGE 06 · PHASE 03 (FR-T6-002): مسح إقلاعي — مهمة حية متقادمة من جلسة منهارة
+  // (queued/running/paused/awaiting-user) عُلّمت interrupted مع حدث job-interrupted
+  | 'interrupted'
   | 'stopped';
 
 export type PipelineKind = 'editing' | 'translation';
@@ -244,7 +274,10 @@ export type StepId =
 
 export interface StepState {
   id: StepId;
-  status: 'pending' | 'running' | 'done' | 'skipped' | 'failed' | 'awaiting-user';
+  // STAGE 06 · PHASE 03 (FR-T6-001): 'done-with-failures' — الخطوة أكملت دورتها
+  // مع عزل صفحات فاشلة داخلها (بقية الصفحات نجحت)؛ الصفحات الفاشلة في
+  // failedPages تستبعد من الخطوات اللاحقة بالتهيئة نفسها
+  status: 'pending' | 'running' | 'done' | 'done-with-failures' | 'skipped' | 'failed' | 'awaiting-user';
   retries: number;
   error: string | null;
   providerId: string | null;
@@ -279,12 +312,16 @@ export interface JobEvent {
     | 'step-failed'
     | 'page-started'
     | 'page-done'
+    // STAGE 06 · PHASE 03 (FR-T6-001): عزل الصفحة — سبب الفشل لكل صفحة على حدة
+    | 'page-failed'
     | 'progress'
     | 'job-paused'
     | 'job-resumed'
     | 'job-cancelled'
     | 'job-failed'
     | 'job-completed'
+    // STAGE 06 · PHASE 03 (FR-T6-002): المسح الإقلاعي — توثيق تعليم المتقادم
+    | 'job-interrupted'
     | 'warn';
   data: Record<string, unknown>;
 }
@@ -327,7 +364,25 @@ export interface AgentState {
   reviewQueue: { pageId: string; reason: string }[];
   running: boolean;
   paused: boolean;
+  /** STAGE 06 · PHASE 05 (FR-T6-015 · L9): مرآة عرض فقط لمستوى استقلالية
+   *  المشروع عند آخر لقطة — مصدر الحقيقة الوحيد project_index.autonomy
+   *  (يُقرأ لقطة واحدة عند بدء كل تشغيل — ممنوع إعادة قراءته صفحة-بصفحة).
+   *  لا يقرأه أي مسار سلوكي. */
   autonomy: AutonomyLevel;
+  /** STAGE 06 · PHASE 04 (FR-T6-003 · S6-A): مهمة التشغيل الحية — يُبث لحظة
+   *  إنشاء سجل المهمة (قبل أي خطوة) لا بعد اكتمالها؛ بوابة stop/pause/resume
+   *  الفعالة أثناء التشغيل. قيمته الحية يملؤها hook onJobId (PipelineRunHooks)
+   *  ويعود null عند السكون/الانتهاء/الإلغاء. */
+  currentJobId: string | null;
+  /** STAGE 06 · PHASE 05 (FR-T6-015 · L1): فعل موقوف بانتظار تأكيد بشري صريح
+   *  — مستوى L1 (وL2 للأفعال غير الحلقية) يخزّن الأمر هنا ولا ينفّذه إلا
+   *  عبر approve()؛ خلية «بانتظار تأكيدك» في اللوحة تقرأه. */
+  pendingApproval: { command: string; intent: string; scope: string } | null;
+  /** STAGE 06 · PHASE 05 (FR-T6-015 · L2): حلقة صفحية واقفة عند بوابة تأكيد
+   *  الصفحة k من N — خلية «وافق على الصفحة» في اللوحة تقرأها؛ الحلقة لا
+   *  تلتقط الصفحة إلا بعد approve() (أو تُلغى بالإجهاض). */
+  // (W17-F/ع2) هوية صاحب البوابة — بطاقة التأكيد فوق مشروع معروف حصراً
+  awaitingPageConfirm: { projectId: string; pageId: string; index: number; total: number } | null;
 }
 
 /** أنواع علم مراجعة الفقاعة (PHASE 13 — C05/E05): توحّد دلالة الفشل عبر
@@ -337,7 +392,7 @@ export interface AgentState {
 // P15 (C01-9 · B04-ج): العضو السادس — توفو CJK بلا خط يغطيه (قناة الوكيل كانت
 // صامتة تماماً لres.tofu — B04: \.tofu لا يقابل zenithAgent إطلاقاً — وهي أخطر
 // موضع لأن P15 نفسه يرفع احتمال CJK). الأعضاء الخمسة القائمة بلا تحريك (اختبارات
-// agent.test.ts:352-355 تثبت 4 منها حرفياً).
+// اختبارات bubble-fit في agent.test.ts تثبت 3 منها حرفياً: FLOOR_REACHED/OVERFLOW_GEO/CJK_FONT_MISSING — وSHAPE_INVALID بعنوان اختبارها).
 export type BubbleFlagCode = 'OVERFLOW_GEO' | 'OVERFLOW_INK' | 'FLOOR_REACHED' | 'SHAPE_INVALID' | 'EFFECTS_INVALID' | 'CJK_FONT_MISSING';
 
 export interface AgentDecision {
@@ -347,6 +402,10 @@ export interface AgentDecision {
   intent: string;
   scope: 'region' | 'page' | 'chapter' | 'project';
   accepted: boolean;
+  /** STAGE 06 · PHASE 05 (FR-T6-015): مستوى الاستقلالية الذي جرى الأمر تحته
+   *  (لقطة L9) — الصفوف القديمة قبل الهجرة v5 تحمل '' (لا مستوى مسجّلا —
+   *  أمين للتاريخ الموجود، لا يُخترع لها مستوى بأثر رجعي). */
+  level: string;
   createdAt: string;
 }
 

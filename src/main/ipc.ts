@@ -1,10 +1,13 @@
 // ipc.ts — تركيب الخدمات + تسجيل قنوات IPC (طبقة الوصل — تستورد electron عمداً) (PHASE 12)
 import { ipcMain, safeStorage, type BrowserWindow } from 'electron';
+import { enqueueReviewItem, listReviewQueue, decideReviewItem, countOpenReviewItems, getOpenReviewItem, settleReviewItem } from './services/queue/queueStore';
+import { validateQueueListRequest, validateQueueDecideRequest } from '@shared/contracts/queueChannels';
 import { join, extname } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import { IPC } from '@shared/contracts/ipc';
 import type { JobRecord } from '@shared/domain/types';
+import type { AutonomyLevel } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-9 · S07): بوابة قيمة سياسة الأرقام — الوحدة النقية (CP0 · S01).
 import { isDigitPolicy } from '@shared/domain/digits';
@@ -79,7 +82,7 @@ import { ZenithAgent } from './services/agent/zenithAgent';
 import { FontRegistry } from './services/typesetting/fontRegistry';
 // P16-E03 (FR-T4-013 · S4-005 شقه الثاني): المعالج المستخرج لقناة text:layout —
 // هابط من الحاضنة D05 (المُبرهن 57/57) بنمط engineDispatch: دالة نقية
-// قابلة للاختبار بلا إلكترون (C06-§6)؛ المحرك كخدمة عبر layout.ts:899.
+// قابلة للاختبار بلا إلكترون (C06-§6)؛ المحرك كخدمة عبر layout.ts (صنف المحرك).
 import { computeTextLayout, resolveTextBox } from './services/typesetting/computeTextLayout';
 // P17-R1 (FR-T4-014 «تكامل العرض» · قرار D3/D6/D8): المعالج المستخرج لقناة
 // fx:v1 — رندر التأثيرات بمحرك الحقيقة (renderEffectsSvg+rasterizeEffects)
@@ -91,6 +94,27 @@ import { assertExportContainment, isPathInside } from './services/security/conta
 // P15 (C01-9): AiError لبوابة قيمة سياسة الأرقام — رفض مصنَّف بصوت (S07).
 import { AiError, redact } from './services/ai/errors';
 import type { UsageRecord } from '@shared/contracts/ai';
+
+/** STAGE 06 · PHASE 04 (FR-T6-003 — الإشراف الحي): الأنواع الحية المبثوثة
+ * للرندرر عبر event:job:progress — توسيع موثق لمرشح الفازة 03 الأربعة
+ * (progress/job-completed/job-failed/job-paused): بداية المهمة وصفحاتها
+ * الجارية والمكتملة والفاشلة والاستئناف والإلغاء. (W9-F/م2): job-interrupted
+ * يُستثنى عمداً — منبعه الوحيد مسح الإقلاع sweepInterruptedJobs (كتابة DB
+ * مباشرة عند البناء قبل توصيل أي نافذة) فلا مصدر حياً له؛ يستقر في
+ * job_events للقراءة التاريخية. بقية الأنواع (step-* التفصيلية وwarn
+ * وresume-skipped…) حكراً على job_events التاريخية — المرشح مقصود لا شامل. */
+const LIVE_JOB_EVENT_KINDS = new Set([
+  'progress',
+  'job-started',
+  'job-completed',
+  'job-failed',
+  'job-paused',
+  'job-resumed',
+  'job-cancelled',
+  'page-started',
+  'page-done',
+  'page-failed',
+]);
 
 /** مخزن مفاتيح عبر safeStorage (DPAPI على Windows) — النموذج المعتمد من تدقيق KŌMA Electron (A5) */
 class SafeStorageVault implements SecretVault {
@@ -203,7 +227,15 @@ export class ZenithBackend {
         const arr = this.usageLogs.get(u.runId.split(':')[0] ?? 'adhoc') ?? [];
         arr.push(u);
         this.usageLogs.set(u.runId.split(':')[0] ?? 'adhoc', arr);
-        this.win?.webContents.send(IPC.eventUsage, u);
+        // STAGE 06 · PHASE 06 (إصلاح مركزي 1 — W2-J/م5): بث الاستخدام أفضل-جهد —
+        // نافذة مدمرة/مغلقة ترمي من webContents.send فتُفشل ردّ record كله
+        // (إدخال DB المجاور محمي أصلاً) فتتجمد تسوية حجوزات ميزانية الفصل؛
+        // نفس عقيدة الأحداث في الأنبوب: خطاف يرمي لا يقتل مساراً
+        try {
+          this.win?.webContents.send(IPC.eventUsage, u);
+        } catch {
+          /* نافذة غير جاهزة — التاريخ في القاعدة يكفي */
+        }
       },
       sum: () => ({ requests: 0, costUsd: 0, images: 0 }), // البوابة تجمع داخلياً
     });
@@ -214,7 +246,23 @@ export class ZenithBackend {
       in_tokens INTEGER, out_tokens INTEGER, images INTEGER NOT NULL DEFAULT 0,
       cost_usd REAL, created_at TEXT NOT NULL)`);
     const settings = this.settings.get();
-    this.gateway.setConfig({ budgetUsd: settings.budgetUsd, maxRequestsPerRun: settings.maxRequestsPerRun });
+    // STAGE 06 · PHASE 06 (FR-T6-016): سقف الفصل يعبر إلى البوابة مع رفيقيه —
+    // نقطة التمرير الوحيدة عند الإقلاع (نقطة إعادة التمرير: settingsSet أعلاه)
+    this.gateway.setConfig({
+      budgetUsd: settings.budgetUsd,
+      maxRequestsPerRun: settings.maxRequestsPerRun,
+      chapterBudgetUsd: settings.chapterBudgetUsd,
+    });
+
+    // STAGE 06 · PHASE 03 (FR-T6-002 · S6-J): المسح الإقلاعي — المهمات الحية
+    // المتقادمة من جلسة منهارة تُعلَّم interrupted مع حدث job-interrupted قبل أي
+    // تفاعل. fail-soft: فشل مسح مشروع لا يمنع الإقلاع أبداً (المسح داخل الخدمة
+    // أيضاً per-project fail-soft — طبقتا حماية)
+    try {
+      this.projects.sweepInterruptedJobs();
+    } catch {
+      /* أفضل جهد — الإقلاع لا يتعطل */
+    }
 
     const fontsDir = join(__dirname, '..', 'resources', 'fonts');
     this.fontsDir = fontsDir;
@@ -222,12 +270,39 @@ export class ZenithBackend {
       projects: this.projects,
       gateway: this.gateway,
       // P15 (C01-3أ · B01-7 · C01-18): قارئ الإعدادات — متاح تزامنياً عند البناء
-      // (settingsService أُنشئ عند :97) فحقن المنشئ يكفي؛ setShaper القائم (:427/:440) لا يُمس.
+      // (settingsService أُنشئ قبل بناء الخلفية) فحقن المنشئ يكفي؛ setShaper القائم في معالجي pipelineRun/agentCommand لا يُمس.
       settings: this.settings,
       shaper: null,
       fontsDir,
       onEvent: (job, kind) => {
-        if (kind === 'progress' || kind === 'job-completed' || kind === 'job-failed' || kind === 'job-paused') {
+        // STAGE 06 · PHASE 04 (FR-T6-003 — الإشراف الحي): توسيع المرشح الموثق
+        // في الفازة 03 («محصورة عمداً بهذه الأربعة؛ الإشراف الحي يوسع هذا
+        // المرشح») — القناة تدفع سجل JobRecord كاملاً والرندرر يرى: بداية
+        // المهمة وصفحتها الجارية (page-started) وإنجاز الصفحات (page-done)
+        // وعزل الفاشلة (page-failed) والاستئناف والإلغاء فور صدورها — الحدث
+        // الكامل يبقى محفوظاً في job_events للقراءة التاريخية (jobs:events)
+        // مهما توسع المرشح الحي.
+        // STAGE 06 · PHASE 07 (FR-T6-010): منتج «سقف مستنفد» — فشل مهمة أنبوب
+        // برفض ميزانية فصل يدرج بنداً واحداً مجمّداً (dedup) في طابور المشروع
+        if (kind === 'job-failed' && job.error && String(job.error).includes('CHAPTER_BUDGET_')) {
+          try {
+            const { db: qdb } = this.projects.openProject(job.projectId);
+            try {
+              enqueueReviewItem(qdb, {
+                family: 'chapter-budget',
+                regionId: job.chapterId ?? '',
+                reasonCode: String(job.error).startsWith('CHAPTER_BUDGET_REQUIRED') ? 'CHAPTER_BUDGET_REQUIRED' : 'CHAPTER_BUDGET_EXHAUSTED',
+                reason: `توقفت مهمة الأنبوب (${job.id}) عند رفض ميزانية الفصل: ${String(job.error).slice(0, 200)}`,
+              });
+              this.agent.reloadReviewQueue(job.projectId);
+            } finally {
+              qdb.close();
+            }
+          } catch {
+            /* أفضل جهد — الفشل موثق في job.error أصلاً */
+          }
+        }
+        if (LIVE_JOB_EVENT_KINDS.has(kind)) {
           this.win?.webContents.send(IPC.eventJobProgress, job);
         }
       },
@@ -278,6 +353,12 @@ export class ZenithBackend {
       if ('maxRequestsPerRun' in safe && safe.maxRequestsPerRun !== null && !Number.isFinite(Number(safe.maxRequestsPerRun))) {
         safe.maxRequestsPerRun = null;
       }
+      // STAGE 06 · PHASE 06 (FR-T6-016): سقف الفصل رقمي nullable — نفس نمط
+      // budgetUsd حرفياً (تعقيم صامت إلى null؛ الرفض الصوت محجوز لاتحادات
+      // enum المغلقة كdigitPolicy أدناه — التضارب الموثق قائم)
+      if ('chapterBudgetUsd' in safe && safe.chapterBudgetUsd !== null && !Number.isFinite(Number(safe.chapterBudgetUsd))) {
+        safe.chapterBudgetUsd = null;
+      }
       // P15 (C01-9 · B01-5 · B04-ب(2) — تعارض #7 محسوم دمجاً): بوابة قيمة سياسة
       // الأرقام — رفض صوت للرقعة كاملة (لا تطهير صامت بنمط budgetUsd أعلاه —
       // تضارب مقصود موثق: قيمة enum فاسدة «نجاح منحرف» صنف NEW-03-03). الرسالة
@@ -288,7 +369,11 @@ export class ZenithBackend {
         throw new AiError('AI_PROVIDER_ERROR', `DIGIT_POLICY_INVALID: قيمة سياسة الأرقام غير صالحة (${String(safe.digitPolicy)}) — المسموح: preserve | arabic-indic | western`, false);
       }
       const next = this.settings.set(safe);
-      this.gateway.setConfig({ budgetUsd: next.budgetUsd, maxRequestsPerRun: next.maxRequestsPerRun });
+      this.gateway.setConfig({
+        budgetUsd: next.budgetUsd,
+        maxRequestsPerRun: next.maxRequestsPerRun,
+        chapterBudgetUsd: next.chapterBudgetUsd,
+      });
       return next;
     });
 
@@ -302,6 +387,10 @@ export class ZenithBackend {
       let pages: unknown[] = [];
       for (const ch of chapters) pages = pages.concat(this.projects.listPages(db, ch.id));
       db.close();
+      // STAGE 06 · PHASE 05 (FR-T6-015 · W14-A/م3): فتح مشروع يصفّر معلقاً من
+      // مشروع آخر (يُسجل مرفوضاً في قاعدة صاحبه) — لا موافقة تُنفّذ على مشروع
+      // غير المعروض ظناً أنها له
+      this.agent.onProjectOpened(id);
       return { project: meta, chapters, pages };
     });
     ipcMain.handle(IPC.projectSave, (_e, id: string) => this.projects.saveProject(id));
@@ -313,6 +402,15 @@ export class ZenithBackend {
     });
     ipcMain.handle(IPC.projectSetMode, (_e, projectId, level, targetId, mode) => {
       this.projects.setMode(projectId, level, targetId, mode);
+    });
+    // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): كاتب مستوى الاستقلالية — الخدمة
+    // تحرس قائمة السماح (الاتحاد المجمد) وترفض مصنّفاً؛ مرآة الوكيل تُحدّث
+    // للعرض فقط (لا أثر سلوكياً — السلوك يقرأ لقطة L9 عند بدء الجولة التالية؛
+    // الجولة الجارية لا تُمس مطلقاً بقانون L9)
+    ipcMain.handle(IPC.projectSetAutonomy, (_e, projectId: string, level: AutonomyLevel) => {
+      const meta = this.projects.setAutonomy(projectId, level);
+      this.agent.setAutonomy(meta.autonomy);
+      return meta;
     });
     ipcMain.handle(IPC.chapterList, (_e, id: string) => this.projects.listChapters(id));
     // P23/PL3-001: إنشاء فصل — كان بلا قناة: مشروع جديد بلا فصول ولا طريقة لإنشائها من الواجهة
@@ -388,11 +486,11 @@ export class ZenithBackend {
     // P16-E03 (FR-T4-013 · S4-005 شقه الثاني · C06-§1.4): قناة استعلام التنضيد
     // text:layout — أول قناة تعيد هندسة المحرك للرندرر (كانت «no layout-query
     // IPC» — A04-§2). المعالج دالة نقية مستخرجة (computeTextLayout) تُختبر
-    // مباشرة بلا إلكترون؛ ensureShaper أولًا (نمط pipelineRun:446 — مثيل
+    // مباشرة بلا إلكترون؛ ensureShaper أولًا (نمط معالج pipelineRun — مثيل
     // ShapingService الوحيد + FontRegistry · S4-016)، وكل المنطق في المعالج:
     // الحلّال الموحد + تجميع النمط بنمط الأنابيب + اشتقاق source — الفشل
     // مصنّف في LayoutOutcome لا Error مقذوف (NFR-T4-004) عدا PROJECT/PAGE/
-    // BLOCK_NOT_FOUND بنمط pageGet:274.
+    // BLOCK_NOT_FOUND بنمط معالج pageGet.
     ipcMain.handle(IPC.textLayout, async (_e, req: TextLayoutRequest) => {
       await this.ensureShaper();
       return computeTextLayout(
@@ -414,7 +512,7 @@ export class ZenithBackend {
     });
     // P17-R1 (قرار D5): قناتا الخطوط — سرد المضمّنة (eager/كسول) وقراءة
     // البايتات عند الطلب (SC 10.6MB لا يُحمّل إلا بطلب فعلي). السجل يُنشأ مع
-    // المشكّل (ensureShaper:177-184) فنضمن إنشاءه أولاً بنفس المذكرة.
+    // المشكّل (دالة ensureShaper) فنضمن إنشاءه أولاً بنفس المذكرة.
     ipcMain.handle(IPC.fontsList, async () => {
       await this.ensureShaper();
       return this.fontRegistry!.list();
@@ -471,7 +569,7 @@ export class ZenithBackend {
       try {
         let applied = 0;
         // P15 (C01-3أ · B06-ختم#2): ختم استيراد النصوص الشرطي — المصدر قارئ
-        // الإعدادات المتاح في الصنف نفسه (ipc.ts:138 — نفس صنف بوابة الإنفاق).
+        // الإعدادات المتاح في الصنف نفسه (نفس صنف بوابة الإنفاق في هذا الملف).
         const digitPolicy = this.settings.get().digitPolicy ?? 'preserve';
         for (const e of payload.entries) {
           const page = (db.prepare(`SELECT * FROM pages WHERE chapter_id = ? ORDER BY sort_order`).all(payload.chapterId) as any[])
@@ -593,6 +691,62 @@ export class ZenithBackend {
         return handleCleanupPageState(db, this.projectDirOf(r.projectId), r);
       } finally { db.close(); }
     });
+    // STAGE 06 · PHASE 07 (FR-T6-011): قناتا الطابور — محقق مصنّف قبل أي
+    // خدمة (نمط cleanupChannels حرفياً)؛ القرار بشري حصراً (decided_by='user' — L5)
+    ipcMain.handle(IPC.queueList, (_e, req: unknown) => {
+      const r = validateQueueListRequest(req);
+      if (!r.ok) throw new Error(`INVALID_INPUT:${r.code}@${r.field}: ${r.detail}`);
+      const { db } = this.projects.openProject(r.projectId);
+      try {
+        return listReviewQueue(db, r.limit);
+      } finally {
+        db.close();
+      }
+    });
+    ipcMain.handle(IPC.queueDecide, (_e, req: unknown) => {
+      const r = validateQueueDecideRequest(req);
+      if (!r.ok) throw new Error(`INVALID_INPUT:${r.code}@${r.field}: ${r.detail}`);
+      const opened = this.projects.openProject(r.projectId);
+      try {
+        const item = getOpenReviewItem(opened.db, r.itemId);
+        if (!item) throw new Error(`QUEUE_NOT_FOUND:${r.itemId}`);
+        if (item.family === 'cleanup') {
+          // STAGE 06 · PHASE 08 (FR-T6-012): مسار القبول الواحد — قرار الطابور
+          // لعائلة cleanup يسلك handleCleanupReview نفسه (الغلاف الوحيد
+          // لrunCompositionAccept — يمنعه الحارس الثابت)؛ reviewer مثبت 'user'
+          // حرفياً (L5 — لا وسم بشري زائف أبداً)؛ handleCleanupReview يحسم بند
+          // الطابور المرتبط داخلياً (settleCleanupQueueRow)
+          try {
+            handleCleanupReview(opened.db, opened.meta.dirPath, {
+              projectId: r.projectId,
+              pageId: item.pageId,
+              artifactId: item.regionId,
+              decision: r.decision === 'DECIDED' ? 'ACCEPTED' : 'REJECTED',
+              reviewer: 'user',
+              reason: 'قرار من لوحة الطابور الموحد',
+              issues: [],
+            });
+          } catch (e) {
+            // المحرك رفض مصنَّفاً (بوابات/يتيم مصنوع/محسوم من لوحة المصنوع):
+            // الاستبعاد البشري يُسوّى دفترياً (لا خلود)؛ القبول يرفض صوتاً
+            if (r.decision === 'DISMISSED') {
+              settleReviewItem(opened.db, r.itemId, 'DISMISSED');
+            } else {
+              throw e;
+            }
+          }
+        } else {
+          const verdict = decideReviewItem(opened.db, r.itemId, r.decision);
+          if (verdict !== 'ok') throw new Error(`${verdict}:${r.itemId}`);
+        }
+        const openCount = countOpenReviewItems(opened.db);
+        this.agent.reloadReviewQueue(r.projectId);
+        return { ok: true, openCount };
+      } finally {
+        opened.db.close();
+      }
+    });
+
     ipcMain.handle(IPC.cleanupCandidateImage, (_e, req: unknown) => {
       const r = this.cleanupReq<CleanupCandidateImageRequest>(validateCleanupCandidateImageRequest(req), req);
       const { db } = this.projects.openProject(r.projectId);
@@ -698,11 +852,22 @@ export class ZenithBackend {
         regionId: req.regionId,
         raw: req.command,
       });
-      return { parsed, jobId: res.jobId };
+      // STAGE 06 · PHASE 04 (W12-E/السيناريو 3): الملاحظة الأمينة تعبر IPC —
+      // كانت تسقط هنا فلا يرى الرندرر رفض «أمر جارٍ» ولا أي توجيه، ونقرة
+      // مزدوجة تظهر توستين متطابقتين
+      return { parsed, jobId: res.jobId, note: res.note };
     });
     ipcMain.handle(IPC.agentControl, (_e, action) => {
-      // مراجعة R5: قائمة سماح صريحة — لا dispatch ديناميكي من الواجهة
-      const allowed = { pause: this.agent.pause, resume: this.agent.resume, stop: this.agent.stop } as const;
+      // مراجعة R5: قائمة سماح صريحة — لا dispatch ديناميكي من الواجهة.
+      // STAGE 06 · PHASE 05 (FR-T6-015): confirm/discard — نفس عقد الإشراف
+      // (تأكيد بشري للفعل الموقوف L1/L2 غير الحلقي أو لبوابة الصفحة الحية L2)
+      const allowed = {
+        pause: this.agent.pause,
+        resume: this.agent.resume,
+        stop: this.agent.stop,
+        confirm: this.agent.approve,
+        discard: this.agent.discard,
+      } as const;
       const fn = (allowed as any)[action];
       if (typeof fn !== 'function') throw new Error(`BAD_ACTION:${action}`);
       return fn.call(this.agent);

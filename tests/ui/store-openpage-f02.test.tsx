@@ -39,7 +39,7 @@ async function untilPageGets(n: number) {
 
 const settings = {
   locale: 'ar' as const,
-  autonomy: 'manual' as const,
+  autonomy: 'L0' as const,
   budgetUsd: null,
   maxRequestsPerRun: null,
   defaultMode: 'editing' as const,
@@ -57,7 +57,7 @@ let historyListError: Error | null = null;
 
 const PROJECT: ProjectMeta = {
   id: 'p1', name: 'مشروع R2', dirPath: '/tmp/p1', createdAt: '', updatedAt: '',
-  mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0,
+  mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0,
 };
 const PG1: Page = {
   id: 'pg1', chapterId: 'ch1', order: 0, fileName: 'p001.png', originalPath: '/tmp/p1/pages/p001.png',

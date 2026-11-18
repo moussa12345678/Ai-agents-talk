@@ -56,7 +56,7 @@ import type {
 //    حرفياً + قنوات القناع الأربع تحت الاختبار موكات قابلة للعدّ والتحكم. ──
 const settings = {
   locale: 'ar' as const,
-  autonomy: 'manual' as const,
+  autonomy: 'L0' as const,
   budgetUsd: null,
   maxRequestsPerRun: null,
   defaultMode: 'editing' as const,
@@ -103,7 +103,7 @@ const zenithMock: Record<string, unknown> = {
   settingsGet: async () => settings,
   settingsSet: async (patch: Record<string, unknown>) => ({ ...settings, ...patch }),
   projectsList: async () => [],
-  projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 }),
+  projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 }),
   projectOpen: async () => ({ project: {}, chapters: [], pages: [] }),
   projectSave: async () => ({ revision: 1 }),
   projectClose: async () => {},
@@ -146,7 +146,7 @@ const zenithMock: Record<string, unknown> = {
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 // ── الزرع (نمط review-list.test.tsx:127-136: setState الجزئي على المتجر العالمي) ──
-const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع القناع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 };
+const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع القناع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 };
 const PAGE: Page = { id: 'pg1', chapterId: 'ch1', order: 0, fileName: 'p001.png', originalPath: '/tmp/p1/pages/p001.png', width: 1200, height: 1800, hash: 'h', mode: 'editing', status: 'imported' };
 
 function plant(): void {

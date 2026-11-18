@@ -31,6 +31,13 @@ export interface ProviderInfo {
 // ---- حزم الطلبات/الردود ----
 
 export interface ImageRef {
+  /**
+   * STAGE 06 · PHASE 02 (L14/FR-T6-005 · S5-002): المسار ممنوع على المهايئات —
+   * أي مهايئ يستلم مساراً يرفضه فوراً (PATH_FORBIDDEN فوق AI_PROVIDER_ERROR)، حتى
+   * لو رافقه data. المسموح الوحيد للمسار: مدخل إلى readImageRefContained عند
+   * المتصل (قبل البوابة — صفر شبكة عند الرفض). الحقل يبقى بالعقد للتوافق الرجعي
+   * مع عقود المرحلة 5 المجمدة (cleaning) ولا يعني إباحة تمريره لأي مهايئ.
+   */
   path?: string;
   data?: Uint8Array;
   mimeType?: string;

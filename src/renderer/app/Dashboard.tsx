@@ -47,6 +47,9 @@ export function Dashboard() {
               <h3>{p.name}</h3>
               <div className="meta">
                 {p.mode === 'editing' ? t('dashboard.modeEditing', locale) : t('dashboard.modeTranslation', locale)} ·{' '}
+                {/* STAGE 06 · PHASE 05 (FR-T6-015 · W14-F/م8): مستوى استقلالية المشروع ظاهر في بطاقته — */}
+                {/* مصدر الحقيقة الوحيد (project_index) لا مرآة الوكيل */}
+                {t(`agent.autonomy.${p.autonomy}`, locale)} ·{' '}
                 {new Date(p.updatedAt).toLocaleString(locale === 'ar' ? 'ar' : 'en')}
               </div>
               <div className="row">

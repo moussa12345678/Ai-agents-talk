@@ -87,11 +87,11 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     expect(list[0]!.fallbackChain).toEqual([]); // jsonParse الدفاعي
   });
 
-  it('الهجرة: قاعدة قديمة (user_version=1) → فتح → ختم v3 + البيانات باقية', () => {
+  it('الهجرة: قاعدة قديمة (user_version=1) → فتح → ختم آخر السلسلة + البيانات باقية', () => {
     const root = mkdtempSync(join(tmpdir(), 'zenith-mig-'));
     const file = join(root, 'old.db');
     // ابنِ قاعدة بالمخطط القديم (نفس PROJECT_SCHEMA — الجدول منذ القاعدة القاعدي)
-    // وختم يدوي user_version=1 (قاعدة ما قبل PHASE 10) + صف مزروع
+    // وختم يدوي user_version=1 (قاعدة ما قبل PHASE 10) + صف مزروع — يُرقّى لآخر السلسلة (v5 حالياً)
     const old = new Database(file);
     old.exec(`
       CREATE TABLE IF NOT EXISTS font_profiles (
@@ -106,10 +106,10 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     `);
     old.pragma('user_version = 1');
     old.close();
-    // الفتح عبر openProjectDb → المُشغّل يرفع إلى v3 (v2 فارغة + v3 جداول التنظيف) والبيانات باقية
+    // الفتح عبر openProjectDb → المُشغّل يرفع إلى آخر السلسلة (فازة 05: v5) والبيانات باقية
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
+      expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
       const row = db.prepare(`SELECT * FROM font_profiles WHERE id = 'fp-legacy'`).get() as any;
       expect(row.name).toBe('قديم');
       expect(row.fallback_chain).toBe('["Noto Sans Arabic"]');
@@ -123,7 +123,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     // إعادة الفتح: لا تكرار هجرة (النسخة محفوظة)
     const again = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(again.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
+      expect(again.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
       const count = (again.prepare(`SELECT COUNT(*) c FROM font_profiles`).get() as any).c;
       expect(count).toBe(2);
     } finally {
@@ -138,7 +138,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
       // CREATE يختم 1 (الخط القاعدي) ثم المُشغّل يرفع إلى 3 مباشرة
-      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
+      expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
     } finally {
       db.close();
     }

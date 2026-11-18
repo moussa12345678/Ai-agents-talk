@@ -170,9 +170,12 @@ export const useStore = create<AppState>((set, get) => {
     ready: false,
     settings: {
       locale: 'ar',
-      autonomy: 'manual',
+      autonomy: 'L0',
       budgetUsd: null,
       maxRequestsPerRun: null,
+      // STAGE 06 · PHASE 06 (FR-T6-016): سقف ميزانية الفصل — null افتراضاً
+      // (الرفض الاحترازي عند المسار السحابي الحقيقي — مرآة S5-003)
+      chapterBudgetUsd: null,
       defaultMode: 'editing',
       devMockProvider: true,
       // P15 (C01-3 · B01-13): literal الإعدادات — اتحاد AppSettings المغلق يجرد
@@ -211,7 +214,12 @@ export const useStore = create<AppState>((set, get) => {
       reviewQueue: [],
       running: false,
       paused: false,
-      autonomy: 'manual',
+      autonomy: 'L0',
+      // STAGE 06 · PHASE 04 (FR-T6-003): عضو الإشراف الحي — مهمل حتى أول بث
+      currentJobId: null,
+      // STAGE 06 · PHASE 05 (FR-T6-015): لا فعل موقوف ولا بوابة صفحة في السكون
+      pendingApproval: null,
+      awaitingPageConfirm: null,
     },
     toasts: [],
     historyLen: 0,
@@ -290,7 +298,7 @@ export const useStore = create<AppState>((set, get) => {
       // (clear يختم أولاً: صف الجريان المفتوح يُكتب على الصفحة القديمة قبل المسح — C10)
       cmdStack?.clear();
       // P18-R2 (D4): استعادة سجل التراجع من history — التراجع يعمل عبر الجلسات
-      // (historyList قائمة: أقدم-أولاً بسقف 500 — ipc.ts:438/listHistory:508).
+      // (historyList قائمة: أقدم-أولاً بسقف 500 — معالج القناة في ipc.ts/listHistory).
       // أفضل-جهد: فشل الجلب لا يمنع فتح الصفحة (مكدس فارغ كما كان).
       const proj = get().currentProject;
       if (proj && cmdStack) {
@@ -334,7 +342,9 @@ export const useStore = create<AppState>((set, get) => {
         text: '',
         // P15 (C01-3أ · B06-ختم#3): ختم كتل المستخدم عند الإنشاء — المصدر متجر
         // الإعدادات عبر get() المتاح في النطاق (لا useStore.getState الخارجي).
-        // شرطي كنظيريه S09/S10؛ يصل DB عبر applyPageState (projectService.ts:399).
+        // شرطي كنظيريه S09/S10؛ يصل DB عبر applyPageState في projectService
+        // (مرساة رمزية لا رقم سطر — إسناد projectService.ts:399 السابق كان
+        // انجرف بإضافات الفازة 05 فوقه دون أن يُصحح).
         style: { ...DEFAULT_TEXT_STYLE, ...(policy !== 'preserve' ? { digitPolicy: policy } : {}) },
         renderedAt: null,
       };

@@ -59,10 +59,17 @@ export function applyPageFindReplace(
   replace: string,
   opts: FindReplaceOptions,
   actor: 'user' | 'agent' = 'user',
+  // STAGE 06 · PHASE 05 (FR-T6-015 · مصفوفة الممنوع مطلقاً — الأقفال،
+  // W14-C/م2): استثناء اختياري لمعرّفات مناطق مقفلة — كتلها تخرج من
+  // الخطة والتطبيق كلياً (المسار البشري لا يمرره؛ مسار الوكيل يمرره دائماً)
+  excludeRegionIds: string[] = [],
 ): { plan: FindReplacePlan; applied: number } {
   const { db } = projects.openProject(projectId);
   try {
-    const blocks = projects.getTextBlocks(db, pageId);
+    let blocks = projects.getTextBlocks(db, pageId);
+    if (excludeRegionIds.length > 0) {
+      blocks = blocks.filter((b) => !b.regionId || !excludeRegionIds.includes(b.regionId));
+    }
     const plan = planFindReplace(
       blocks.map((b) => ({ id: b.id, regionId: b.regionId, arabic: b.text, source: sourceOfRegion(db, b.regionId) })),
       find,
@@ -103,10 +110,16 @@ export function applyPageBatchFormat(
   pageId: string,
   patch: BatchFormatPatch,
   actor: 'user' | 'agent' = 'user',
+  // STAGE 06 · PHASE 05 (FR-T6-015 · الأقفال — مرآة applyPageFindReplace):
+  // كتل المناطق المقفلة تخرج من التوحيدي كلياً عند تمرير الاستثناء
+  excludeRegionIds: string[] = [],
 ): { plan: BatchFormatPlan; applied: number } {
   const { db } = projects.openProject(projectId);
   try {
-    const blocks = projects.getTextBlocks(db, pageId);
+    let blocks = projects.getTextBlocks(db, pageId);
+    if (excludeRegionIds.length > 0) {
+      blocks = blocks.filter((b) => !b.regionId || !excludeRegionIds.includes(b.regionId));
+    }
     const plan = planBatchFormat(
       blocks.map((b) => ({ id: b.id, style: b.style as TextStyle })),
       patch,
@@ -279,7 +292,7 @@ function strokesToPolygonApprox(strokes: MaskStroke[]): number[][] {
 
 export function validateEffects(stack: EffectStack): { ok: boolean; errors: string[]; issues: unknown[] } {
   // P14-CP4 (S24 · E04): إعادة التوجيه الكاملة للعقد — يرجع {ok, errors, issues}
-  // (الشكلان الأولان محفوظان للتوافق؛ issues يعبر IPC لقناة ipc.ts:311 التي
+  // (الشكلان الأولان محفوظان للتوافق؛ issues يعبر IPC لقناة effectsValidate في ipc.ts التي
   // تستدعي V2 مباشرة أصلاً — هذا الغلاف للـre-export engineDispatch.ts:279).
   return validateEffectStackV2(stack) as { ok: boolean; errors: string[]; issues: unknown[] };
 }
@@ -399,32 +412,41 @@ export function collectPairs(projects: ProjectService, projectId: string, pageId
   }
 }
 
-/** تدقيق سحابي عبر البوابة (قدرة context) بمطالبات contextEngine الجاهزة */
+/** تدقيق سحابي عبر البوابة (قدرة context) بمطالبات contextEngine الجاهزة
+ *  STAGE 06 · PHASE 04 (FR-T6-003 · S6-D): signal اختياري يمر للبوابة — نداء
+ *  الوكيل يُلغى في الطيران مثل نداءات الأنبوب حرفياً (المعامل الرابع اختياري
+ *  كي لا تُكسر المستدعيات القائمة).
+ *  STAGE 06 · PHASE 06 (FR-T6-016 · S6-O): budgetScope اختياري (المعامل
+ *  الخامس) — نطاق ميزانية الفصل؛ غيابه يُبقي سلوك runId المفرد كما هو. */
 export async function proofreadViaGateway(
   gateway: AiGateway,
   runId: string,
   pairs: { id: string; source: string; arabic: string }[],
+  signal?: AbortSignal,
+  budgetScope?: string,
 ): Promise<string> {
   const { messages } = proofreadPrompt(pairs);
   const result = await gateway.call(
     'context',
     { chapterTexts: [{ pageId: 'proofread', text: messages.map((m) => m.content).join('\n') }] },
-    { runId },
+    { runId, signal, budgetScope },
   );
   return result.summary;
 }
 
-/** مراجعة بدائل سحابية عبر البوابة */
+/** مراجعة بدائل سحابية عبر البوابة (نفس عقد signal/budgetScope أعلاه — FR-T6-003/016) */
 export async function alternativesViaGateway(
   gateway: AiGateway,
   runId: string,
   pairs: { id: string; arabic: string; alternatives: string[] }[],
+  signal?: AbortSignal,
+  budgetScope?: string,
 ): Promise<string> {
   const { messages } = alternativesPrompt(pairs);
   const result = await gateway.call(
     'context',
     { chapterTexts: [{ pageId: 'alternatives-review', text: messages.map((m) => m.content).join('\n') }] },
-    { runId },
+    { runId, signal, budgetScope },
   );
   return result.summary;
 }

@@ -180,6 +180,7 @@ CREATE TABLE IF NOT EXISTS agent_decisions (
   intent TEXT NOT NULL,
   scope TEXT NOT NULL,
   accepted INTEGER NOT NULL,
+  level TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 
@@ -329,4 +330,30 @@ CREATE TABLE IF NOT EXISTS working_images (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_working_images_page ON working_images(page_id, updated_at);
+
+-- STAGE 06 · PHASE 07 (FR-T6-010 · S6-M) — طابور المراجعة الموحد المثابر:
+-- كل المنتجين (أعلام QC، فشل عمليات، سقف فصل مستنفد، needs-cloud)؛ إسقاط
+-- AgentState.reviewQueue يُشتق منه حصراً (لا مصفوفة RAM). مرجعية الصفحة/المنطقة
+-- نصية فارغة الافتراض لا NULL (NULL يُبطل الفهرس الفريد الجزئي)؛ وبلا ON DELETE
+-- CASCADE عمداً (S6-Q): حذف المالك لا يبتلع البند — الفازة 08 تقرأه ORPHANED.
+CREATE TABLE IF NOT EXISTS review_queue (
+  id TEXT PRIMARY KEY,
+  family TEXT NOT NULL,
+  page_id TEXT NOT NULL DEFAULT '',
+  region_id TEXT NOT NULL DEFAULT '',
+  reason_code TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OPEN',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  decided_by TEXT,
+  decided_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_review_queue_open_dedup
+  ON review_queue (family, page_id, region_id, reason_code) WHERE status = 'OPEN';
+CREATE INDEX IF NOT EXISTS idx_review_queue_status ON review_queue (status);
+-- STAGE 06 · PHASE 08 (FR-T6-014): فهرس غير جزئي لمفتاح العائلة — يجعل MAX(attempts)
+-- التراكمي (إرث إعادة الفتح) seek لا مسحاً كاملاً (صيد W21-D/V5)
+CREATE INDEX IF NOT EXISTS idx_review_queue_key_all ON review_queue (family, page_id, region_id, reason_code);
 `;

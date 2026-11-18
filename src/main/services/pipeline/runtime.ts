@@ -1,13 +1,18 @@
 // PipelineRuntime — تنفيذ المسارين فوق Orchestrator بخطوات حقيقية (PHASE 20)
 // لا يستورد electron — يُختبر مباشرة في Node، ويُستخدم من ipc.ts.
 import type { Database as SqliteDB } from 'better-sqlite3';
+import { inspectPageLocally } from './localInspect';
+import { runBoundedCorrectLoop, CORRECT_LOOP_VERSION, type CorrectLoopReport } from './correctLoop';
 import type { JobRecord, StepId } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-3أ · B01-7): عقد الإعدادات لعضو deps الاختياري (S08).
 import type { AppSettings, PipelineRunRequest } from '@shared/contracts/ipc';
 import { AiError } from '../ai/errors';
+// STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002 · D9-ب): كل قراءة AI-bound عبر
+// القارئ المحتوى الواحد — الرفض قبل البوابة (صفر شبكة/كلفة/صفوف استخدام عند الهروب).
+import { readImageRefContained } from '../ai/containedImage';
 // PHASE 14 (S5-005): decideInpaint/DEFAULT_INPAINT_BUDGET خرجتا من مرحلة cleanup
-// مع إطفاء كتابة work/clean — عقدهما الحي الآن engineDispatch.ts:310 خارج الأنبوب
+// مع إطفاء كتابة work/clean — عقدهما الحي الآن decideInpaintBudget في engineDispatch خارج الأنبوب
 // (حارس سقف التكلفة لم يُقتل: القبض ما زال في p23-085 عبر تلك الواجهة، ومسار
 // الأنبوب الجديد يُبنى في الطور 16 فوق المراجعة الصريحة).
 import { newId } from '../../db/database';
@@ -68,6 +73,26 @@ interface RunningJob {
   lastStep: StepId | null;
 }
 
+/** STAGE 06 · PHASE 04 (FR-T6-003/004 · S6-A/S6-I): خطافات التشغيل الحي —
+ * * قناة الإشراف للوكيل فوق نفس الناقل (لا IPC): onJobId يُستدعى فور إنشاء
+ *   سجل المهمة وقبل أي خطوة (jobId مكشوف عند البدء — السابقة: currentJobId
+ *   كان لا يُملأ إلا بعد اكتمال run فماتت stop/pause/resume طوال التشغيل)؛
+ * * onEvent يستلم دفق أحداث المنسق الحية فور صدورها (بما فيها page-failed
+ *   عبر معالج العزل أدناه) لاستهلاك وكيلي حي — chapterProgress الوكيلي
+ *   مشتق منها (job-started للمقام وprogress@export للبسط).
+ * كلاهما اختياري وأفضل-جهد: خطاف يرمي لا يقتل المهمة أبداً (عقيدة الأحداث
+ * نفسها — runtime onEvent: «حدث مفقود لا يوقف مساراً»).
+ * STAGE 06 · PHASE 05 (FR-T6-015 · L2): onPageGate — بوابة تأكيد-لصفحة داخل
+ * مسار الأنبوب: يستدعيها المنسق قبل معالجة كل صفحة (في كل خطوة صفحية)
+ * وتنتظر رضا بشرياً؛ على عكس الخطافين أعلاه هذه **حاجبة بالقصد** (صمت
+ * المستخدم = توقف الجولة عند حد الصفحة) — عقيدة البوابة عكس عقيدة
+ * الأحداث، وتمريرها اختياري: غيابها (كل المستويات غير L2) = صفر أثر. */
+export interface PipelineRunHooks {
+  onJobId?: (jobId: string) => void;
+  onEvent?: (kind: string, data: Record<string, unknown>) => void;
+  onPageGate?: (pageId: string, signal: AbortSignal) => Promise<void>;
+}
+
 export class PipelineRuntime {
   private jobs = new Map<string, RunningJob>();
   /** آخر مهمة أُنشئت — يتيح التحكم قبل اكتمال الوعد */
@@ -86,8 +111,58 @@ export class PipelineRuntime {
     return this.deps.projects.listJobs(projectId);
   }
 
-  async run(req: PipelineRunRequest): Promise<JobRecord> {
+  /**
+   * STAGE 06 · PHASE 10 (FR-T6-008/009): تشغيلة + حلقة التصحيح المحدودة فوق
+   * نتائج المفتش المحلي — «الفحص يستهلك النتيجة»: run ثم runBoundedCorrectLoop
+   * (سقف L1 لكل صفحة/فئة عبر عدّاد الطابور المثابر؛ الفئات المعلنة needs-cloud
+   * تُدرج بعائلتها فوراً بلا مهام محلية). لا تغيير لسلوك run نفسه إطلاقاً —
+   * مسار الاستهلاك الصريح هذا فوق الأنبوب القائم (الوكيل/IPC يتبنانه لاحقاً
+   * ببوابة مستوى دون كسر كعب واحد قائم — موثق بالدفتر).
+   */
+  async runWithCorrectLoop(
+    req: PipelineRunRequest,
+    hooks?: PipelineRunHooks,
+  ): Promise<{ job: JobRecord; loop: CorrectLoopReport }> {
+    const job = await this.run(req, hooks);
+    const ok = job.status === 'completed' || job.status === 'completed-with-failures';
+    if (!ok || req.options?.runQc !== true) {
+      // L4: بلا فحص ⇒ لا إثبات — الصفحات غير مثبتة (unprovable) لا «نظيفة»
+      return {
+        job,
+        loop: {
+          version: CORRECT_LOOP_VERSION,
+          results: [],
+          queueEnqueued: 0,
+          inspectedPages: job.pageIds.length,
+          unprovablePages: job.pageIds.length,
+        },
+      };
+    }
+    const loop = await runBoundedCorrectLoop(
+      { runTask: (r) => this.run(r), projects: this.deps.projects },
+      { projectId: req.projectId, chapterId: req.chapterId, inspectJob: job },
+    );
+    return { job, loop };
+  }
+
+  async run(req: PipelineRunRequest, hooks?: PipelineRunHooks): Promise<JobRecord> {
     const { projects } = this.deps;
+
+    // 0) STAGE 06 · PHASE 04 (FR-T6-006 · S6-E): طلب cleanup يُرفض مصنَّفاً قبل
+    // أي كلفة AI — كتابة work/clean مطفأة بإطفاء P14/S5-005، فأي تشغيلة تطلبه
+    // كانت تدفع خطوات الترجمة كاملة ثم تنهار منتصفاً عند CLEANUP_WRITE_EXTINGUISHED
+    // (فشل بعد الدفع). الرفض هنا يسبق إنشاء السجل ونداء البوابة معاً: صفر شبكة،
+    // صفر صفوف استخدام، صفر مهام. سابقة التصنيف المبكر: رفض MODE_A_NO_AI
+    // في الفقرة التالية مباشرة.
+    // خطوة cleanup نفسها تبقى حارساً داخلياً (دفاع في العمق) لأي مسار مستقبلي
+    // يبلغها خارج options.runCleanup — عقد رميها لم يُمس.
+    if (req.options?.runCleanup) {
+      throw new AiError(
+        'AI_PROVIDER_ERROR',
+        'CLEANUP_WRITE_EXTINGUISHED:pre-refused:S5-005-phase14 (FR-T6-006: rejected before any AI cost)',
+        false,
+      );
+    }
 
     // 1) فرض الوضع: مسار الترجمة ممنوع في نطاق mode=A (قاعدة §2-الترجمة غير إجبارية + §8-7)
     const meta = projects.getMeta(req.projectId);
@@ -100,16 +175,53 @@ export class PipelineRuntime {
     // 2) الصفحات المستهدفة
     const { db } = projects.openProject(req.projectId);
     let pageIds: string[];
+    let skippedExported = 0;
+    // STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O): نطاق ميزانية الفصل الذي
+    // يُمرَّر لكل نداءات بوابة هذه التشغيلة — البوابة تُجمِّع السقف الفصلي عبر
+    // كل runIds الفصل (job:* + agent:*) بتقديرات pending وترفض fail-closed
+    let budgetScope: string | undefined;
     try {
       if (req.pageIds && req.pageIds.length > 0) {
-        pageIds = req.pageIds;
+        // V03-1/م1 (إصلاح موجة التدقيق 1): إزالة التكرار — المكررات كانت تكسر
+        // صيغة حكم النهاية (صفر نجاح يعلن completed-with-failures) وتحاول
+        // الصفحة نفسها مرتين داخل الخطوة (مخالفة روح L1)
+        pageIds = [...new Set(req.pageIds)];
       } else {
-        const chapterId =
-          req.chapterId ?? (db.prepare(`SELECT id FROM chapters ORDER BY sort_order LIMIT 1`).get() as any)?.id;
-        if (!chapterId) throw new AiError('AI_PROVIDER_ERROR', 'NO_CHAPTER', false);
+        // STAGE 06 · PHASE 04 (FR-T6-003 · S6-C): لا احتياط chapters[0] أبداً —
+        // كان الفصل الغائب يُخمَّن بأول فصل بترتيب sort_order فتُعالَج فصول
+        // خاطئة ويُكتب فوق محتواها في المشاريع متعددة الفصول. الفعل الحر
+        // الآن: فصل صريح من الطلب، أو استهداف صفحات صريح — وإلا رفض مصنَّف
+        // قبل أي كلفة (سابقة NO_PAGES/NO_CHAPTER التصنيفية نفسها).
+        const chapterId = req.chapterId;
+        if (!chapterId) throw new AiError('AI_PROVIDER_ERROR', 'CHAPTER_TARGET_REQUIRED:explicit chapterId or pageIds required (no chapters[0] guessing)', false);
         const pages = projects.listPages(db, chapterId);
         if (pages.length === 0) throw new AiError('AI_PROVIDER_ERROR', 'NO_PAGES', false);
-        pageIds = pages.map((p) => p.id);
+        // STAGE 06 · PHASE 03 (FR-T6-002): الاستئناف يتخطى الصفحات المكتملة — نطاق
+        // الفصل كله فقط؛ الاستهداف الصريح بpageIds يعالج دائماً ولو كانت مصدّرة
+        // (pages.status تُكتب عند export — لا منطق يستهلكها قبل هذه الفازة؛ الآن أساس التخطي).
+        // حصر التخطي بمسار translation عمد: أنبوب editing إعادة-معالجة بطبيعته
+        // (خطواته محلية صرفة — لا مصدّر مكتمل هناك تُخشى تكرار كلفته)
+        const pending =
+          req.pipeline === 'translation' ? pages.filter((p) => p.status !== 'exported') : pages;
+        skippedExported = pages.length - pending.length;
+        pageIds = pending.map((p) => p.id);
+      }
+      // STAGE 06 · PHASE 06 (FR-T6-016): حل النطاق الفصلي — فصل صريح من
+      // الطلب، أو الفصل الموحّد للصفحات المستهدفة صراحة (استهداف صفحات من
+      // فصول مختلفة/يتيمة = بلا نطاق فصلي — سلوك runId المفرد موثقاً هنا؛
+      // لا تخمين أبداً — عقيدة S6-C نفسها). الاستئناف داخل الجلسة نفسها
+      // يستأنف العدّاد الفصلي الحي (عدادات البوابة عمرها عمر العملية).
+      if (req.chapterId) {
+        budgetScope = `chapter:${req.chapterId}`;
+      } else if (pageIds.length > 0) {
+        const chapters = new Set<string>();
+        for (const pid of pageIds) {
+          const row = db
+            .prepare(`SELECT chapter_id FROM pages WHERE id = ?`)
+            .get(pid) as { chapter_id: string | null } | undefined;
+          if (row?.chapter_id) chapters.add(row.chapter_id);
+        }
+        if (chapters.size === 1) budgetScope = `chapter:${chapters.values().next().value}`;
       }
     } finally {
       db.close();
@@ -146,23 +258,85 @@ export class PipelineRuntime {
       }
       this.deps.persistEvent?.(req.projectId, jobId, kind, data);
       this.deps.onEvent?.(job, kind, data);
+      // STAGE 06 · PHASE 04 (FR-T6-003/004): بث الحدث للوكيل المستمع — نفس
+      // عقيدة أفضل-جهد أعلاه: خطاف يرمي لا يقتل المهمة (الوكيل يستهلك أحداث
+      // job-started/progress لبناء chapterProgress الحي وcurrentJobId)
+      try {
+        hooks?.onEvent?.(kind, data);
+      } catch {
+        /* خطاف مكسور لا يوقف مساراً */
+      }
     };
 
     const orchestrator = new Orchestrator({
       runStep: async (ctx) => {
-        await this.executeStep(ctx, req);
+        // STAGE 06 · PHASE 06 (FR-T6-016): النطاق الفصلي يعبر مع الخطوة —
+        // كل نداء بوابة في executeStep يستقبله من هنا
+        await this.executeStep(ctx, req, budgetScope);
       },
       onEvent,
       persist,
+      // STAGE 06 · PHASE 03 (FR-T6-001): حدث page-failed + تعليم الصفحة failed
+      // في معاملة واحدة (ProjectService.markPageFailed) + إبلاغ مستمع onEvent
+      onPageFailed: (jobId, pageId, step, error) => {
+        const { db: pdb } = projects.openProject(req.projectId);
+        try {
+          projects.markPageFailed(pdb, jobId, pageId, step, error);
+        } finally {
+          pdb.close();
+        }
+        this.deps.onEvent?.(job, 'page-failed', { step, pageId, error });
+        // STAGE 06 · PHASE 04 (W9-A/م9): عزل الصفحة يبلغ الخطاف الحي أيضاً —
+        // دفق onEvent يعد بأنه دفق المنسق الحي، وعزل الصفحة حدث حي منه
+        try {
+          hooks?.onEvent?.('page-failed', { step, pageId, error });
+        } catch {
+          /* خطاف مكسور لا يوقف مساراً */
+        }
+      },
     });
 
     const signal = new AbortController();
     this.jobs.set(job.id, { orchestrator, signal, job, lastStep: null });
     this.lastJobId = job.id;
+    // STAGE 06 · PHASE 04 (FR-T6-003 · S6-A): jobId مكشوف عند البدء — قبل أي
+    // خطوة وقبل أي انتظار؛ المستمع (الوكيل) يعيّن currentJobId لحظياً فتصبح
+    // stop/pause/resume فاعلة طوال التشغيل لا بعد الاكتمال فقط. أفضل-جهد:
+    // مستمع يرمي لا يمنع انطلاق المهمة (نفس عقيدة الأحداث أعلاه)
+    try {
+      hooks?.onJobId?.(job.id);
+    } catch {
+      /* خطاف مكسور لا يوقف مساراً */
+    }
+
+    // STAGE 06 · PHASE 03 (FR-T6-002): توثيق التخطي قبل أي معالجة — الصف موجود
+    // أولاً (FK: job_events → jobs)؛ والتقدّم يظل صادقاً (السكون لا يُحتسب إنجازاً)
+    if (skippedExported > 0 || pageIds.length === 0) {
+      persist(job);
+    }
+    if (skippedExported > 0) {
+      onEvent(job.id, 'warn', { reason: 'resume-skipped-exported', skipped: skippedExported });
+    }
+    // FR-T6-002: فصل مصدّر بالكامل ⇒ مهمة no-op مكتملة بأمان (لا PAGE_REQUIRED
+    // زائف من خطوات صفحية بلا أهداف) — السلوك موثّق بالحدث لا صامت
+    if (pageIds.length === 0) {
+      job.status = 'completed';
+      job.progress = { done: 0, total: 0 };
+      job.startedAt = new Date().toISOString(); // (V03-5/t1) اكتمال بلا بدء وقت مضبوط = سجل مبتور
+      job.endedAt = new Date().toISOString();
+      persist(job);
+      onEvent(job.id, 'job-started', { pipeline: job.pipeline, pages: 0 });
+      onEvent(job.id, 'job-completed', { reason: 'all-pages-already-exported' });
+      this.jobs.delete(job.id);
+      return job;
+    }
 
     const stepDefs = pipelineFor(req.pipeline);
     const finished = await orchestrator.run(
-      { job, stepDefs, pageIds, options: req.options },
+      // STAGE 06 · PHASE 05 (FR-T6-015 · L2): البوابة الصفحية تعبر مع الخطة
+      // — حاضرة حصراً حين يمررها الوكيل (مستوى L2)؛ غيابها لا يمس أي مسار
+      // قائم (خطاف اختياري لا يُستدعى أصلاً)
+      { job, stepDefs, pageIds, options: req.options, pageGate: hooks?.onPageGate },
       signal.signal,
     );
     if (finished.status !== 'awaiting-user') this.jobs.delete(job.id);
@@ -211,6 +385,9 @@ export class PipelineRuntime {
   private async executeStep(
     ctx: { jobId: string; pageId: string | null; stepId: StepId; signal: import('node:events').EventEmitter | AbortSignal; setProvider: (p: string) => void },
     req: PipelineRunRequest,
+    // STAGE 06 · PHASE 06 (FR-T6-016): نطاق ميزانية الفصل — undefined = نداءات
+    // بلا قانون فصلي (سلوك runId المفرد السابق حرفياً)
+    budgetScope?: string,
   ): Promise<void> {
     const { projects, gateway, shaper, fontsDir } = this.deps;
     const projectId = req.projectId;
@@ -221,6 +398,12 @@ export class PipelineRuntime {
       if (!ctx.pageId) throw new Error('PAGE_REQUIRED');
       const { db } = projects.openProject(req.projectId);
       try {
+        // (W4-F/m-1): صفحة محذوفة/غريبة أثناء التشغيل — خطأ مصنَّف واحد عند البوابة
+        // المشتركة بدل TypeError خام من الخطوة الأولى اللاحقة (كان detection ينجح
+        // صامتاً ثم ocr ينهار برسالة غير قابلة للتصنيف)
+        if (!projects.getPageById(db, ctx.pageId)) {
+          throw new AiError('AI_PROVIDER_ERROR', `PAGE_NOT_FOUND:${ctx.pageId}`, false);
+        }
         return await fn(db, ctx.pageId);
       } finally {
         db.close();
@@ -242,15 +425,29 @@ export class PipelineRuntime {
         return;
       }
       case 'detection': {
+        // STAGE 06 · PHASE 02 (FR-T6-005 · L14): جذر المشروع من مصدر الحقيقة الوحيد
+        // (getMeta().dirPath — نمط ipc.ts projectDirOf) للقارئ المحتوى أدناه.
+        const projectRoot = projects.getMeta(req.projectId)?.dirPath;
+        // (سابقتا الشكل: نداء run القديم بلا معرف ومعالج ipc Error بمعرف — هنا مضموم للرسالة
+        // تشخيصاً مع بقاء AiError غير القابل لإعادة المحاولة — تحكيم V02-6/م1)
+        if (!projectRoot) throw new AiError('AI_PROVIDER_ERROR', `PROJECT_NOT_FOUND:${req.projectId}`, false);
         await withDb(async (_db, pageId) => {
           const page = this.deps.projects.getPageById(_db, pageId);
           if (page?.mode === 'editing') return; // إيقاف ترجمة صفحة منفردة (Mode A صفحة)
           if (!page) return;
-          const result = await gateway.call('detection', { image: { path: page.originalPath } }, { runId, signal: ctx.signal as AbortSignal });
+          const result = await gateway.call('detection', { image: await readImageRefContained(projectRoot, { path: page.originalPath }) }, { runId, signal: ctx.signal as AbortSignal, budgetScope });
           ctx.setProvider(result.providerId);
           const { db } = projects.openProject(req.projectId);
           try {
+            // STAGE 06 · PHASE 05 (مصفوفة الممنوع مطلقاً — الأقفال، W17-B/م3):
+            // إعادة الكشف لا تدهس المقفل القائم (حارس المضلع في upsertRegion
+            // يحمي polygon وحده — type/bbox/confidence كانت تُستبدل فوق
+            // القفل)؛ الصف المقفل يُتخطى بالكامل — مرآة حلقة الوكيل
+            const existingLocked = new Set(
+              (db.prepare(`SELECT id FROM regions WHERE page_id = ? AND locked = 1`).all(pageId) as { id: string }[]).map((x) => x.id),
+            );
             for (const r of result.regions) {
+              if (existingLocked.has(`${pageId}:${r.id}`)) continue;
               // P20/PL3-166: العقد = نسب مئوية 0-100 — التحويل إلى بكسل مرة واحدة هنا
               // (كان mock يرسل بكسل و openaiCompat نسباً — فساد هندسي بمزود حقيقي)
               const bbox = {
@@ -289,24 +486,54 @@ export class PipelineRuntime {
         return;
       }
       case 'ocr': {
+        // STAGE 06 · PHASE 02 (FR-T6-005 · L14): نفس القارئ المحتوى لمسار OCR
+        const projectRoot = projects.getMeta(req.projectId)?.dirPath;
+        if (!projectRoot) throw new AiError('AI_PROVIDER_ERROR', `PROJECT_NOT_FOUND:${req.projectId}`, false);
         await withDb(async (db, pageId) => {
           const page = projects.getPageById(db, pageId)!;
           if (page.mode === 'editing') return; // Mode A صفحة: لا OCR
           const regions = projects.getRegions(db, pageId);
           if (regions.length === 0) return;
+          // STAGE 06 · PHASE 03 (FR-T6-002 · S6-H): idempotent — المنطقة ذات OCR
+          // قائم لا تُعاد (صفر ازدواج صفوف وصفر كلفة عند الاستئناف بعد الانهيار)
+          // STAGE 06 · PHASE 05 (الأقفال، W17-B/م4): المقفلة تُستثنى كذلك — مرآة
+          // الخطوتين الشقيقتين (الترجمة/التنظيف)؛ كان الـOCR يدخل نتائجه فوق
+          // المناطق المقفلة ويرقع proc_status لصفوفها
+          const todo = regions.filter(
+            (r) => !r.locked && !db.prepare(`SELECT 1 FROM ocr_results WHERE region_id = ? LIMIT 1`).get(r.id),
+          );
+          // (W18-B/م1) هوية المطلوب حصراً — نتائج المزود تُقارن بها أدناه
+          const todoIds = new Set(todo.map((r) => r.id));
+          if (todo.length === 0) return;
           const result = await gateway.call(
             'ocr',
             {
-              image: { path: page.originalPath },
-              regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, language: r.language })),
+              image: await readImageRefContained(projectRoot, { path: page.originalPath }),
+              regions: todo.map((r) => ({ id: r.id, bbox: r.bbox, language: r.language })),
             },
-            { runId, signal: ctx.signal as AbortSignal },
+            { runId, signal: ctx.signal as AbortSignal, budgetScope },
           );
           ctx.setProvider(result.providerId);
+          // STAGE 06 · PHASE 03 تحصين (S6-AA — سباق التزامني، صاده مدقق V03-2/م1
+          // للخط الموازي وأُغلق هنا فوق الرأس الهابط): الفلتر أعلاه يسبق نداء
+          // البوابة بزمن شبكة كامل — مهمتان حيتان على نفس الصفحات تجتازان
+          // الفحص معاً ثم تلتزمان معاً فيضاعفان الصفوف (ازدواج كتل نص لاحقاً).
+          // الإدراج المشروط بعبارة واحدة ذرّية (تقييم+إدراج في لقطة واحدة)
+          // يجعل السباق تخطياً لا ازدواجاً — الثانية ترى التزام الأولى فتمتنع.
+          // الفحص المسبق يبقى كتحسين كلفة (صفر نداء للعمل المنجز) لا كضمان تفرد.
           for (const item of result.items) {
-            db.prepare(
+            // (W18-B/م1 — تحصين المهلوس): الفلتر أعلاه يحرس ما طلبناه؛ هذا
+            // يحرس ما أعاده المزود — معرف منطقة لم يكن في todo (مقفل ابتُعد
+            // عن الطلب أو أجنبي عن الصفحة) لا يُدخل نتيجة فوقه مهما قال الرد
+            if (!todoIds.has(item.regionId)) continue;
+            // تحكيم 03-4 (W7-B/م4): التحديث فقط عند إدراج فعلي — الخاسر في السباق
+            // (إدراج مكبوت) لا يدين حالة المنطقة رجوعاً بعدما ربحتها المهمة
+            // الأسرع (ocr→translated مسجلاً). نافذة القتل بين إدراج وتحديث فعل
+            // واحد تبقى كما في كود الهبوط (بقايا ج الموثقة في صف S6-AA).
+            const inserted = db.prepare(
               `INSERT INTO ocr_results (id, region_id, source_text, language, confidence, provider_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)`,
+               SELECT ?, ?, ?, ?, ?, ?, ?
+               WHERE NOT EXISTS (SELECT 1 FROM ocr_results WHERE region_id = ?)`,
             ).run(
               // P23/PL3-120: معرفات زمنية صرفة كانت تتصادم بين الصفحات في نفس الملّي —
               // الآن newId (زمن + لاحقة عشوائية) — برهان الساعة المجمّدة P21-10
@@ -317,22 +544,29 @@ export class PipelineRuntime {
               item.confidence,
               result.providerId,
               new Date().toISOString(),
+              item.regionId,
             );
-            db.prepare(`UPDATE regions SET proc_status = 'ocr' WHERE id = ?`).run(item.regionId);
+            if (inserted.changes > 0) {
+              db.prepare(`UPDATE regions SET proc_status = 'ocr' WHERE id = ?`).run(item.regionId);
+            }
           }
         });
         return;
       }
       case 'context': {
         await withDb(async (db, pageId) => {
-          void pageId;
           const texts = (db.prepare(`SELECT source_text FROM ocr_results ORDER BY created_at`).all() as any[]).map((r) => r.source_text);
           if (texts.length === 0) return;
-          const result = await gateway.call('context', { chapterTexts: texts.map((t, i) => ({ pageId: `p${i}`, text: t })) }, { runId, signal: ctx.signal as AbortSignal });
+          const result = await gateway.call('context', { chapterTexts: texts.map((t, i) => ({ pageId: `p${i}`, text: t })) }, { runId, signal: ctx.signal as AbortSignal, budgetScope });
           ctx.setProvider(result.providerId);
-          db.prepare(`INSERT INTO story_context (id, chapter_id, summary, keywords, created_at) VALUES (?, NULL, ?, ?, ?)`).run(
-            // P23/PL3-120: ctx_<ms> كانت تتصادم بين صفحات الدفعة (UNIQUE crash مثبت P21)
-            newId('ctx'),
+          // STAGE 06 · PHASE 03 (FR-T6-002): idempotent — معرف حتمي لكل صفحة:
+          // إعادة التشغيل تستبدل صف السياق لا أن تضاعفه (كان تراكمياً مع كل
+          // تشغيلة — يخفف S6-G ولا يغلقه: قراءة كل ocr_results تبقى عابرة للفصول)
+          db.prepare(
+            `INSERT INTO story_context (id, chapter_id, summary, keywords, created_at) VALUES (?, NULL, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET summary=excluded.summary, keywords=excluded.keywords, created_at=excluded.created_at`,
+          ).run(
+            `ctx:${pageId}`,
             result.summary,
             JSON.stringify(result.keywords),
             new Date().toISOString(),
@@ -353,38 +587,56 @@ export class PipelineRuntime {
             if (ocr) items.push({ regionId: r.id, source: ocr.source_text });
           }
           if (items.length === 0) return;
+          // STAGE 06 · PHASE 03 (FR-T6-002 · S6-H): idempotent — منطقة لها ترجمة
+          // قائمة (draft/approved) لا تُعاد؛ المرفوضة تُعاد ترجمتها (قرار مراجعة
+          // صريح لا ازدواجاً). الاستئناف يكمّل الصفحات الناقصة حصراً
+          const pending = items.filter(
+            (it) =>
+              !db
+                .prepare(`SELECT 1 FROM translations WHERE region_id = ? AND status IN ('draft','approved') LIMIT 1`)
+                .get(it.regionId),
+          );
+          if (pending.length === 0) return;
           const glossary = (db.prepare(`SELECT source, target_ar FROM glossary`).all() as any[]).map((g) => ({ source: g.source, targetAr: g.target_ar }));
           const ctxRow = db.prepare(`SELECT summary FROM story_context ORDER BY created_at DESC LIMIT 1`).get() as any;
           const result = await gateway.call(
             'translation',
             {
-              segments: items.map((it, i) => ({ id: `s${i}`, text: it.source, regionId: it.regionId })),
+              segments: pending.map((it, i) => ({ id: `s${i}`, text: it.source, regionId: it.regionId })),
               sourceLang: 'ja',
               targetLang: 'ar',
               glossary,
               context: ctxRow?.summary ?? undefined,
             },
-            { runId, signal: ctx.signal as AbortSignal },
+            { runId, signal: ctx.signal as AbortSignal, budgetScope },
           );
           ctx.setProvider(result.providerId);
           // P23/PL3-118: استجابة ناقصة = فشل صريح قبل أي إدراج — لا نجاح صامت
           // ولا حالة جزئية: أي مقطع بلا ترجمة يوقف المسار قبل cleanup
           // (حماية الرسم من التدمير بلا نص بديل)
           const returnedIds = new Set(result.items.map((x: { id: string }) => x.id));
-          const missingCount = items.filter((_it, i) => !returnedIds.has(`s${i}`)).length;
+          const missingCount = pending.filter((_it, i) => !returnedIds.has(`s${i}`)).length;
           if (missingCount > 0) {
             throw new AiError(
               'AI_BAD_RESPONSE',
-              `PARTIAL_TRANSLATION:${items.length - missingCount}/${items.length}`,
+              `PARTIAL_TRANSLATION:${pending.length - missingCount}/${pending.length}`,
               false,
             );
           }
-          for (let i = 0; i < items.length; i++) {
-            const it = items[i]!;
+          // STAGE 06 · PHASE 03 تحصين (S6-AA — نفس سدّ السباق الموثق في خطوة ocr
+          // أعلاه): إدراج مشروط ذرّي بعبارة واحدة يطابق فلتر الفازة حرفياً
+          // (status IN ('draft','approved') حصراً) — دلالة «المرفوضة تُعاد ترجمتها
+          // بقرار مراجعة صريح» محفوظة بالبايت: صف rejected لا يحجب إعادة
+          // الترجمة، والمهمتين المتزامنتين لا تضاعفان draft/approved أبداً.
+          for (let i = 0; i < pending.length; i++) {
+            const it = pending[i]!;
             const tr = result.items.find((x: { id: string }) => x.id === `s${i}`)!;
-            db.prepare(
+            // تحكيم 03-4 (W7-B/م4): نفس حراسة changes>0 الموثقة في خطوة ocr —
+            // الخاسر المتزامن لا يدين translated رجوعاً إلى ocr.
+            const inserted = db.prepare(
               `INSERT INTO translations (id, region_id, ocr_result_id, source_text, arabic_text, provider_id, model, status, alternatives, created_at)
-               VALUES (?, ?, NULL, ?, ?, ?, ?, 'draft', ?, ?)`,
+               SELECT ?, ?, NULL, ?, ?, ?, ?, 'draft', ?, ?
+               WHERE NOT EXISTS (SELECT 1 FROM translations WHERE region_id = ? AND status IN ('draft','approved'))`,
             ).run(
               // P23/PL3-120: tr_<ms>_<i> بفهرس محلي للصفحة كان يتصادم بين صفحات الدفعة
               newId('tr'),
@@ -395,8 +647,11 @@ export class PipelineRuntime {
               result.model,
               JSON.stringify(tr.alternatives),
               new Date().toISOString(),
+              it.regionId,
             );
-            db.prepare(`UPDATE regions SET proc_status = 'translated' WHERE id = ?`).run(it.regionId);
+            if (inserted.changes > 0) {
+              db.prepare(`UPDATE regions SET proc_status = 'translated' WHERE id = ?`).run(it.regionId);
+            }
           }
         });
         return;
@@ -476,6 +731,10 @@ export class PipelineRuntime {
             if (existingRegionIds.has(tr.region_id)) continue;
             const region = projects.getRegions(db, pageId).find((r) => r.id === tr.region_id);
             if (!region) continue; // ترجمة صفحة أخرى
+            // STAGE 06 · PHASE 05 (مصفوفة الممنوع مطلقاً — الأقفال، W17-B/م2):
+            // منطقة مقفلة لا تُموَّد كتلة من ترجمتها والترجمة لا تُعتّم — قفل
+            // المالك يعني لا مسّ أنبوبيا لها (كان الإنشاء يمر بلا فحص)
+            if (region.locked) continue;
             const layerId = `${pageId}:txt:${tr.id}`;
             projects.upsertLayer(db, {
               id: layerId,
@@ -508,6 +767,10 @@ export class PipelineRuntime {
           const allLayers = projects.getLayers(db, pageId);
           for (const b of allBlocks) {
             const region = b.regionId ? (allRegions.find((r) => r.id === b.regionId) ?? null) : null;
+            // STAGE 06 · PHASE 05 (مصفوفة الممنوع مطلقاً — الأقفال، W17-B/م2):
+            // AutoFit لا يلمس كتلة منطقة مقفلة — مرآة عقيدة filter !locked
+            // في الترجمة/التنظيف (كان يكتب fontSize/renderedAt فوق المقفل)
+            if (region?.locked) continue;
             // P18-R1 (wave-2 · ADR-0019 §5): توحيد الحلّال — كتلة بلا region لها layer.bbox (إغلاق فجوة H05-M2)
             const layer = b.layerId ? allLayers.find((l) => l.id === b.layerId) : undefined;
             const box = resolveTextBox(region, layer, page);
@@ -551,7 +814,7 @@ export class PipelineRuntime {
                   shapeProfile: effectAwareProfile(shape, region.bbox, stack),
                 } as unknown as typeof styleWithFallbacks)
               : styleWithFallbacks;
-            // P13-C03: أرضية القراءة 10 — النمط الافتراضي يحملها أصلاً (types.ts:367)
+            // P13-C03: أرضية القراءة 10 — النمط الافتراضي يحملها أصلاً (types.ts — minFontSize: 10)
             // فالحقن يرفع فقط الأنماط التي خفضها المستخدم دونها (يغلق فجوة
             // fit@8/export@10 — S4-018 — من طرف الأنابيب).
             const floor = Math.max(b.style.minFontSize ?? 0, MIN_READABLE_FONT_PX);
@@ -702,11 +965,18 @@ export class PipelineRuntime {
         return;
       }
       case 'qc': {
+        // STAGE 06 · PHASE 09 (FR-T6-007 · S6-K CLOSED): INSPECT محلي حتمي بالكامل —
+        // نداء vision-qc المدفوع الذي كان يُرمى (الناتج بلا إسناد أبداً — عيب S6-K)
+        // أُزيل من هذه الخطوة: الفحص البصري السحابي يصعد لاحقاً عبر سلم FR-T6-009
+        // كخطوة اختيارية موافق عليها فقط (الفازة 10) — من هذه الخطفة صفر نداءات
+        // بوابة (شاهد الجاسوس في tests/integration/local-inspect.test.ts)
+        if (!shaper) throw new Error('pipeline qc: shaper not injected (FR-T6-007)');
         await withDb(async (db, pageId) => {
           const page = projects.getPageById(db, pageId)!;
           const blocks = projects.getTextBlocks(db, pageId);
           const regions = projects.getRegions(db, pageId);
-          // فحوص هندسية دائماً (بدون AI): فيض/تداخل/نص مفقود
+          // فحوص هندسية دائماً (بدون AI): فيض/تداخل/نص مفقود — القوالب الحرفية
+          // مجمدة بعقود القارئ والواجهة (job-events-reader:315 · review-list ج6/ج7)
           const warnings: string[] = [];
           for (const b of blocks) {
             const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
@@ -722,30 +992,62 @@ export class PipelineRuntime {
           if (regions.some((r) => r.direction !== 'rtl' && r.language === 'ar')) {
             warnings.push(`صفحة ${page.order + 1}: منطقة عربية باتجاه غير RTL`);
           }
-          if (warnings.length > 0) {
+          // STAGE 06 · PHASE 09 (FR-T6-007): المفتش المحلي الحتمي — ملاحظات منظمة
+          // باتحاد مغلق + مقاييس مسجلة: أرضية/مضلع (هندسي) · منطقة-بلا-نص/
+          // توفو/توازن العوازل/اتجاه (نصية بنيوية) · إعادة فحص نطاق التركيب
+          // (مرآة بوابة 9) — كله محلي بلا أي نداء بوابة
+          const registry = this.deps.fontRegistry ?? FontRegistry.create(fontsDir);
+          const compositionAccepted = db
+            .prepare(
+              `SELECT ca.region_id AS regionId, cj.request AS requestRaw
+               FROM cleanup_artifacts ca JOIN cleanup_jobs cj ON cj.id = ca.job_id
+               WHERE ca.page_id = ? AND UPPER(ca.status) = 'ACCEPTED' AND ca.superseded_by IS NULL
+                 AND ca.region_id IS NOT NULL AND ca.region_id != ''`,
+            )
+            .all(pageId) as { regionId: string; requestRaw: string }[];
+          const report = await inspectPageLocally(
+            {
+              page: { id: pageId, order: page.order },
+              blocks,
+              regions,
+              compositionAccepted,
+              resolveFontPath: (family) => {
+                try {
+                  return registry.resolveOrDefault(family).path;
+                } catch {
+                  return undefined;
+                }
+              },
+            },
+            { coverage: (text, fontPath) => shaper.coverage(text, fontPath) },
+          );
+          // STAGE 06 · PHASE 10 (FR-T6-008 · L4): تقرير الفحص المنظم يصدر
+          // دائماً — حتى للصفحة النظيفة — لأن غياب الدليل ليس دليل غياب: حلقة
+          // التصحيح تعتمد حدث qc-report حصراً كمصدر إثبات إيجابي (صفحة فُحصت
+          // فعلاً ⇒ لها تقرير؛ لا تقرير ⇒ unprovable لا «نظيفة» أبداً)
+          {
             const { db: pdb } = projects.openProject(req.projectId);
             try {
-              projects.addJobEvent(pdb, ctx.jobId, 'warn', { pageId, warnings });
+              projects.addJobEvent(pdb, ctx.jobId, 'qc-report', {
+                pageId,
+                findings: report.findings,
+                metrics: report.metrics,
+              });
             } finally {
               pdb.close();
             }
           }
-          // فحص بصري سحابي اختياري — في مسار الترجمة فقط (وضع A لا يستدعي أي AI إطلاقاً)
-          void page;
-          if (req.pipeline === 'translation') {
+          if (warnings.length > 0 || report.findings.length > 0) {
+            const { db: pdb } = projects.openProject(req.projectId);
             try {
-              await gateway.call(
-                'vision-qc',
-                {
-                  image: { data: new Uint8Array(await (await import('node:fs')).promises.readFile(page.originalPath)), mimeType: 'image/png' },
-                  pageId,
-                  regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, text: null })),
-                },
-                { runId, signal: ctx.signal as AbortSignal },
-              );
-            } catch (e) {
-              if (e instanceof AiError && e.code === 'AI_CAPABILITY_MISSING') return; // اختياري بصدق
-              throw e;
+              projects.addJobEvent(pdb, ctx.jobId, 'warn', {
+                pageId,
+                warnings,
+                findings: report.findings,
+                metrics: report.metrics,
+              });
+            } finally {
+              pdb.close();
             }
           }
         });
@@ -758,7 +1060,11 @@ export class PipelineRuntime {
           try {
             if (!shaper) throw new Error('pipeline export: shaper not injected');
             const exportService = new ExportService(shaper, fontsDir);
-            const page = projects.getPageById(db, ctx.pageId)!;
+            // (W5-A/W5-F — استكمال W4-F/m-1): خطوة export تفتح اتصالها الخاص خارج
+            // withDb فحارس الصفحة الشبح المشترك لا يبلغها — نفس الخطأ المصنّف هنا
+            // (نافذة الحذف بين آخر خطوة محروسة ودورة التصدير) بدل TypeError خام
+            const page = projects.getPageById(db, ctx.pageId);
+            if (!page) throw new AiError('AI_PROVIDER_ERROR', `PAGE_NOT_FOUND:${ctx.pageId}`, false);
             const blocks = projects.getTextBlocks(db, ctx.pageId);
             const regions = projects.getRegions(db, ctx.pageId);
             // P18-R1 (wave-2 · ADR-0019 §5): الطبقات بجوار جلب blocks/regions — للحلّال الموحد

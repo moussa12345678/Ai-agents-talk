@@ -15,6 +15,7 @@ import type {
   TranslationRequest,
   TranslationResponse,
 } from '@shared/contracts/ai';
+import { AiError } from '../errors';
 
 export function createMockProvider(cfg: { id: string; model: string | null }): AnyAiProvider & {
   meta: { id: string; production: false };
@@ -23,6 +24,11 @@ export function createMockProvider(cfg: { id: string; model: string | null }): A
   return {
     meta: { id: pid, production: false },
     async detect(req: DetectRequest): Promise<DetectResponse> {
+      // STAGE 06 · PHASE 02 (L14 · تحكيم موجة التدقيق V02-1/6-3): اتحاد المهايئات
+      // واحد حرفياً — كل مهايئ يستلم ImageRef يرفض المسار، الوهمي لا يستثنى
+      if (req.image.path != null) {
+        throw new AiError('AI_PROVIDER_ERROR', 'PATH_FORBIDDEN:المهايئ يستقبل بايتات فقط (L14/FR-T6-005)', false, pid);
+      }
       // حتمي: شبكة مناطق ثابتة — P20/PL3-166: وحدة العقد موحّدة = نسب مئوية 0-100
       // (كانت بكسل بينما openaiCompat يرسل نسباً — ازدواج وحدات يفسد الهندسة بمزود حقيقي)
       void req;
@@ -34,6 +40,10 @@ export function createMockProvider(cfg: { id: string; model: string | null }): A
       return { regions, providerId: pid, model: 'mock-detection-1' };
     },
     async recognize(req: OcrRequest): Promise<OcrResponse> {
+      // STAGE 06 · PHASE 02 (L14): نفس الاتحاد — المسار مرفوض في كل مهايئ يستلم صورة
+      if (req.image.path != null) {
+        throw new AiError('AI_PROVIDER_ERROR', 'PATH_FORBIDDEN:المهايئ يستقبل بايتات فقط (L14/FR-T6-005)', false, pid);
+      }
       return {
         items: req.regions.map((r, i) => ({
           regionId: r.id,
@@ -57,6 +67,11 @@ export function createMockProvider(cfg: { id: string; model: string | null }): A
       };
     },
     async inpaint(req: InpaintRequest): Promise<InpaintResponse> {
+      // STAGE 06 · PHASE 02 (L14/FR-T6-005): حتى المزود الوهمي يرفض المسار —
+      // اتحاد المهايئات واحد: bytes فقط، PATH_FORBIDDEN عند استلام مسار
+      if (req.image.path != null) {
+        throw new AiError('AI_PROVIDER_ERROR', 'PATH_FORBIDDEN:المهايئ يستقبل بايتات فقط (L14/FR-T6-005)', false, pid);
+      }
       // يعيد الصورة كما هي — مع تحذير صريح بأنه لا تنظيف حقيقياً
       const data = req.image.data ?? new Uint8Array([0]);
       return { image: data, mimeType: req.image.mimeType ?? 'image/png', providerId: pid, model: 'mock-inpaint-1', warnings: ['نتيجة وهمية — لم يتم تنظيف فعلي'] };
@@ -70,6 +85,10 @@ export function createMockProvider(cfg: { id: string; model: string | null }): A
       };
     },
     async inspect(req: QcRequest): Promise<QcResponse> {
+      // STAGE 06 · PHASE 02 (L14): نفس الاتحاد — المسار مرفوض في كل مهايئ يستلم صورة
+      if (req.image.path != null) {
+        throw new AiError('AI_PROVIDER_ERROR', 'PATH_FORBIDDEN:المهايئ يستقبل بايتات فقط (L14/FR-T6-005)', false, pid);
+      }
       void req;
       return { items: [], providerId: pid, model: 'mock-qc-1' };
     },

@@ -34,6 +34,9 @@ const api: ZenithApiP17 = {
   projectBackup: (id) => ipcRenderer.invoke(IPC.projectBackup, id),
   projectSetMode: (projectId, level, targetId, mode) =>
     ipcRenderer.invoke(IPC.projectSetMode, projectId, level, targetId, mode),
+  // STAGE 06 · PHASE 05 (FR-T6-015): كاتب مستوى المشروع من اللوحة
+  projectSetAutonomy: (projectId, level) =>
+    ipcRenderer.invoke(IPC.projectSetAutonomy, projectId, level),
   chapterList: (id) => ipcRenderer.invoke(IPC.chapterList, id),
   chapterCreate: (projectId, title) => ipcRenderer.invoke(IPC.chapterCreate, projectId, title),
   pageList: (chapterId) => ipcRenderer.invoke(IPC.pageList, chapterId),
@@ -100,6 +103,8 @@ const api: ZenithApiP17 = {
   agentCommand: (req) => ipcRenderer.invoke(IPC.agentCommand, req),
   agentControl: (action) => ipcRenderer.invoke(IPC.agentControl, action),
   agentState: () => ipcRenderer.invoke(IPC.agentState),
+  queueList: (req: { projectId: string; limit?: number }) => ipcRenderer.invoke(IPC.queueList, req),
+  queueDecide: (req: { projectId: string; itemId: string; decision: 'DECIDED' | 'DISMISSED' }) => ipcRenderer.invoke(IPC.queueDecide, req),
   exportRun: (req) => ipcRenderer.invoke(IPC.exportRun, req),
   on: (event, cb) => {
     const channel = event === 'job:progress' ? IPC.eventJobProgress : event === 'agent:state' ? IPC.eventAgentState : IPC.eventUsage;

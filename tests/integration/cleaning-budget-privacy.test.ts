@@ -240,7 +240,9 @@ describe('التنظيف: ميزانيات API وخصوصية الرفع الس�
     expect(s.maxRequestsPerRun).toBeNull(); // لا سقف طلبات افتراضياً — الامتناع
     // DEFAULTS كاملة تُسدّ بالغياب (FR-T4-011 — سياسة الأرقام الافتراضية)
     expect(s.locale).toBe('ar');
-    expect(s.autonomy).toBe('manual');
+    // STAGE 06 · PHASE 05 (FR-T6-015): الافتراضي أصبح L0 (الاتحاد المجمد) —
+    // كان 'manual' القيمة القديمة الثلاثية
+    expect(s.autonomy).toBe('L0');
     expect(s.devMockProvider).toBe(true);
   });
 

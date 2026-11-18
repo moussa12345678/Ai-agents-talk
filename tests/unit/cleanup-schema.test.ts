@@ -58,13 +58,13 @@ function columnsOf(db: Database.Database, table: string): ColumnInfo[] {
 }
 
 describe('مخطط قاعدة المشروع v3: جداول التنظيف الستة', () => {
-  it('cleanup-schema-v3-freeze: ختم النسخة 3 + الجداول الستة بأعمدتها المجمدة حرفياً + لا BLOB + لا كسر مفاتيح أجنبية', () => {
+  it('cleanup-schema-freeze: ختم آخر السلسلة + الجداول الستة بأعمدتها المجمدة حرفياً + لا BLOB + لا كسر مفاتيح أجنبية', () => {
     const root = mkdtempSync(join(tmpdir(), 'cleanup-schema-'));
     const file = join(root, 'proj.db');
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      // النسخة 3 مباشرة (الخط القاعدي يختم 1 ثم المُشغّل يرقّي)
-      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
+      // آخر السلسلة مباشرة (الخط القاعدي يختم 1 ثم المُشغّل يرقّي)
+      expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
 
       // الجداول الستة موجودة
       const tables = db

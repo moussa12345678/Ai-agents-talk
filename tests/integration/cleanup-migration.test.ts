@@ -1,7 +1,8 @@
-// هجرات قاعدة المشروع إلى v3 — STAGE 05 · PHASE 05 (FR-T5-005)
+// هجرات قاعدة المشروع عبر السلسلة (آخرها v5) — STAGE 05 · PHASE 05 (FR-T5-005)
 // محاكاة git-free لقواعد الإصدارات القديمة: تُبنى بتنفيذ PROJECT_SCHEMA الحالي ثم
 // إسقاط جداول التنظيف الستة (الأبناء أولاً) + صف بذرة + ختم user_version — ثم الفتح
-// عبر openProjectDb: المُشغّل يرقّي إلى 3 ويعيد الجداول والبذرة سليمة والكتابة تعمل،
+// عبر openProjectDb: المُشغّل يرقّي إلى آخر السلسلة (فازة 05: v5 — عمود المستوى
+// في agent_decisions) ويعيد الجداول والبذرة سليمة والكتابة تعمل،
 // وإعادة الفتح لا تفعل شيئاً (وذن). والنسخة المستقبلية (99) لا تُخفض أبداً (PL3-091).
 import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
@@ -47,15 +48,15 @@ function cleanupTableNames(db: Database.Database): string[] {
   return rows.map((r) => r.name).sort();
 }
 
-describe('هجرات التنظيف: الترقية إلى v3 عبر user_version', () => {
-  it('cleanup-migration-from-v2: قاعدة v2 (بلا جداول التنظيف) → فتح → 3 + الجداول أعيدت + البذرة باقية + الكتابة تعمل + إعادة الفتح وذنة', () => {
+describe('هجرات التنظيف: الترقية عبر user_version (آخر السلسلة)', () => {
+  it('cleanup-migration-from-v2: قاعدة v2 (بلا جداول التنظيف) → فتح → آخر السلسلة + الجداول أعيدت + البذرة باقية + الكتابة تعمل + إعادة الفتح وذنة', () => {
     const root = mkdtempSync(join(tmpdir(), 'cleanup-mig-v2-'));
     const file = join(root, 'proj.db');
     buildLegacyDb(file, 2);
 
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
+      expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
       expect(cleanupTableNames(db)).toEqual([...SIX_TABLES].sort());
       // صف البذرة سليم بعد الترقية
       const seed = db
@@ -83,7 +84,7 @@ describe('هجرات التنظيف: الترقية إلى v3 عبر user_versio
     // إعادة الفتح: لا تكرار هجرة — النسخة ثابتة والصفوف كما هي
     const again = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(again.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
+      expect(again.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
       const jobs = (again.prepare(`SELECT COUNT(*) c FROM cleanup_jobs`).get() as { c: number }).c;
       expect(jobs).toBe(1);
       const pages = (again.prepare(`SELECT COUNT(*) c FROM pages`).get() as { c: number }).c;
@@ -94,14 +95,14 @@ describe('هجرات التنظيف: الترقية إلى v3 عبر user_versio
     }
   });
 
-  it('cleanup-migration-from-v1: المسار الأبعد (ختم 1) → يرقّي عبر السلسلة كلها إلى 3', () => {
+  it('cleanup-migration-from-v1: المسار الأبعد (ختم 1) → يرقّي عبر السلسلة كلها إلى آخرها', () => {
     const root = mkdtempSync(join(tmpdir(), 'cleanup-mig-v1-'));
     const file = join(root, 'proj.db');
     buildLegacyDb(file, 1);
 
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
+      expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
       expect(cleanupTableNames(db)).toEqual([...SIX_TABLES].sort());
       const seed = db.prepare(`SELECT id FROM pages WHERE id = 'pg_seed'`).get() as { id: string } | undefined;
       expect(seed?.id).toBe('pg_seed');
@@ -110,13 +111,13 @@ describe('هجرات التنظيف: الترقية إلى v3 عبر user_versio
     }
   });
 
-  it('cleanup-migration-fresh: ملف فارغ جديد → يختم 3 مباشرة (لا حالة وسيطة)', () => {
+  it('cleanup-migration-fresh: ملف فارغ جديد → يختم آخر السلسلة مباشرة (لا حالة وسيطة)', () => {
     const root = mkdtempSync(join(tmpdir(), 'cleanup-mig-fresh-'));
     const file = join(root, 'fresh.db');
     writeFileSync(file, ''); // ملف فارغ — SQLite ينشئ من الصفر
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(4); // PHASE 14: v4 (working_images)
+      expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
       expect(cleanupTableNames(db)).toEqual([...SIX_TABLES].sort());
     } finally {
       db.close();

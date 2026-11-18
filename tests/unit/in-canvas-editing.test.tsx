@@ -49,7 +49,7 @@ import type { TextStyle, TextBlock, Layer, Page, ProjectMeta } from '@shared/dom
 // ── موك IPC كامل (نمط tests/ui/mixed-preview.test.tsx:24-76) + تسجيل القناتين ──
 const settings = {
   locale: 'ar' as const,
-  autonomy: 'manual' as const,
+  autonomy: 'L0' as const,
   budgetUsd: null,
   maxRequestsPerRun: null,
   defaultMode: 'editing' as const,
@@ -65,7 +65,7 @@ const noop = () => {};
   settingsGet: async () => settings,
   settingsSet: async (patch: any) => ({ ...settings, ...patch }),
   projectsList: async () => [],
-  projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 }),
+  projectCreate: async () => ({ id: 'p1', name: 'مشروع', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 }),
   projectOpen: async () => ({ project: {}, chapters: [], pages: [] }),
   projectSave: async () => ({ revision: 1 }),
   projectClose: async () => {},
@@ -112,7 +112,7 @@ const noop = () => {};
 ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 // ── الزرع (نمط mixed-preview.test.tsx:82-105 — setState جزئي على المتجر العالمي) ──
-const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع E04', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'manual', revision: 0 };
+const PROJECT: ProjectMeta = { id: 'p1', name: 'مشروع E04', dirPath: '/tmp/p1', createdAt: '', updatedAt: '', mode: 'editing', sourceLang: 'ja', targetLang: 'ar', autonomy: 'L0', revision: 0 };
 const PAGE: Page = { id: 'pg1', chapterId: 'ch1', order: 0, fileName: 'p001.png', originalPath: '/tmp/p1/pages/p001.png', width: 1200, height: 1800, hash: 'h', mode: 'editing', status: 'imported' };
 
 function plant(specs: { text: string; style?: TextStyle }[]): TextBlock[] {

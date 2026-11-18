@@ -7,6 +7,7 @@ import { useStore } from '../state/store';
 import { t } from '@shared/i18n/index';
 import { window as win } from '../windowShim';
 import { ALL_CAPABILITIES, type AiCapability, type ProviderInfo } from '@shared/contracts/ai';
+import { AUTONOMY_LEVELS, type AutonomyLevel } from '@shared/domain/types';
 
 /** الأنواع المتاحة في الواجهة — تطابق KIND_FACTORIES في providerRegistry */
 const PROVIDER_KINDS: { kind: string; label: string; defaultBaseUrl: string; defaultModel: string }[] = [
@@ -20,6 +21,9 @@ export function SettingsPage() {
   const [usage, setUsage] = useState<any[]>([]);
   const [budget, setBudget] = useState<string>(settings.budgetUsd?.toString() ?? '');
   const [maxReq, setMaxReq] = useState<string>(settings.maxRequestsPerRun?.toString() ?? '');
+  // STAGE 06 · PHASE 06 (FR-T6-016): سقف ميزانية الفصل — نفس نمط الحقلين
+  // أعلاه حرفياً (حالة نصية محلية + فراغ ⇒ null عند الحفظ)
+  const [chapterBudget, setChapterBudget] = useState<string>(settings.chapterBudgetUsd?.toString() ?? '');
   // P23/PL3-158: نموذج إضافة مزود حقيقي — نوع + عنوان + موديل قابلان للتحرير
   const [addOpen, setAddOpen] = useState(false);
   const [newKind, setNewKind] = useState(PROVIDER_KINDS[0]!.kind);
@@ -35,10 +39,20 @@ export function SettingsPage() {
     void refresh();
   }, []);
 
-  const setAutonomy = async (autonomy: 'full-auto' | 'ai-assisted' | 'manual') => {
-    await win.zenith.settingsSet({ autonomy });
-    useStore.setState({ settings: { ...settings, autonomy } });
-    toast('ok', 'تم التحديث');
+  // STAGE 06 · PHASE 05 (FR-T6-015 · S6-N): هذا الصف هو **الافتراضي للمشاريع
+  // الجديدة** حصراً (يستهلكه projectService عند الإنشاء) — مستوى كل مشروع
+  // قائم يُضبط من لوحة الوكيل (قناة project:set-autonomy)؛ كان الصف يتوهم
+  // التحكم بسلوك الوكيل ولا يصله شيء (S6-N: مخزّن في 3 مواضع منفّذ في صفر)
+  const setAutonomy = async (autonomy: AutonomyLevel) => {
+    // (W14-F/م10) حماية النداء — بنمط setDigitPolicy المجاورة (P15-F04):
+    // فشل القناة يظهر توست خطأ لا وعداً مرفوضاً صامتاً
+    try {
+      await win.zenith.settingsSet({ autonomy });
+      useStore.setState({ settings: { ...settings, autonomy } });
+      toast('ok', 'تم التحديث');
+    } catch (e: unknown) {
+      toast('error', e instanceof Error ? e.message : String(e));
+    }
   };
 
   // P15-C04 (§3 · B01 نقطة 11): سياسة الأرقام الافتراضية — تُستشار عند إنشاء
@@ -71,11 +85,11 @@ export function SettingsPage() {
         </select>
       </div>
       <div className="row">
-        <label>{t('settings.autonomy', locale)}:</label>
-        <select value={settings.autonomy} onChange={(e) => void setAutonomy(e.target.value as any)}>
-          <option value="full-auto">{t('settings.autonomy.full', locale)}</option>
-          <option value="ai-assisted">{t('settings.autonomy.assisted', locale)}</option>
-          <option value="manual">{t('settings.autonomy.manual', locale)}</option>
+        <label>{t('settings.autonomyDefault', locale)}:</label>
+        <select value={settings.autonomy} onChange={(e) => void setAutonomy(e.target.value as AutonomyLevel)}>
+          {AUTONOMY_LEVELS.map((lv) => (
+            <option key={lv} value={lv}>{t(`agent.autonomy.${lv}`, locale)}</option>
+          ))}
         </select>
       </div>
       {/* P15-C04 (§3 · FR-T4-011): صف سياسة الأرقام — بنمط صف autonomy حرفياً
@@ -93,12 +107,24 @@ export function SettingsPage() {
         <input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="مثال: 5" style={{ width: 120 }} />
         <label>{t('settings.maxRequests', locale)}:</label>
         <input value={maxReq} onChange={(e) => setMaxReq(e.target.value)} placeholder="مثال: 200" style={{ width: 120 }} />
+        <label>{t('settings.chapterBudget', locale)}:</label>
+        <input
+          value={chapterBudget}
+          onChange={(e) => setChapterBudget(e.target.value)}
+          placeholder="مثال: 3"
+          style={{ width: 120 }}
+        />
         <button
           onClick={async () => {
-            await win.zenith.settingsSet({
+            // STAGE 06 · PHASE 07 (إغلاق S6-AD): مزامنة متجر العرض بعد الحفظ
+            const saved = await win.zenith.settingsSet({
               budgetUsd: budget.trim() === '' ? null : Number(budget),
               maxRequestsPerRun: maxReq.trim() === '' ? null : Number(maxReq),
+              // STAGE 06 · PHASE 06 (FR-T6-016): سقف الفصل — فراغ ⇒ null
+              // (الرفض الاحترازي عند المسار السحابي الحقيقي)
+              chapterBudgetUsd: chapterBudget.trim() === '' ? null : Number(chapterBudget),
             });
+            useStore.setState({ settings: saved });
             toast('ok', 'تم حفظ حدود الإنفاق');
           }}
         >

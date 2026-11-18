@@ -42,6 +42,9 @@ describe('MODE B — Translation pipeline (mock provider)', () => {
 
     expect(job.status).toBe('completed');
     expect(job.error).toBeNull();
+    // (W4-B/مب — شاهد المقام الفعلي متعدد الصفحات): التشغيلة النظيفة بصفحتين تبلغ
+    // 100% فعلًا — الصيغة القديمة كانت تنتهي 15/16 (import غير صفحية تُحسب ×N)
+    expect(job.progress.done).toBe(job.progress.total);
 
     // تسلسل الأحداث منطقي (persist يسبق الأحداث بتصميم — FK)
     expect(events).toContain('job-started');
@@ -163,6 +166,11 @@ describe('MODE B — Translation pipeline (mock provider)', () => {
         maxAttempts: 2,
         budgetUsd: null,
         maxRequestsPerRun: null,
+        // STAGE 06 · PHASE 06 (FR-T6-016 — أرضية تتحرك بقانون موثق): مزود
+        // production حقيقي الشكل + تشغيلة فصل ⇒ السقف الفصلي null يرفض احترازياً
+        // قبل الشبكة الآن؛ سقف صريح سخي هنا كي يبقى شهود هذا الاختبار على ما
+        // صنعه أصلاً: إعادة المحاولة على 503 (سابقة أرضيات runCleanup في ف04)
+        chapterBudgetUsd: 100,
       }, () => {}, async () => {});
       const shaper = await ShapingService.create(NASKH);
       const runtime = new PipelineRuntime({
@@ -185,6 +193,23 @@ describe('MODE B — Translation pipeline (mock provider)', () => {
       const trStep = job.steps.find((s) => s.id === 'translation')!;
       expect(trStep.retries).toBe(1);
       expect(trStep.status).toBe('failed');
+      // STAGE 06 · PHASE 03 (FR-T6-001 — العقد المنقلب): صفحة وحيدة فشلت ⇒ معزولة
+      // (حدث page-failed + تعليم الصفحة failed) ثم صفر نجاح ⇒ المهمة failed؛
+      // الخطوات الصفحية اللاحقة تتخطى الصفحة الفاشلة بتوثيق لا بتنفيذ أعمى
+      const tsStep = job.steps.find((s) => s.id === 'typesetting')!;
+      expect(tsStep.status).toBe('skipped');
+      const { db } = ctx.projects.openProject(meta.id);
+      try {
+        const pages = ctx.projects.listPages(db, chapterId);
+        expect(pages.length).toBe(1);
+        expect(pages[0]!.status).toBe('failed'); // علامة قابلة للإصلاح لا محطة محتوى
+        const ev = db.prepare(`SELECT kind, data FROM job_events WHERE kind = 'page-failed'`).all() as { kind: string; data: string }[];
+        expect(ev.length).toBe(1);
+        expect(String(ev[0]!.data)).toContain(pages[0]!.id);
+        expect(String(ev[0]!.data)).toContain('translation');
+      } finally {
+        db.close();
+      }
     } finally {
       globalThis.fetch = originalFetch;
     }

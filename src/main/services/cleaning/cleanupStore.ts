@@ -6,6 +6,7 @@
 // المسارات POSIX نسبية تُبنى حصراً من مقاطع معرفات مُحرَّسة ([\w:.-]) تحت مجلد
 // المشروع؛ والحالات تتبع آلة الانتقال المجمدة حرفياً (آخر حرّيس للحقيقة).
 import type Database from 'better-sqlite3';
+import { enqueueReviewItem } from '../queue/queueStore';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -674,6 +675,53 @@ export function setCleanupJobError(db: Database.Database, id: string, error: str
     .prepare(`UPDATE cleanup_jobs SET error = ?, updated_at = ? WHERE id = ?`)
     .run(error, new Date().toISOString(), id);
   if (r.changes === 0) throw new Error(`JOB_NOT_FOUND:${id}`);
+  // STAGE 06 · PHASE 07 (FR-T6-010): منتج «needs-cloud» — فشل مهمة تنظيف
+  // بمسار تقليدي يحتاج السحاب يدرج بنداً في الطابور الموحد (كتالوج السبب
+  // من بادئة الخطأ المجمدة للمحركات الثلاثة لا صياغة ثانية)؛ dedup بمفتاح
+  // (family, page, region, reason_code) — مهمات متكررة لا تكدّس.
+  if (error.includes('NEEDS_CLOUD')) {
+    try {
+      const job = db.prepare(`SELECT page_id, region_ids FROM cleanup_jobs WHERE id = ?`).get(id) as
+        | { page_id: string; region_ids: string | null }
+        | undefined;
+      if (job) {
+        enqueueReviewItem(db, {
+          family: 'needs-cloud',
+          pageId: job.page_id,
+          regionId: job.region_ids ? String(job.region_ids).slice(0, 64) : '',
+          reasonCode: error.split(':')[0] || 'NEEDS_CLOUD',
+          reason: `مهمة تنظيف تطلبت مساراً سحابياً (فشلت محلياً أميناً): ${error.slice(0, 500)}`,
+        });
+      }
+    } catch {
+      /* أفضل جهد — خطأ المهمة موثق أصلاً في عمود error */
+    }
+  }
+}
+
+/** STAGE 06 · PHASE 08 (FR-T6-012): إدراج بند مراجعة تنظيف في الطابور الموحد —
+ *  يُستدعى عند هبوط مهمة في REVIEW_REQUIRED (إصلاح يدوي / فك قبول). region_id
+ *  يحمل معرف المصنوع (المالك الفعلي للقرار): قبوله من الطابور يسلك
+ *  runCompositionAccept نفسه حصراً عبر handleCleanupReview (يمنعه الحارس
+ *  الثابت) — لا تنفيذ قبول ثانٍ أبداً. أفضل جهد: فشل الإدراج لا يكسر مسار
+ *  التنظيف (المراجعة الأصلية قائمة في cleanup_reviews)؛ والديدب يضخم لا يكرر. */
+export function enqueueCleanupReviewQueueItem(db: Database.Database, jobId: string, artifactId: string, note: string): void {
+  try {
+    const job = db.prepare(`SELECT page_id FROM cleanup_jobs WHERE id = ?`).get(jobId) as
+      | { page_id: string }
+      | undefined;
+    if (job) {
+      enqueueReviewItem(db, {
+        family: 'cleanup',
+        pageId: job.page_id,
+        regionId: artifactId,
+        reasonCode: 'REVIEW_REQUIRED',
+        reason: note.slice(0, 500),
+      });
+    }
+  } catch {
+    /* أفضل جهد — موثق أعلاه */
+  }
 }
 
 // ---- مقاعد صورة العمل (إضافة PHASE 14 · S5-005 — إضافية نقية فوق السطح المجمد) ----
@@ -901,6 +949,9 @@ export function demoteAcceptedArtifact(db: Database.Database, artifactId: string
     `UPDATE cleanup_jobs SET status = 'REVIEW_REQUIRED', updated_at = ?, ended_at = NULL
      WHERE id = ? AND UPPER(status) = 'ACCEPTED'`,
   ).run(now, artifact.job_id);
+  // STAGE 06 · PHASE 08 (FR-T6-012): فك القبول يعيد المراجعة ⇒ بند طابور موحد
+  // (الديدب يضخم بنداً مفتوحاً قائماً بدل تكراره)
+  enqueueCleanupReviewQueueItem(db, artifact.job_id, artifactId, 'فُك قبول مصنوع التنظيف — بانتظار قرار جديد');
 }
 
 /**
