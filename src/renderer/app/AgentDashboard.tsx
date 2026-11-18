@@ -29,7 +29,7 @@ export function AgentDashboard() {
         setQueueBusy(false);
       }
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- لقطة عند تبديل المشروع حصراً
+    // (deps مقصودة: لقطة عند تبديل المشروع حصراً — لا قاعدة react-hooks في إعداد eslint هذا)
   }, [currentProject?.id]);
 
   if (!currentProject) return <div className="empty">{t('editor.noProject', locale)}</div>;
