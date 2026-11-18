@@ -350,3 +350,6 @@ CREATE TABLE IF NOT EXISTS review_queue (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_review_queue_open_dedup
   ON review_queue (family, page_id, region_id, reason_code) WHERE status = 'OPEN';
 CREATE INDEX IF NOT EXISTS idx_review_queue_status ON review_queue (status);
+-- STAGE 06 · PHASE 08 (FR-T6-014): فهرس غير جزئي لمفتاح العائلة — يجعل MAX(attempts)
+-- التراكمي (إرث إعادة الفتح) seek لا مسحاً كاملاً (صيد W21-D/V5)
+CREATE INDEX IF NOT EXISTS idx_review_queue_key_all ON review_queue (family, page_id, region_id, reason_code);

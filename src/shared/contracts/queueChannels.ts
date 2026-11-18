@@ -43,6 +43,24 @@ export interface QueueItemRecord {
   attempts: number;
   createdAt: string;
   updatedAt: string;
+  /** FR-T6-013: المالك (الصفحة/المصنوع لعائلة cleanup) محذوف — يُقرأ يتيماً
+   *  fail-visible؛ قرار DECIDED عليه مرفوض مصنَّفاً والاستبعاد البشري مسموح */
+  orphaned: boolean;
+}
+
+/** FR-T6-014: فعل مقترح لإعادة المحاولة — نص إرشادي فقط (مفتاح i18n أو null):
+ *  لا زر تنفيذ من لوحة الطابور أبداً؛ الإعادة عبر القنوات القائمة وبقرار
+ *  صريح. الكتالوج معروف حصراً — كل كود خارجه ⇒ null (لا مفاتيح ديناميكية) */
+export function retrySuggestionCode(item: { family: string; reasonCode: string }): string | null {
+  const c = item.reasonCode;
+  if (c.startsWith('CHAPTER_BUDGET_')) return 'agent.queue.suggest.budget';
+  if (c === 'NEEDS_CLOUD' || c.endsWith('NEEDS_CLOUD')) return 'agent.queue.suggest.cloud';
+  if (c === 'OP_FAILED') return 'agent.queue.suggest.retry';
+  if (c.startsWith('OVERFLOW_') || c === 'FLOOR_REACHED' || c === 'MINFONT_FLOOR') return 'agent.queue.suggest.fit';
+  if (c === 'CJK_FONT_MISSING') return 'agent.queue.suggest.cjk';
+  if (c === 'SHAPE_INVALID' || c === 'BLOCK_INVALID' || c === 'FIT_INVALID') return 'agent.queue.suggest.shape';
+  if (c === 'REVIEW_REQUIRED') return 'agent.queue.suggest.review';
+  return null;
 }
 
 /** شكل الرفض الموحد — أربعة حقول لا خامس لها (مرآة CleanupValidation) */
@@ -68,7 +86,7 @@ export function validateQueueListRequest(
     return { ok: false, code: 'NOT_A_STRING', field: 'projectId', detail: 'معرف المشروع نص إلزامي' };
   }
   if (!ID_RE.test(r.projectId)) {
-    return { ok: false, code: 'BAD_ID_SHAPE', field: 'projectId', detail: `شكل المعرف فاسد: ${r.projectId.slice(0, 32)}` };
+    return { ok: false, code: 'BAD_ID_SHAPE', field: 'projectId', detail: `شكل المعرف فاسد: ${r.projectId.slice(0, 32).replace(/[\u0000-\u001f]/g, '·')}` };
   }
   let limit = MAX_QUEUE_LIMIT;
   if (r.limit !== undefined) {
@@ -101,20 +119,20 @@ export function validateQueueDecideRequest(
     return { ok: false, code: 'NOT_A_STRING', field: 'projectId', detail: 'معرف المشروع نص إلزامي' };
   }
   if (!ID_RE.test(r.projectId)) {
-    return { ok: false, code: 'BAD_ID_SHAPE', field: 'projectId', detail: `شكل المعرف فاسد: ${r.projectId.slice(0, 32)}` };
+    return { ok: false, code: 'BAD_ID_SHAPE', field: 'projectId', detail: `شكل المعرف فاسد: ${r.projectId.slice(0, 32).replace(/[\u0000-\u001f]/g, '·')}` };
   }
   if (typeof r.itemId !== 'string') {
     return { ok: false, code: 'NOT_A_STRING', field: 'itemId', detail: 'معرف البند نص إلزامي' };
   }
   if (!ID_RE.test(r.itemId)) {
-    return { ok: false, code: 'BAD_ID_SHAPE', field: 'itemId', detail: `شكل معرف البند فاسد: ${r.itemId.slice(0, 32)}` };
+    return { ok: false, code: 'BAD_ID_SHAPE', field: 'itemId', detail: `شكل معرف البند فاسد: ${r.itemId.slice(0, 32).replace(/[\u0000-\u001f]/g, '·')}` };
   }
   if (r.decision !== 'DECIDED' && r.decision !== 'DISMISSED') {
     return {
       ok: false,
       code: 'BAD_DECISION',
       field: 'decision',
-      detail: `القرار من الاتحاد المجمد DECIDED|DISMISSED حصراً — القرار بشري (L5): ${String(r.decision).slice(0, 32)}`,
+      detail: `القرار من الاتحاد المجمد DECIDED|DISMISSED حصراً — القرار بشري (L5): ${String(r.decision).slice(0, 32).replace(/[\u0000-\u001f]/g, '·')}`,
     };
   }
   return { ok: true, projectId: r.projectId, itemId: r.itemId, decision: r.decision };

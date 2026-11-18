@@ -59,6 +59,7 @@ import {
   getWorkingImage,
 } from './cleanupStore';
 import { runCompositionAccept } from './composition';
+import { settleCleanupQueueRow } from '../queue/queueStore';
 import type { CompositionHistorySeed } from './composition';
 import { buildWorkingImage } from './workingImage';
 import { runCleanupRedo, runCleanupUndo } from './cleanupUndo';
@@ -184,6 +185,14 @@ export function handleCleanupReview(
     recordCleanupReview(db, projectDir, req.artifactId, {
       decision: 'REJECTED', reviewer: req.reviewer, reason: req.reason ?? null, issues,
     });
+  }
+  // STAGE 06 · PHASE 08 (FR-T6-012): حسم بند الطابور الموحد المرتبط بهذا
+  // المصنوع — قرار اللوحة الأصلية يغلق بنده في الطابور أيضاً (لا زومبي بين
+  // السطحين)؛ أفضل جهد (بند قديم ما قبل P08 قد لا يوجد)
+  try {
+    settleCleanupQueueRow(db, req.artifactId, req.decision === 'ACCEPTED' ? 'DECIDED' : 'DISMISSED');
+  } catch {
+    /* أفضل جهد — موثق */
   }
   // الحالة بعد القرار — قراءة صادقة من الصفوف (لا نجاح مزيف)
   const artifact = listCleanupArtifacts(db, req.pageId, req.projectId)

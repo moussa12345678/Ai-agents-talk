@@ -280,12 +280,12 @@ LLM فوق هذا النص يفتح حقن الأوامر (تجاوز ميزان
 `ParsedAgentCommand` مغلق + إعادة تحقق القيم بمحققات القنوات + خرج LLM = بيانات غير موثوقة (L12/L13).
 Feeds: 14, 18.
 
-**S6-Q · MEDIUM · بنود طابور معلقة بعد حذف مالكها — OPEN**
+**S6-Q · MEDIUM · بنود طابور معلقة بعد حذف مالكها — CLOSED-08 (سلوكياً: قراءة ORPHANED + رفض قرار مصنَّف + شهود حذف-بقاء)**
 Evidence: projectService.ts:355-362 (deletePage يحذف صف pages وحده) · schema.sql:278-279/:303
 (cleanup_artifacts/cleanup_reviews تتسلسل ON DELETE CASCADE — الحذف الصامت يبتلع بنود المراجعة بلا أثر
 مرئي) · types.ts:343 (طابور RAM لا يعرف الحذف أصلاً). FR-T6-013: البند يُقرأ ORPHANED fail-visible
 وقرار اليتيم يُرفض مصنَّفاً.
-Feeds: 07, 08.
+Closed-08: بلا CASCADE (تصميم v7) + كشف اليُتم للصفحة والمصنوع معاً (LEFT JOIN مزدوج) + QUEUE_ORPHANED رفض DECIDED والد(DISMISS البشري مسموح — لا خلود) + settleCleanupQueueRow يغلق بند المصنوع من مسار cleanup:review نفسه.
 
 **S6-R · MEDIUM · ترقية قاعدة من قرار واحد + ping-pong تناقض — OPEN (فخ تصميم الذاكرة)**
 Evidence: الركيزة الخام موجودة (cleanup_reviews⋈artifacts⋈jobs تحمل عائلة/محرك/مسار/نتيجة —

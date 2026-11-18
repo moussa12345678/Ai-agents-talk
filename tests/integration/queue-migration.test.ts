@@ -1,7 +1,7 @@
 // STAGE 06 · PHASE 07 — شاهد هجرة v7 (FR-T6-010 · تصحيح 06-0: v5 استُهلكت ففازة 05
 // وv6 محجوزة لذاكرة FR-T6-018 — رقم الطابور v7). نمط cleanup-migration: قاعدة
 // قديمة بالمخطط ناقصة جدول الطابور + ختم 5 ⇒ فتح ⇒ 7 + الجدول + البذرة سليمة
-// + إعادة فتح وذنة؛ القاعدة الجديدة تختم 7 مباشرة؛ المستقبلية لا تُخفض أبداً.
+// + إعادة فتح وذنة؛ القاعدة الجديدة تختم 8 مباشرة؛ المستقبلية لا تُخفض أبداً.
 import { describe, it, expect } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,14 +27,14 @@ function buildLegacyDb(file: string, version: number): void {
 }
 
 describe('هجرة v7 — طابور المراجعة الموحد (تصحيح 06-0)', () => {
-  it('قاعدة v5 قديمة بلا الجدول ⇒ فتحها يرقّي إلى 7 وينشئ الجدول والبذرة سليمة', () => {
+  it('قاعدة v5 قديمة بلا الجدول ⇒ فتحها يرقّي إلى 8 (v7 الجدول + v8 فهرس العدّاد) وينشئ الجدول والبذرة سليمة', () => {
     const dir = makeDbDir();
     try {
       const file = join(dir, 'proj.db');
       buildLegacyDb(file, 5);
       const db = openProjectDb(file, PROJECT_SCHEMA);
       try {
-        expect(db.pragma('user_version', { simple: true })).toBe(7);
+        expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: v7 (الجدول) + v8 (فهرس العدّاد — P08);
         expect(db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='review_queue'`).get()).toBeTruthy();
         expect(db.prepare(`SELECT title FROM chapters WHERE id='ch-legacy'`).get()).toEqual({ title: 'فصل قديم' });
         // الكتابة تعمل فوراً (الفهرس الفريد الجزئي حاضر)
@@ -51,12 +51,12 @@ describe('هجرة v7 — طابور المراجعة الموحد (تصحيح 0
     }
   });
 
-  it('قاعدة جديدة ⇒ تختم 7 مباشرة والجدول حاضر', () => {
+  it('قاعدة جديدة ⇒ تختم 8 مباشرة والجدول حاضر', () => {
     const dir = makeDbDir();
     try {
       const db = openProjectDb(join(dir, 'fresh.db'), PROJECT_SCHEMA);
       try {
-        expect(db.pragma('user_version', { simple: true })).toBe(7);
+        expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: v7 (الجدول) + v8 (فهرس العدّاد — P08);
         expect(db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='review_queue'`).get()).toBeTruthy();
       } finally {
         db.close();
@@ -75,7 +75,7 @@ describe('هجرة v7 — طابور المراجعة الموحد (تصحيح 0
       first.close();
       const second = openProjectDb(file, PROJECT_SCHEMA);
       try {
-        expect(second.pragma('user_version', { simple: true })).toBe(7);
+        expect(second.pragma('user_version', { simple: true })).toBe(8); // v8: الجدول + فهرس العدّاد
         expect((second.prepare(`SELECT COUNT(*) c FROM review_queue`).get() as { c: number }).c).toBe(0);
       } finally {
         second.close();

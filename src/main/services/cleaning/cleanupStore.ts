@@ -699,6 +699,31 @@ export function setCleanupJobError(db: Database.Database, id: string, error: str
   }
 }
 
+/** STAGE 06 · PHASE 08 (FR-T6-012): إدراج بند مراجعة تنظيف في الطابور الموحد —
+ *  يُستدعى عند هبوط مهمة في REVIEW_REQUIRED (إصلاح يدوي / فك قبول). region_id
+ *  يحمل معرف المصنوع (المالك الفعلي للقرار): قبوله من الطابور يسلك
+ *  runCompositionAccept نفسه حصراً عبر handleCleanupReview (يمنعه الحارس
+ *  الثابت) — لا تنفيذ قبول ثانٍ أبداً. أفضل جهد: فشل الإدراج لا يكسر مسار
+ *  التنظيف (المراجعة الأصلية قائمة في cleanup_reviews)؛ والديدب يضخم لا يكرر. */
+export function enqueueCleanupReviewQueueItem(db: Database.Database, jobId: string, artifactId: string, note: string): void {
+  try {
+    const job = db.prepare(`SELECT page_id FROM cleanup_jobs WHERE id = ?`).get(jobId) as
+      | { page_id: string }
+      | undefined;
+    if (job) {
+      enqueueReviewItem(db, {
+        family: 'cleanup',
+        pageId: job.page_id,
+        regionId: artifactId,
+        reasonCode: 'REVIEW_REQUIRED',
+        reason: note.slice(0, 500),
+      });
+    }
+  } catch {
+    /* أفضل جهد — موثق أعلاه */
+  }
+}
+
 // ---- مقاعد صورة العمل (إضافة PHASE 14 · S5-005 — إضافية نقية فوق السطح المجمد) ----
 
 /** صف المقبول الحيّ الذي يدخل مزج صورة العمل — القراءة فقط، بلا آثار جانبية. */
@@ -924,6 +949,9 @@ export function demoteAcceptedArtifact(db: Database.Database, artifactId: string
     `UPDATE cleanup_jobs SET status = 'REVIEW_REQUIRED', updated_at = ?, ended_at = NULL
      WHERE id = ? AND UPPER(status) = 'ACCEPTED'`,
   ).run(now, artifact.job_id);
+  // STAGE 06 · PHASE 08 (FR-T6-012): فك القبول يعيد المراجعة ⇒ بند طابور موحد
+  // (الديدب يضخم بنداً مفتوحاً قائماً بدل تكراره)
+  enqueueCleanupReviewQueueItem(db, artifact.job_id, artifactId, 'فُك قبول مصنوع التنظيف — بانتظار قرار جديد');
 }
 
 /**

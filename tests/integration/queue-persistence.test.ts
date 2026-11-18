@@ -66,11 +66,26 @@ describe('FR-T6-010 — الطابور الموحد المثابر (مصفوفة
       expect(enqueueReviewItem(db, { family: 'qc', pageId: pageIds[0]!, reasonCode: 'OVERFLOW_GEO', reason: 'النص يجاوز الشريط (تكبير ×2.100)' })).toBe(true);
       expect(countOpenReviewItems(db)).toBe(2);
 
-      // (6) S6-Q: حذف الصفحة لا يبتلع البند (بلا CASCADE عمداً — الفازة 08 تقرأه ORPHANED)
+      // (FR-T6-014): عدّاد التكرار المثابر — ديدب ضخّم (+1) وإعادة الفتح ورثت (1+MAX=3)
+      const reopened = db.prepare(
+        `SELECT attempts FROM review_queue WHERE reason_code = 'OVERFLOW_GEO' AND status = 'OPEN'`,
+      ).get() as { attempts: number };
+      expect(reopened.attempts).toBe(3);
+
+      // (6) FR-T6-013 (سدّ S6-Q سلوكياً): بند على صفحة ستُحذف — لا ابتلاع بل
+      // قراءة يتيمة وقرار حامل للتنفيذ مرفوض مصنَّفاً والاستبعاد البشري مسموح
+      expect(enqueueReviewItem(db, { family: 'qc', pageId: pageIds[1]!, reasonCode: 'SHAPE_INVALID', reason: 'مضلع فاسد على الصفحة الثانية' })).toBe(true);
+      const beforeDelete = countOpenReviewItems(db);
       rig.ctx.projects.deletePage(rig.meta.id, pageIds[1]!);
-      expect(countOpenReviewItems(db)).toBe(2);
-      const stillThere = listReviewQueue(db, 50).some((i) => i.pageId === pageIds[1]!);
-      expect(stillThere || countOpenReviewItems(db) === 2).toBe(true);
+      expect(countOpenReviewItems(db)).toBe(beforeDelete); // لا CASCADE — البند باقٍ
+      const orphan = listReviewQueue(db, 50).find((i) => i.pageId === pageIds[1]!)!;
+      expect(orphan).toBeTruthy();
+      expect(orphan.orphaned).toBe(true);
+      expect(orphan.status).toBe('OPEN');
+      expect(decideReviewItem(db, orphan.id, 'DECIDED')).toBe('QUEUE_ORPHANED');
+      expect(countOpenReviewItems(db)).toBe(beforeDelete); // الرفض لا يحسم
+      expect(decideReviewItem(db, orphan.id, 'DISMISSED')).toBe('ok'); // لا خلود
+      expect(countOpenReviewItems(db)).toBe(beforeDelete - 1);
 
       // (7) الإسقاط مشتق: بنود OPEN فقط وبالشكل القديم {pageId, reason}
       const proj = agentQueueProjection(db);
@@ -115,7 +130,7 @@ describe('FR-T6-010 — الطابور الموحد المثابر (مصفوفة
     );
     const agent = new ZenithAgent(rig.ctx.projects, gw, {} as never, FONTS_DIR);
     expect(agent.getState().reviewQueue).toHaveLength(0); // RAM فارغة قبل التحميل
-    agent.reloadReviewQueue(meta.id);
+    agent.onProjectOpened(meta.id); // الباب الحقيقي: يختم الهوية ثم يجلب الإسقاط
     const q = agent.getState().reviewQueue;
     expect(q).toHaveLength(1);
     expect(q[0]!.reason).toContain('أرضية القراءة');

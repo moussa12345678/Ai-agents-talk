@@ -178,7 +178,7 @@ const PROJECT_MIGRATIONS: Array<{ to: number; sql: string[]; when?: (db: Databas
   // أصيلاً؛ على القواعد القديمة ينشئه المخطط القاعدي عند الفتح قبل المُشغّل فمهمة
   // الإدخالة الختم الصادق بـ7 — تعليق v3 نفسه). ملاحظة العدّ: v6 تبقى محجوزة
   // لذاكرة FR-T6-018 (ملاحظة v5 أعلاه) — أي إدخالة to:6 بعد انتشار v7 كود ميت
-  // (سطر التخطي v >= m.to) فمن يهبط بـ FR-T6-018 بعد هذه يأخذ v8 ويحدّث الملاحظة؛
+  // (سطر التخطي v >= m.to) فمن يهبط بـ FR-T6-018 بعد هذه يأخذ v9 ويحدّث الملاحظة (v8 استُهلكت بفهرس عدّاد الطابور — P08)؛
   // وتجميد FR-T6-010 («هجرة v5») تقادم بالتصحيح المؤرخ 06-0 (المصفوفة صف 14).
   {
     to: 7,
@@ -200,6 +200,15 @@ const PROJECT_MIGRATIONS: Array<{ to: number; sql: string[]; when?: (db: Databas
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_review_queue_open_dedup
         ON review_queue (family, page_id, region_id, reason_code) WHERE status = 'OPEN';
       CREATE INDEX IF NOT EXISTS idx_review_queue_status ON review_queue (status);`,
+    ],
+  },
+  // v8 (STAGE 06 · PHASE 08 — FR-T6-014): فهرس غير جزئي لمفتاح الطابور —
+  // عدّاد التكرار التراكمي (MAX عبر OPEN+DECIDED+DISMISSED) يصبح seek؛
+  // جدول بلا تقليم بفهرس جزئي فقط كان سيمسح الجدول كاملاً مع كل إدراج.
+  {
+    to: 8,
+    sql: [
+      `CREATE INDEX IF NOT EXISTS idx_review_queue_key_all ON review_queue (family, page_id, region_id, reason_code);`,
     ],
   },
 ];
