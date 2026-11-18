@@ -475,15 +475,18 @@ describe('STAGE 06 · PHASE 03 — FR-T6-001: عزل إخفاق الصفحة (م
       budgetUsd: null,
       maxRequestsPerRun: null,
     });
-    // الحذف أثناء نداء vision-qc للصفحة الناجية — الضحية تكون قد اجتازت كل الخطوات
-    // المحروسة (بما فيها التنضيد) ولم يبق عليها إلا دورة التصدير: نافذة الحارس الثاني
-    const deletingGateway = new Proxy(base, {
+    const shaper = await ShapingService.create(NASKH);
+    // STAGE 06 · PHASE 09 (FR-T6-007): نداء vision-qc أزيل من خطوة qc (كان يُرمى —
+    // S6-K) — خطاف التوقيت ينتقل إلى فحص التغطية الحتمي للمفتش المحلي: أول نداء
+    // coverage يقع في خطوة qc بعد أن اجتازت الضحية كل الخطوات المحروسة (بما فيها
+    // التنضيد) ولم يبق عليها إلا دورة التصدير: نافذة الحارس الثاني نفسها بالضبط
+    let deletedVictim = false;
+    const deletingShaper = new Proxy(shaper, {
       get(target, prop, receiver) {
-        if (prop === 'call') {
+        if (prop === 'coverage') {
           return async (...args: unknown[]) => {
-            const cap = args[0] as string;
-            const payload = args[1] as { pageId?: string };
-            if (cap === 'vision-qc' && payload?.pageId === survivor) {
+            if (!deletedVictim) {
+              deletedVictim = true;
               const { db: ddb } = ctx.projects.openProject(meta.id);
               try {
                 ddb.prepare(`DELETE FROM pages WHERE id = ?`).run(victim);
@@ -491,17 +494,16 @@ describe('STAGE 06 · PHASE 03 — FR-T6-001: عزل إخفاق الصفحة (م
                 ddb.close();
               }
             }
-            return (target as unknown as { call: (...a: unknown[]) => Promise<unknown> }).call(...args);
+            return (target as unknown as { coverage: (...a: unknown[]) => Promise<unknown> }).coverage(...args);
           };
         }
         return Reflect.get(target, prop, receiver);
       },
-    }) as AiGateway;
-    const shaper = await ShapingService.create(NASKH);
+    }) as typeof shaper;
     const runtime = new PipelineRuntime({
       projects: ctx.projects,
-      gateway: deletingGateway,
-      shaper,
+      gateway: base,
+      shaper: deletingShaper,
       fontsDir: join(process.cwd(), 'resources', 'fonts'),
     });
     const job = await runtime.run({

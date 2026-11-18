@@ -671,7 +671,7 @@ function readRegionRow(db: Database.Database, regionId: string): RegionRow | nul
  * locked منطقي أو معدوم. حقول zone/regionId/regionType إعلامية لا تدخل
  * بوابات هذا المحرك (موثق). أي سوء شكل ⇒ null (لقطة غير قابلة للإعادة).
  */
-function parseRequestSnapshot(rawRequest: string): RequestSnapshot | null {
+export function parseRequestSnapshot(rawRequest: string): RequestSnapshot | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawRequest);
@@ -714,17 +714,17 @@ function parseRequestSnapshot(rawRequest: string): RequestSnapshot | null {
 }
 
 /** تطبيع صندوق: Math.round لكل حقل — نفس قانون بوابة 9 (تحكيم التطبيع المتماثل). */
-function canonicalBox(b: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } {
+export function canonicalBox(b: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } {
   return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) };
 }
 
 /** تطبيع مضلع: Math.round لكل رأس — مرآة buildRequestSnapshot عند الكتابة. */
-function roundedPolygon(poly: number[][] | null): number[][] | null {
+export function roundedPolygon(poly: number[][] | null): number[][] | null {
   return poly === null ? null : poly.map((p) => [Math.round(p[0]!), Math.round(p[1]!)]);
 }
 
 /** مساواة مضلعين قيمية (مرآة samePolygon في P10/P11/P12): معدوم ⇔ معدوم حصراً. */
-function samePolygonValues(a: number[][] | null, b: number[][] | null): boolean {
+export function samePolygonValues(a: number[][] | null, b: number[][] | null): boolean {
   if (a === null || b === null) return a === b;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
@@ -736,7 +736,7 @@ function samePolygonValues(a: number[][] | null, b: number[][] | null): boolean 
 }
 
 /** مساواة صندوقين قيمية (أربعة حقول). */
-function sameBoxValues(
+export function sameBoxValues(
   a: { x: number; y: number; w: number; h: number },
   b: { x: number; y: number; w: number; h: number },
 ): boolean {
