@@ -23,6 +23,8 @@ const noop = () => {};
 ;(globalThis as any).window = globalThis;
 (globalThis as any).zenith = {
   appInfo: async () => ({ version: 'test', platform: 'linux', fontsDir: '/fonts' }),
+    queueList: async () => [],
+    queueDecide: async () => ({ ok: true as const, openCount: 0 }),
   settingsGet: async () => settings,
   settingsSet: async (patch: any) => ({ ...settings, ...patch }),
   projectsList: async () => [],

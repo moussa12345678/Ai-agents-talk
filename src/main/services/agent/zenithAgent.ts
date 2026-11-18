@@ -438,6 +438,8 @@ export class ZenithAgent {
    *  لا موافقة تُنفّذ على مشروع غير المعروض ظناً أنها له (نفس مبدأ المعلق
    *  العابر؛ الحلقة صاحبتها تخرج كإلغاء صادق عند حدّ صفحتها) */
   onProjectOpened(projectId: string): void {
+    // STAGE 06 · PHASE 08 (صيد W21-A/ث2): الهوية تُختم هنا حصراً ثم يجلب الإسقاط
+    this.patch({ projectId });
     this.reloadReviewQueue(projectId);
     const p = this.pending;
     if (p && p.ctx.projectId !== projectId) {
@@ -964,6 +966,7 @@ export class ZenithAgent {
             // واحد مجمّد (dedup) لا تكدّس لكل صفحة (الباقية لم تُحاول أصلاً)
             this.enqueueReview(projectId, {
               family: 'chapter-budget',
+              regionId: ctx.chapterId ?? '',
               reasonCode: required ? 'CHAPTER_BUDGET_REQUIRED' : 'CHAPTER_BUDGET_EXHAUSTED',
               reason: required
                 ? `توقف الكشف عند رفض ميزانية الفصل (لا سقف مضبوط) عند ${processed} من ${pagesTotal} صفحة.`
@@ -1539,6 +1542,7 @@ export class ZenithAgent {
             const required = String(e.message).startsWith('CHAPTER_BUDGET_REQUIRED');
             this.enqueueReview(projectId, {
               family: 'chapter-budget',
+              regionId: ctx.chapterId ?? '',
               reasonCode: required ? 'CHAPTER_BUDGET_REQUIRED' : 'CHAPTER_BUDGET_EXHAUSTED',
               reason: required
                 ? 'رفض ميزانية الفصل: لا سقف مضبوط — الرفض الاحترازي قبل الشبكة.'
@@ -1584,13 +1588,18 @@ export class ZenithAgent {
     } finally {
       db.close();
     }
+    // STAGE 06 · PHASE 08 (صيد W21-A/ث8): لا بث إسقاط مشروع فوق حالة مشروع آخر
+    if (this.state.projectId !== projectId) return;
     this.patch({ reviewQueue: projection });
   }
 
-  /** STAGE 06 · PHASE 07 (FR-T6-010): إعادة تحميل الإسقاط من الجدول — عند فتح
-   *  مشروع (ipc) وبعد كل قرار queue:decide؛ الإسقاط مشتق دائماً لا ذاكرة. */
+  /** STAGE 06 · PHASE 07+08 (FR-T6-010 · صيد W21-A/ث2): إعادة تحميل الإسقاط من
+   *  الجدول عند فتح المشروع وبعد كل قرار — بلا ختم هوية: المسارات الخلفية
+   *  (خطاف ميزانية الأنبوب وqueue:decide لمشروع آخر) لا تختطف مشروع الوكيل
+   *  الحي؛ الهوية تُختم في onProjectOpened وحده. */
   reloadReviewQueue(projectId: string): void {
     if (!projectId) return;
+    if (this.state.projectId !== projectId) return;
     const { db } = this.projects.openProject(projectId);
     let projection: { pageId: string; reason: string }[];
     try {
@@ -1598,7 +1607,7 @@ export class ZenithAgent {
     } finally {
       db.close();
     }
-    this.patch({ projectId, reviewQueue: projection });
+    this.patch({ reviewQueue: projection });
   }
 
   private scopePages(projectId: string, ctx: { chapterId: string | null; pageId: string | null }, scope: ParsedAgentCommand['scope']): string[] {

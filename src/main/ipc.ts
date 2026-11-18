@@ -1,6 +1,6 @@
 // ipc.ts — تركيب الخدمات + تسجيل قنوات IPC (طبقة الوصل — تستورد electron عمداً) (PHASE 12)
 import { ipcMain, safeStorage, type BrowserWindow } from 'electron';
-import { enqueueReviewItem, listReviewQueue, decideReviewItem, countOpenReviewItems } from './services/queue/queueStore';
+import { enqueueReviewItem, listReviewQueue, decideReviewItem, countOpenReviewItems, getOpenReviewItem, settleReviewItem } from './services/queue/queueStore';
 import { validateQueueListRequest, validateQueueDecideRequest } from '@shared/contracts/queueChannels';
 import { join, extname } from 'node:path';
 import { mkdirSync } from 'node:fs';
@@ -290,6 +290,7 @@ export class ZenithBackend {
             try {
               enqueueReviewItem(qdb, {
                 family: 'chapter-budget',
+                regionId: job.chapterId ?? '',
                 reasonCode: String(job.error).startsWith('CHAPTER_BUDGET_REQUIRED') ? 'CHAPTER_BUDGET_REQUIRED' : 'CHAPTER_BUDGET_EXHAUSTED',
                 reason: `توقفت مهمة الأنبوب (${job.id}) عند رفض ميزانية الفصل: ${String(job.error).slice(0, 200)}`,
               });
@@ -705,15 +706,44 @@ export class ZenithBackend {
     ipcMain.handle(IPC.queueDecide, (_e, req: unknown) => {
       const r = validateQueueDecideRequest(req);
       if (!r.ok) throw new Error(`INVALID_INPUT:${r.code}@${r.field}: ${r.detail}`);
-      const { db } = this.projects.openProject(r.projectId);
+      const opened = this.projects.openProject(r.projectId);
       try {
-        const verdict = decideReviewItem(db, r.itemId, r.decision);
-        if (verdict !== 'ok') throw new Error(`QUEUE_${verdict}:${r.itemId}`);
-        const openCount = countOpenReviewItems(db);
+        const item = getOpenReviewItem(opened.db, r.itemId);
+        if (!item) throw new Error(`QUEUE_NOT_FOUND:${r.itemId}`);
+        if (item.family === 'cleanup') {
+          // STAGE 06 · PHASE 08 (FR-T6-012): مسار القبول الواحد — قرار الطابور
+          // لعائلة cleanup يسلك handleCleanupReview نفسه (الغلاف الوحيد
+          // لrunCompositionAccept — يمنعه الحارس الثابت)؛ reviewer مثبت 'user'
+          // حرفياً (L5 — لا وسم بشري زائف أبداً)؛ handleCleanupReview يحسم بند
+          // الطابور المرتبط داخلياً (settleCleanupQueueRow)
+          try {
+            handleCleanupReview(opened.db, opened.meta.dirPath, {
+              projectId: r.projectId,
+              pageId: item.pageId,
+              artifactId: item.regionId,
+              decision: r.decision === 'DECIDED' ? 'ACCEPTED' : 'REJECTED',
+              reviewer: 'user',
+              reason: 'قرار من لوحة الطابور الموحد',
+              issues: [],
+            });
+          } catch (e) {
+            // المحرك رفض مصنَّفاً (بوابات/يتيم مصنوع/محسوم من لوحة المصنوع):
+            // الاستبعاد البشري يُسوّى دفترياً (لا خلود)؛ القبول يرفض صوتاً
+            if (r.decision === 'DISMISSED') {
+              settleReviewItem(opened.db, r.itemId, 'DISMISSED');
+            } else {
+              throw e;
+            }
+          }
+        } else {
+          const verdict = decideReviewItem(opened.db, r.itemId, r.decision);
+          if (verdict !== 'ok') throw new Error(`${verdict}:${r.itemId}`);
+        }
+        const openCount = countOpenReviewItems(opened.db);
         this.agent.reloadReviewQueue(r.projectId);
         return { ok: true, openCount };
       } finally {
-        db.close();
+        opened.db.close();
       }
     });
 
