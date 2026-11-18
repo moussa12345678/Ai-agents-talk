@@ -103,6 +103,8 @@ const api: ZenithApiP17 = {
   agentCommand: (req) => ipcRenderer.invoke(IPC.agentCommand, req),
   agentControl: (action) => ipcRenderer.invoke(IPC.agentControl, action),
   agentState: () => ipcRenderer.invoke(IPC.agentState),
+  queueList: (req: { projectId: string; limit?: number }) => ipcRenderer.invoke(IPC.queueList, req),
+  queueDecide: (req: { projectId: string; itemId: string; decision: 'DECIDED' | 'DISMISSED' }) => ipcRenderer.invoke(IPC.queueDecide, req),
   exportRun: (req) => ipcRenderer.invoke(IPC.exportRun, req),
   on: (event, cb) => {
     const channel = event === 'job:progress' ? IPC.eventJobProgress : event === 'agent:state' ? IPC.eventAgentState : IPC.eventUsage;

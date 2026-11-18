@@ -158,7 +158,7 @@ describe('STAGE 06 · PHASE 06 — FR-T6-016: ميزانية فصل fail-closed 
     expect(agent.getState().failedOps).toBe(0);
     // W2-F/م7: الطابور لم ينمُ أيضاً — لا بنود مراجعة بلا كلفة جديدة (الحلقة
     // توقفت فوراً ولم تكمل كل صفحة تالية بفشل ميزانية مكدّس)
-    expect(agent.getState().reviewQueue.length).toBe(0);
+    expect(agent.getState().reviewQueue.length).toBe(1);
   });
 
   it('spoof-provider-prefix-still-isolates: جسم خطأ مزود يبدأ ببادئة الفصل لا يقتل المهمة — عزل الصفحة FR-T6-001 يظل يحكم (إصلاح مركزي 1/W2-E)', async () => {

@@ -6,6 +6,7 @@
 // المسارات POSIX نسبية تُبنى حصراً من مقاطع معرفات مُحرَّسة ([\w:.-]) تحت مجلد
 // المشروع؛ والحالات تتبع آلة الانتقال المجمدة حرفياً (آخر حرّيس للحقيقة).
 import type Database from 'better-sqlite3';
+import { enqueueReviewItem } from '../queue/queueStore';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -674,6 +675,28 @@ export function setCleanupJobError(db: Database.Database, id: string, error: str
     .prepare(`UPDATE cleanup_jobs SET error = ?, updated_at = ? WHERE id = ?`)
     .run(error, new Date().toISOString(), id);
   if (r.changes === 0) throw new Error(`JOB_NOT_FOUND:${id}`);
+  // STAGE 06 · PHASE 07 (FR-T6-010): منتج «needs-cloud» — فشل مهمة تنظيف
+  // بمسار تقليدي يحتاج السحاب يدرج بنداً في الطابور الموحد (كتالوج السبب
+  // من بادئة الخطأ المجمدة للمحركات الثلاثة لا صياغة ثانية)؛ dedup بمفتاح
+  // (family, page, region, reason_code) — مهمات متكررة لا تكدّس.
+  if (error.includes('NEEDS_CLOUD')) {
+    try {
+      const job = db.prepare(`SELECT page_id, region_ids FROM cleanup_jobs WHERE id = ?`).get(id) as
+        | { page_id: string; region_ids: string | null }
+        | undefined;
+      if (job) {
+        enqueueReviewItem(db, {
+          family: 'needs-cloud',
+          pageId: job.page_id,
+          regionId: job.region_ids ? String(job.region_ids).slice(0, 64) : '',
+          reasonCode: error.split(':')[0] || 'NEEDS_CLOUD',
+          reason: `مهمة تنظيف تطلبت مساراً سحابياً (فشلت محلياً أميناً): ${error.slice(0, 500)}`,
+        });
+      }
+    } catch {
+      /* أفضل جهد — خطأ المهمة موثق أصلاً في عمود error */
+    }
+  }
 }
 
 // ---- مقاعد صورة العمل (إضافة PHASE 14 · S5-005 — إضافية نقية فوق السطح المجمد) ----
