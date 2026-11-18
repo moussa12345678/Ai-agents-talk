@@ -791,6 +791,7 @@ export class ZenithAgent {
         if (!token) return { note: 'أمر جارٍ — أوقفه أولاً بزر الإيقاف أو انتظر اكتماله.' };
         this.patch({ running: true, paused: false, task: 'detecting', phase: 'EXECUTE' });
         try {
+          const agentRun = this.agentRunId(projectId, ctx);
           const pages = this.scopePages(projectId, ctx, parsed.scope);
           // (W9-B/م7): النطاق الفارغ يُعلن صادقاً ويصفّر التقدم — لا عرض تقدم
           // الأمر السابق كأنه تقدم هذا النطاق
@@ -846,7 +847,7 @@ export class ZenithAgent {
                   { image: await readImageRefContained(projectRoot, { path: page.originalPath }) },
                   // FR-T6-003 (S6-D): الإلغاء يبلغ البوابة نفسها (كان runId
                   // وحده — الأنبوب يمرر signal والوكيل لا)
-                  { runId: `agent:${projectId}`, signal: token.signal },
+                  { runId: agentRun, signal: token.signal },
                 );
                 const { db } = this.projects.openProject(projectId);
                 try {
@@ -1468,9 +1469,12 @@ export class ZenithAgent {
         const token = this.beginRun();
         if (!token) return { note: 'أمر جارٍ — أوقفه أولاً بزر الإيقاف أو انتظر اكتماله.' };
         try {
+          // STAGE 06 · PHASE 06 (FR-T6-016): تشغيل الوكيل الفصلي — التسجيل قبل
+          // أول نداء بوابة (الفصل من السياق أو مشتق الصفحة المفتوحة)
+          const agentRun = this.agentRunId(projectId, ctx);
           const summary = parsed.intent === 'proofread'
-            ? await engines.proofreadViaGateway(this.gateway, `agent:${projectId}`, pairs, token.signal)
-            : await engines.alternativesViaGateway(this.gateway, `agent:${projectId}`, pairs, token.signal);
+            ? await engines.proofreadViaGateway(this.gateway, agentRun, pairs, token.signal)
+            : await engines.alternativesViaGateway(this.gateway, agentRun, pairs, token.signal);
           return { note: summary.slice(0, 500) || 'اكتمل التدقيق.' };
         } catch (e) {
           if (e instanceof AiError && e.code === 'AI_CAPABILITY_MISSING') {
@@ -1490,6 +1494,42 @@ export class ZenithAgent {
   }
 
   // ---- أدوات ----
+
+  /** STAGE 06 · PHASE 06 (FR-T6-016): سلطة ميزانية الفصل — تُوصل من ipc حصراً
+   *  (حقن اختياري للتوافق الرجعي مع الاختبارات المباشرة؛ نوع بنيوي يغني عن
+   *  الاستيراد الدائري). */
+  private budget: { registerRun(runId: string, projectId: string, chapterIds: string[], opts?: { refreshCap?: boolean }): void } | null = null;
+
+  setBudgetAuthority(b: { registerRun(runId: string, projectId: string, chapterIds: string[], opts?: { refreshCap?: boolean }): void }): void {
+    this.budget = b;
+  }
+
+  /** STAGE 06 · PHASE 06 (FR-T6-016): هوية تشغيل الوكيل الفصلية — agent:<project>:ch:<chapter>
+   *  تُسجل بميزانية الفصل عند مدخل الأمر حصراً (refreshCap — كل أمر لقطة سقف
+   *  جديدة، مرآة L9)؛ الفصل من السياق أو مشتق من الصفحة المفتوحة. بلا فصل ⇒
+   *  runId بلا تسجيل — والبوابة سترفض أي محاولة مدفوعة غير مسجلة قبل الشبكة
+   *  (fail-closed — سدّ فضاء runId الحر). */
+  private agentRunId(projectId: string, ctx: { chapterId: string | null; pageId: string | null }): string {
+    let chapterId = ctx.chapterId;
+    if (!chapterId && ctx.pageId) {
+      const { db } = this.projects.openProject(projectId);
+      try {
+        const row = db.prepare(`SELECT chapter_id FROM pages WHERE id = ?`).get(ctx.pageId) as { chapter_id: string | null } | undefined;
+        chapterId = row?.chapter_id ?? null;
+      } finally {
+        db.close();
+      }
+    }
+    const runId = chapterId ? `agent:${projectId}:ch:${chapterId}` : `agent:${projectId}`;
+    if (chapterId && this.budget) {
+      try {
+        this.budget.registerRun(runId, projectId, [chapterId], { refreshCap: true });
+      } catch {
+        /* قيم سقف غير صالحة: البوابة سترفض قبل الشبكة بصف blocked موثق */
+      }
+    }
+    return runId;
+  }
 
   private scopePages(projectId: string, ctx: { chapterId: string | null; pageId: string | null }, scope: ParsedAgentCommand['scope']): string[] {
     const { db } = this.projects.openProject(projectId);
@@ -1545,7 +1585,11 @@ export class ZenithAgent {
         // الإلغاء رحيل صمت — ليس فشلاً يوثّق
         if (signal?.aborted && e instanceof AiError && e.code === 'AI_CANCELLED') return false;
         const retryable = e instanceof AiError && e.retryable;
-        if (!retryable || attempt > MAX_OP_RETRIES) {
+        // STAGE 06 · PHASE 06 (FR-T6-016 · FR-T5-011): مهلة نداء قابل للفوترة لا
+        // تُعاد عمياء على مستوى الوكيل أيضاً — البوابة أنهتها بمحاولة واحدة
+        // وحوّلت تقديرها ديناً دائماً؛ الإعادة الصريحة قرار مستخدم بتشغيل جديد
+        const billableTimeout = e instanceof AiError && e.code === 'AI_TIMEOUT';
+        if (!retryable || billableTimeout || attempt > MAX_OP_RETRIES) {
           this.patch({ failedOps: this.state.failedOps + 1, reviewQueue: [...this.state.reviewQueue, { pageId: this.state.currentPageId ?? '', reason: `فشل ${op}: ${e instanceof Error ? e.message : String(e)}` }] });
           return false; // لا يوقف بقية الفصل — يدرج في طابور المراجعة
         }

@@ -173,6 +173,7 @@ export const ar = {
   'agent.pageConfirm.title': 'موافقة الصفحة التالية',
   'agent.pageConfirm.approve': 'وافق وواصل',
   'settings.budget': 'سقف الإنفاق لكل تشغيلة (دولار، اتركه فارغاً بلا حد)',
+  'settings.chapterBudget': 'سقف ميزانية الفصل (دولار — الفارغ يرفض الاستدعاءات السحابية الحقيقية)',
   'settings.maxRequests': 'حد الطلبات لكل تشغيلة',
   // P15 (C01-10 · B01 §i18n · FR-T4-011): سياسة نظام الأرقام — تسمية منقّطة
   // بنمط التسميات المنقّطة القائمة (حسم C01-10 لتعارض B04/C04 المسطّحة).
@@ -491,6 +492,7 @@ export const en: Record<MessageKey, string> = {
   'agent.pageConfirm.title': 'Approve next page',
   'agent.pageConfirm.approve': 'Approve and continue',
   'settings.budget': 'Spending cap per run (USD, empty = unlimited)',
+  'settings.chapterBudget': 'Chapter budget cap (USD — empty refuses real cloud calls)',
   'settings.maxRequests': 'Request cap per run',
   // P15 (C01-10 · B01 §i18n · FR-T4-011): dotted naming per the established pattern.
   'settings.digitPolicy': 'Digit system policy (typesetting)',

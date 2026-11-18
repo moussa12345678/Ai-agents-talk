@@ -168,6 +168,10 @@ export interface AppSettings {
   autonomy: AutonomyLevel;
   budgetUsd: number | null;
   maxRequestsPerRun: number | null;
+  /** STAGE 06 · PHASE 06 (FR-T6-016 · L10): سقف ميزانية الفصل (دولار) — سقف
+   *  مشترك واحد لكل فصل عبر كل runIds (job:* + agent:*)؛ null = الرفض
+   *  الاحترازي لأي محاولة مدفوعة على مزود حقيقي (مرآة S5-003). */
+  chapterBudgetUsd: number | null;
   defaultMode: WorkMode;
   devMockProvider: boolean;
   /** P15 (C01-3 · FR-T4-011): سياسة الأرقام عند التنضيد — 'preserve' امتناع

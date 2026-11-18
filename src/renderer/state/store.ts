@@ -173,6 +173,7 @@ export const useStore = create<AppState>((set, get) => {
       autonomy: 'L0',
       budgetUsd: null,
       maxRequestsPerRun: null,
+      chapterBudgetUsd: null,
       defaultMode: 'editing',
       devMockProvider: true,
       // P15 (C01-3 · B01-13): literal الإعدادات — اتحاد AppSettings المغلق يجرد

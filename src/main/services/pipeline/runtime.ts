@@ -59,6 +59,10 @@ export interface PipelineRuntimeDeps {
    *  حصراً (المحرك يبقى أعمى عن AppSettings — نقاء ADR-0016). اختياري النوع كي
    *  لا تتطلب الاختبارات المباشرة للأنبوب قاعدة إعدادات (نمط fontRegistry القائم). */
   settings?: { get(): AppSettings };
+  /** STAGE 06 · PHASE 06 (FR-T6-016): سلطة ميزانية الفصل — تسجيل job:<id> بنطاق
+   *  فصله عند إنشاء المهمة (اختياري: الاختبارات المباشرة بلا سلطة تبقى على
+   *  سلوكها — الإنتاج يوصلها من ipc). */
+  budget?: import('../ai/chapterBudget').ChapterBudgetAuthority | null;
   fontsDir: string;
   onEvent?: (job: JobRecord, kind: string, data: Record<string, unknown>) => void;
   persistEvent?: (projectId: string, jobId: string, kind: string, data: Record<string, unknown>) => void;
@@ -178,6 +182,33 @@ export class PipelineRuntime {
       pipeline: req.pipeline,
       mode,
     });
+    // STAGE 06 · PHASE 06 (FR-T6-016 · S6-O): تسجيل التشغيل بميزانية الفصل عند
+    // الإنشاء حصراً — runId↔(project, chapter) مصدر حقيقة واحد. الفصل يُشتق من
+    // الصفحات عند الاستهداف الصفحي (يسدّ فجوة chapter_id=NULL الموثقة في W19-B)،
+    // والنطاق متعدد الفصول يسجل كل فصل (كل فصل يفحص على حدة — محافظ). القيم
+    // غير الصالحة ترفض هنا قبل أي كلفة؛ refreshCap=false: التشغيلة تحتفظ بلقطة
+    // سقفها المجمدة (مرآة L9 — التعديل يسري على التشغيلات المستقبلية فقط).
+    if (this.deps.budget) {
+      let budgetChapterIds: string[] = [];
+      const { db: bdb } = projects.openProject(req.projectId);
+      try {
+        if (req.chapterId) {
+          budgetChapterIds = [req.chapterId];
+        } else if (pageIds.length > 0) {
+          const marks = pageIds.map(() => '?').join(',');
+          budgetChapterIds = (
+            bdb.prepare(`SELECT DISTINCT chapter_id FROM pages WHERE id IN (${marks})`).all(...pageIds) as Array<{
+              chapter_id: string | null;
+            }>
+          )
+            .map((r) => r.chapter_id)
+            .filter((c): c is string => !!c);
+        }
+      } finally {
+        bdb.close();
+      }
+      this.deps.budget.registerRun(`job:${job.id}`, req.projectId, budgetChapterIds);
+    }
     const persist = (j: JobRecord) => {
       const { db: pdb } = projects.openProject(j.projectId);
       try {

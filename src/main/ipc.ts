@@ -9,6 +9,7 @@ import type { AutonomyLevel } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-9 · S07): بوابة قيمة سياسة الأرقام — الوحدة النقية (CP0 · S01).
 import { isDigitPolicy } from '@shared/domain/digits';
+import { ChapterBudgetAuthority } from './services/ai/chapterBudget';
 import { classifyRegionShape } from '@shared/typesetting/bubbleShape';
 // P19 (إغلاق NEW-15-C01-02): التصدير اليدوي يمر عبر effectAwareQuad — مرآة
 // عقد runtime.export (لا inscribedPadding خام بعد اليوم: كومة غير محايدة كانت
@@ -237,6 +238,12 @@ export class ZenithBackend {
       cost_usd REAL, created_at TEXT NOT NULL)`);
     const settings = this.settings.get();
     this.gateway.setConfig({ budgetUsd: settings.budgetUsd, maxRequestsPerRun: settings.maxRequestsPerRun });
+    // STAGE 06 · PHASE 06 (FR-T6-016 · S6-O): سلطة ميزانية الفصل — سقف مشترك
+    // لكل فصل عبر كل runIds (job:* + agent:*) مثبت في قاعدة التطبيق (البقاء بعد
+    // الانهيار: صفوف api_usage + الحجوزات pending + الديون unsettled). تُقرأ لقطة
+    // السقف عند تسجيل كل تشغيل لا عند كل نداء (مرآة L9).
+    this.chapterBudget = new ChapterBudgetAuthority(this.appDb, () => this.settings.get().chapterBudgetUsd);
+    this.gateway.setBudgetAuthority(this.chapterBudget);
 
     // STAGE 06 · PHASE 03 (FR-T6-002 · S6-J): المسح الإقلاعي — المهمات الحية
     // المتقادمة من جلسة منهارة تُعلَّم interrupted مع حدث job-interrupted قبل أي
@@ -253,6 +260,9 @@ export class ZenithBackend {
     this.pipelineRuntime = new PipelineRuntime({
       projects: this.projects,
       gateway: this.gateway,
+      // STAGE 06 · PHASE 06 (FR-T6-016): توصيل سلطة ميزانية الفصل للأنبوب —
+      // تسجيل job:<id> بنطاق فصله عند إنشاء المهمة
+      budget: this.chapterBudget,
       // P15 (C01-3أ · B01-7 · C01-18): قارئ الإعدادات — متاح تزامنياً عند البناء
       // (settingsService أُنشئ قبل بناء الخلفية) فحقن المنشئ يكفي؛ setShaper القائم في معالجي pipelineRun/agentCommand لا يُمس.
       settings: this.settings,
@@ -276,9 +286,14 @@ export class ZenithBackend {
     this.agent = new ZenithAgent(this.projects, this.gateway, this.pipelineRuntime, fontsDir, (s) => {
       this.win?.webContents.send(IPC.eventAgentState, s);
     }, () => this.ensureShaper());
+    // STAGE 06 · PHASE 06 (FR-T6-016): الوكيل يسجل تشغيله الفصلي عند مدخل كل أمر
+    this.agent.setBudgetAuthority(this.chapterBudget);
   }
 
   fontsDir: string;
+
+  /** STAGE 06 · PHASE 06 (FR-T6-016): سلطة ميزانية الفصل المجمّعة */
+  chapterBudget!: ChapterBudgetAuthority;
 
   /** P09-A09 D2: مذكرة وعد — نداءان متزامنان لا ينشئان نسختين من الخط في WASM */
   private shaperPromise: Promise<ShapingService> | null = null;
@@ -316,6 +331,16 @@ export class ZenithBackend {
       }
       if ('maxRequestsPerRun' in safe && safe.maxRequestsPerRun !== null && !Number.isFinite(Number(safe.maxRequestsPerRun))) {
         safe.maxRequestsPerRun = null;
+      }
+      // STAGE 06 · PHASE 06 (FR-T6-016 · V8): قيمة سقف فصل فاسدة تُرفض صوتاً —
+      // لا تطهير صامت بنمط budgetUsd أعلاه (null تعني الرفض الاحترازي عند المزود
+      // الحقيقي؛ تحويل الفاسد إليها صامتاً يخفي خطأ الإعداد) — سابقة digitPolicy.
+      if (
+        'chapterBudgetUsd' in safe &&
+        safe.chapterBudgetUsd !== null &&
+        (!Number.isFinite(Number(safe.chapterBudgetUsd)) || Number(safe.chapterBudgetUsd) <= 0)
+      ) {
+        throw new AiError('AI_PROVIDER_ERROR', `CHAPTER_BUDGET_INVALID:${String(safe.chapterBudgetUsd)} (finite > 0 or null)`, false);
       }
       // P15 (C01-9 · B01-5 · B04-ب(2) — تعارض #7 محسوم دمجاً): بوابة قيمة سياسة
       // الأرقام — رفض صوت للرقعة كاملة (لا تطهير صامت بنمط budgetUsd أعلاه —

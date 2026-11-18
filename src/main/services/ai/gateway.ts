@@ -7,6 +7,7 @@ import type {
 } from '@shared/contracts/ai';
 import { AiError, redact } from './errors';
 import type { ProviderRegistry } from './providerRegistry';
+import type { ChapterBudgetAuthority } from './chapterBudget';
 
 export interface UsageStore {
   record(u: UsageRecord): void;
@@ -36,10 +37,17 @@ export class AiGateway {
     private config: GatewayConfig = { timeoutMs: 60000, maxAttempts: 3, budgetUsd: null, maxRequestsPerRun: null },
     private log: GatewayLogger = () => {},
     private sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+    private budget: ChapterBudgetAuthority | null = null,
   ) {}
 
   setConfig(patch: Partial<GatewayConfig>): void {
     this.config = { ...this.config, ...patch };
+  }
+
+  /** STAGE 06 · PHASE 06 (FR-T6-016): توصيل سلطة ميزانية الفصل — الاختبارات
+   *  القائمة تبني البوابة بلا سلطة فتبقى على سلوكها؛ الإنتاج يوصلها (ipc.ts). */
+  setBudgetAuthority(budget: ChapterBudgetAuthority): void {
+    this.budget = budget;
   }
 
   private counters(runId: string) {
@@ -107,6 +115,28 @@ export class AiGateway {
       throw new AiError('AI_CAPABILITY_MISSING', `${info.id} lacks ${method}`, false, info.id);
     }
 
+    // STAGE 06 · PHASE 06 (FR-T6-016 · L10 · S6-O): إعفاء الوهمي بقائمة أنواع
+    // مغلقة (مرآة cleaningInpaint:207 — kind هو الذي يحدد المصنع أي السلوك، لا
+    // علم production القابل للكذب). المزود الحقيقي بلا تسعير ⇒ تعذر تقدير
+    // المحاولة ⇒ رفض مصنّف قبل الشبكة (مرآة قانون القيم (أ) في السلم نفسه).
+    const isMock = resolved.cfg.kind === 'mock';
+    let estimateUsd: number | null = null;
+    if (this.budget && !isMock) {
+      const unit = cfg.pricing?.[capability as string];
+      if (typeof unit !== 'number' || !Number.isFinite(unit) || unit < 0) {
+        this.recordBlocked(runId, info, capability, request);
+        throw new AiError(
+          'AI_BUDGET_EXCEEDED',
+          `المزود ${info.id} بلا تسعير للقدرة ${capability} — تعذر تقدير المحاولة — الرفض قبل الشبكة (FR-T6-016)`,
+          false,
+          info.id,
+        );
+      }
+      const segs = Array.isArray(request?.segments) ? request.segments.length : Array.isArray(request?.regions) ? request.regions.length : 0;
+      const imgs = request?.image ? 1 : 0;
+      estimateUsd = unit * Math.max(1, segs || imgs);
+    }
+
     // 3) المحاولة مع المهلة/الإلغاء/الإعادة
     let attempt = 0;
     let lastErr: AiError | null = null;
@@ -118,6 +148,19 @@ export class AiGateway {
       }
       // P20/PL3-086: فحص الميزانية قبل كل محاولة (كان قبل النداء الأول فقط — المحاولة الأخيرة تتجاوز)
       this.assertBudget(runId);
+      // STAGE 06 · PHASE 06 (FR-T6-016): الحجز الذرّي المتزامن قبل كل محاولة مدفوعة —
+      // فحص التجميع الفصلي (settled + pending + unsettled عبر كل runIds الفصل) ثم
+      // إدراج التقدير في معاملة واحدة قبل أي await (سدّ سباق التزامن — سابقة S6-AA).
+      // الرفض يوثّق صف blocked (مرآة recordBlocked في cleaningInpaint:223-240).
+      let reservation: string | null = null;
+      if (this.budget && !isMock && estimateUsd !== null) {
+        try {
+          reservation = this.budget.authorizeAndReserve(runId, capability, estimateUsd);
+        } catch (e) {
+          this.recordBlocked(runId, info, capability, request);
+          throw e;
+        }
+      }
       const timeoutCtrl = new AbortController();
       const timer = setTimeout(() => timeoutCtrl.abort(new Error('TIMEOUT')), this.config.timeoutMs);
       const onOuterAbort = () => timeoutCtrl.abort(new Error('CANCELLED'));
@@ -130,6 +173,9 @@ export class AiGateway {
         });
         const latency = Date.now() - t0;
         this.recordUsage(runId, info, capability, 'ok', latency, request, result, cfg.pricing);
+        // STAGE 06 · PHASE 06 (FR-T6-016): نجاح ⇒ إخلاء الحجز — الكلفة الفعلية
+        // استقرت في صف الاستخدام (مصدر التجميع settled) فلا ازدواج مع التقدير
+        if (reservation) this.budget?.settle(reservation, 'release');
         return result;
       } catch (e: any) {
         const latency = Date.now() - t0;
@@ -143,10 +189,19 @@ export class AiGateway {
                 : new AiError('AI_NETWORK', String(e?.message ?? e), true, info.id);
         if (aiErr.code === 'AI_CANCELLED') {
           this.recordUsage(runId, info, capability, 'blocked', latency, request, null, cfg.pricing);
+          // STAGE 06 · PHASE 06: إلغاء المستخدم ⇒ إخلاء الحجز (مرآة cleaningInpaint —
+          // الإلغاء blocked بلا كلفة؛ الثقب الموثق نفسه: قد تكون أُرسلت وفُوترت)
+          if (reservation) this.budget?.settle(reservation, 'release');
           throw aiErr;
         }
         lastErr = aiErr;
         this.recordUsage(runId, info, capability, 'error', latency, request, null, cfg.pricing);
+        // STAGE 06 · PHASE 06 (FR-T6-016 · FR-T5-011): مهلة نداء قابل للفوترة على
+        // مزود حقيقي ⇒ محاولة واحدة لا إعادة عمياء (مرآة cleaningInpaint:309-328)؛
+        // تقدير المحاولة يتحول ديناً دائماً (settled-timeout-unsettled — قد تكون
+        // محسوبة لدى المزود) فأي محاولة لاحقة تعيد الفحص داخل السقف المشترك حصراً
+        if (reservation) this.budget?.settle(reservation, aiErr.code === 'AI_TIMEOUT' ? 'charge-timeout' : 'release');
+        if (aiErr.code === 'AI_TIMEOUT' && !isMock) throw aiErr;
         if (!aiErr.retryable || attempt >= this.config.maxAttempts) throw aiErr;
         const delay = aiErr.retryAfterMs ?? Math.min(1000 * 2 ** (attempt - 1), 8000);
         this.log(`gateway retry ${capability} after ${delay}ms (attempt ${attempt})`, {
@@ -181,6 +236,28 @@ export class AiGateway {
       }
       signal.addEventListener('abort', onAbort, { once: true });
     });
+  }
+
+  /** صف رفض بوابة الفصل — مرآة recordBlocked في cleaningInpaint:223-240:
+   *  بلا كلفة وبلا عدّاد جولة، قبل الرمي مباشرة (الرفض يوثَّق لا يصمت). */
+  private recordBlocked(runId: string, info: ProviderInfo, capability: AiCapability, request: any): void {
+    const segments = Array.isArray(request?.segments) ? request.segments.length : Array.isArray(request?.regions) ? request.regions.length : 0;
+    const images = request?.image ? 1 : 0;
+    this.usage.record({
+      id: `u_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+      runId,
+      providerId: info.id,
+      capability,
+      status: 'blocked',
+      latencyMs: 0,
+      segments,
+      inTokens: null,
+      outTokens: null,
+      images,
+      costUsd: null,
+      createdAt: new Date().toISOString(),
+    });
+    this.log('gateway: chapter-budget blocked', { runId, provider: redact(info.id), capability });
   }
 
   private recordUsage(

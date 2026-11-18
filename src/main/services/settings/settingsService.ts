@@ -12,6 +12,9 @@ const DEFAULTS: AppSettings = {
   autonomy: 'L0',
   budgetUsd: null,
   maxRequestsPerRun: null,
+  // STAGE 06 · PHASE 06 (FR-T6-016 · L10): سقف ميزانية الفصل — null مع مزود
+  // حقيقي ⇒ رفض احترازي قبل الشبكة (مرآة S5-003)؛ لقطة لكل تشغيلة عند التسجيل.
+  chapterBudgetUsd: null,
   defaultMode: 'editing',
   devMockProvider: true,
   // P15 (C01-3 · B01-4): سياسة الأرقام الافتراضية — الغياب = امتناع (FR-T4-011).

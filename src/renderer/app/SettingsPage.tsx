@@ -21,6 +21,9 @@ export function SettingsPage() {
   const [usage, setUsage] = useState<any[]>([]);
   const [budget, setBudget] = useState<string>(settings.budgetUsd?.toString() ?? '');
   const [maxReq, setMaxReq] = useState<string>(settings.maxRequestsPerRun?.toString() ?? '');
+  // STAGE 06 · PHASE 06 (FR-T6-016): سقف ميزانية الفصل — null = الرفض الاحترازي
+  // عند المزود الحقيقي (مرآة S5-003)
+  const [chapterBudget, setChapterBudget] = useState<string>(settings.chapterBudgetUsd?.toString() ?? '');
   // P23/PL3-158: نموذج إضافة مزود حقيقي — نوع + عنوان + موديل قابلان للتحرير
   const [addOpen, setAddOpen] = useState(false);
   const [newKind, setNewKind] = useState(PROVIDER_KINDS[0]!.kind);
@@ -104,13 +107,24 @@ export function SettingsPage() {
         <input value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="مثال: 5" style={{ width: 120 }} />
         <label>{t('settings.maxRequests', locale)}:</label>
         <input value={maxReq} onChange={(e) => setMaxReq(e.target.value)} placeholder="مثال: 200" style={{ width: 120 }} />
+        <label>{t('settings.chapterBudget', locale)}:</label>
+        <input value={chapterBudget} onChange={(e) => setChapterBudget(e.target.value)} placeholder="مثال: 10" style={{ width: 120 }} />
         <button
           onClick={async () => {
-            await win.zenith.settingsSet({
-              budgetUsd: budget.trim() === '' ? null : Number(budget),
-              maxRequestsPerRun: maxReq.trim() === '' ? null : Number(maxReq),
-            });
-            toast('ok', 'تم حفظ حدود الإنفاق');
+            // STAGE 06 · PHASE 06 (FR-T6-016): سقف الفصل يُرفض صوتاً عند القيمة
+            // الفاسدة (بوابة ipc) — try/catch + مزامنة المتجر بنمط autonomy/digitPolicy
+            // (لا نمط budget القديم: بلا التقاط رفض وبلا مزامنة — الثغرتان الموثقتان W19-D)
+            try {
+              const next = await win.zenith.settingsSet({
+                budgetUsd: budget.trim() === '' ? null : Number(budget),
+                maxRequestsPerRun: maxReq.trim() === '' ? null : Number(maxReq),
+                chapterBudgetUsd: chapterBudget.trim() === '' ? null : Number(chapterBudget),
+              });
+              useStore.setState({ settings: next });
+              toast('ok', 'تم حفظ حدود الإنفاق');
+            } catch (e) {
+              toast('error', e instanceof Error ? e.message : String(e));
+            }
           }}
         >
           {t('common.save', locale)}

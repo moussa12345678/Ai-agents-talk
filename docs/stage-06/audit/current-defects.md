@@ -244,12 +244,12 @@ manual→L0/ai-assisted→L1/full-auto→L3/الفاسد→L0 عند كل حد �
 الملفات بوسومها (W14-A..W18-F).
 Feeds: 05 (أُغذي بالكامل).
 
-**S6-O · HIGH · عدادات الميزانية تُصفَّر لكل مهمة — لا تجميع فصل — OPEN**
+**S6-O · HIGH · عدادات الميزانية تُصفَّر لكل مهمة — لا تجميع فصل — CLOSED-06**
 Evidence: gateway.ts:31 (`callCounters = new Map` بمفتاح runId) · :45-53 (runId جديد ⇒ عدادات {0,0,0}
 جديدة) · :59-67 (assertBudget يفحص عدادات ذلك الrunId وحده) · runtime.ts:266 (`runId = job:${ctx.jobId}`
 — كل مهمة صفّارة جديدة؛ فصل عبر مهام ⇒ لا سقف مشترك — أسطر الشجرة النهائية للفازة 03). «فجوة الميزانية المركزية» W1-D. L10 (فشل فصل
 fail-closed + تجميع كل runIds بما فيها تقديرات pending) + FR-T6-016 — مرآة S5-003 (HIGH) حرفياً.
-Feeds: 06.
+Closed-06: ChapterBudgetAuthority (appDb chapter_budget_runs/pending/unsettled) + بوابة الحجز الذرّي قبل كل محاولة + تسجيل job:*/agent:* الفصلي + 10 شهداء (pipeline-chapter-budget) + البوابات 194/2796+1skip.
 
 **S6-P · HIGH · حاقن-ترقيع عبر نص الصفحة إلى أوامر LLM — OPEN (فخ تصميمي يُقضى عليه قبل البناء)**
 Evidence: المسار غير مبني بعد (FR-T6-017) لكن الناقل الحي موجود: نصوص OCR غير الموثوقة تعبر اليوم إلى
