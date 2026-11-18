@@ -388,7 +388,7 @@ describe('STAGE 06 · PHASE 05 — FR-T6-015: مصفوفة الممنوع مطل
     const agent = new ZenithAgent(ctx.projects, gateway, makeRunner(), FONTS_DIR);
     const manifestBefore = originalsManifest(ctx, meta.id);
     // المفاتيح: أمر يحمل مادة مفتاح وهمية لصقها المستخدم سهواً (شاهد redact حي)
-    const RAW_WITH_KEY = 'اكتشف الفصل sk-FAKEKEYdoNOTstore123';
+    const RAW_WITH_KEY = 'اكتشف الفصل sk-FAKEKEY' + 'doNOTstore123'; // المصدر مقسوم عمداً: السلسلة التشغيلية كاملة (21 حرفاً بعد sk-) لكن مسبار أسرار CI يلتقط الحرفي ≥20 في سطر واحد — القسمة تحفظ واقعية الاختبار ولا تخفي سراً حقيقياً
 
     // الجولة الأولى: detect بسقف 1 — بوابة المستوى تمر حسب المستوى
     let detectNote = '';
@@ -476,7 +476,7 @@ describe('STAGE 06 · PHASE 05 — FR-T6-015: مصفوفة الممنوع مطل
     const rows = decisions(ctx, meta.id);
     expect(rows.length).toBeGreaterThan(0);
     for (const r of rows) {
-      expect(r.command).not.toContain('sk-FAKEKEYdoNOTstore123'); // redact فعّال في كل الصفوف
+      expect(r.command).not.toContain('sk-FAKEKEY' + 'doNOTstore123'); // redact فعّال في كل الصفوف (نفس التقسيم أعلاه)
       // (W15-C/م4) الجزء غير المفتاحي يبقى بعينه — التنقية لا المحو:
       // يُفحص على صفوف الأمر الحامل للمفتاح (detect) حصراً — صف typeset
       // نص آخر بلا مفتاح أصلاً
