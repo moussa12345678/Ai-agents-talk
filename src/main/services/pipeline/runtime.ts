@@ -2,6 +2,7 @@
 // لا يستورد electron — يُختبر مباشرة في Node، ويُستخدم من ipc.ts.
 import type { Database as SqliteDB } from 'better-sqlite3';
 import { inspectPageLocally } from './localInspect';
+import { runBoundedCorrectLoop, CORRECT_LOOP_VERSION, type CorrectLoopReport } from './correctLoop';
 import type { JobRecord, StepId } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-3أ · B01-7): عقد الإعدادات لعضو deps الاختياري (S08).
@@ -108,6 +109,40 @@ export class PipelineRuntime {
 
   listJobs(projectId: string): JobRecord[] {
     return this.deps.projects.listJobs(projectId);
+  }
+
+  /**
+   * STAGE 06 · PHASE 10 (FR-T6-008/009): تشغيلة + حلقة التصحيح المحدودة فوق
+   * نتائج المفتش المحلي — «الفحص يستهلك النتيجة»: run ثم runBoundedCorrectLoop
+   * (سقف L1 لكل صفحة/فئة عبر عدّاد الطابور المثابر؛ الفئات المعلنة needs-cloud
+   * تُدرج بعائلتها فوراً بلا مهام محلية). لا تغيير لسلوك run نفسه إطلاقاً —
+   * مسار الاستهلاك الصريح هذا فوق الأنبوب القائم (الوكيل/IPC يتبنانه لاحقاً
+   * ببوابة مستوى دون كسر كعب واحد قائم — موثق بالدفتر).
+   */
+  async runWithCorrectLoop(
+    req: PipelineRunRequest,
+    hooks?: PipelineRunHooks,
+  ): Promise<{ job: JobRecord; loop: CorrectLoopReport }> {
+    const job = await this.run(req, hooks);
+    const ok = job.status === 'completed' || job.status === 'completed-with-failures';
+    if (!ok || req.options?.runQc !== true) {
+      // L4: بلا فحص ⇒ لا إثبات — الصفحات غير مثبتة (unprovable) لا «نظيفة»
+      return {
+        job,
+        loop: {
+          version: CORRECT_LOOP_VERSION,
+          results: [],
+          queueEnqueued: 0,
+          inspectedPages: job.pageIds.length,
+          unprovablePages: job.pageIds.length,
+        },
+      };
+    }
+    const loop = await runBoundedCorrectLoop(
+      { runTask: (r) => this.run(r), projects: this.deps.projects },
+      { projectId: req.projectId, chapterId: req.chapterId, inspectJob: job },
+    );
+    return { job, loop };
   }
 
   async run(req: PipelineRunRequest, hooks?: PipelineRunHooks): Promise<JobRecord> {
@@ -986,6 +1021,22 @@ export class PipelineRuntime {
             },
             { coverage: (text, fontPath) => shaper.coverage(text, fontPath) },
           );
+          // STAGE 06 · PHASE 10 (FR-T6-008 · L4): تقرير الفحص المنظم يصدر
+          // دائماً — حتى للصفحة النظيفة — لأن غياب الدليل ليس دليل غياب: حلقة
+          // التصحيح تعتمد حدث qc-report حصراً كمصدر إثبات إيجابي (صفحة فُحصت
+          // فعلاً ⇒ لها تقرير؛ لا تقرير ⇒ unprovable لا «نظيفة» أبداً)
+          {
+            const { db: pdb } = projects.openProject(req.projectId);
+            try {
+              projects.addJobEvent(pdb, ctx.jobId, 'qc-report', {
+                pageId,
+                findings: report.findings,
+                metrics: report.metrics,
+              });
+            } finally {
+              pdb.close();
+            }
+          }
           if (warnings.length > 0 || report.findings.length > 0) {
             const { db: pdb } = projects.openProject(req.projectId);
             try {
