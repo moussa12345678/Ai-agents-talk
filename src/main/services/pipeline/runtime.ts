@@ -1,6 +1,7 @@
 // PipelineRuntime — تنفيذ المسارين فوق Orchestrator بخطوات حقيقية (PHASE 20)
 // لا يستورد electron — يُختبر مباشرة في Node، ويُستخدم من ipc.ts.
 import type { Database as SqliteDB } from 'better-sqlite3';
+import { inspectPageLocally } from './localInspect';
 import type { JobRecord, StepId } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-3أ · B01-7): عقد الإعدادات لعضو deps الاختياري (S08).
@@ -929,15 +930,18 @@ export class PipelineRuntime {
         return;
       }
       case 'qc': {
-        // STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002): قراءة vision-qc كانت readFile
-        // خاماً بلا احتواء — الآن عبر القارئ المحتوى (الرفض قبل النداء بصفر شبكة)
-        const projectRoot = projects.getMeta(req.projectId)?.dirPath;
-        if (!projectRoot) throw new AiError('AI_PROVIDER_ERROR', `PROJECT_NOT_FOUND:${req.projectId}`, false);
+        // STAGE 06 · PHASE 09 (FR-T6-007 · S6-K CLOSED): INSPECT محلي حتمي بالكامل —
+        // نداء vision-qc المدفوع الذي كان يُرمى (الناتج بلا إسناد أبداً — عيب S6-K)
+        // أُزيل من هذه الخطوة: الفحص البصري السحابي يصعد لاحقاً عبر سلم FR-T6-009
+        // كخطوة اختيارية موافق عليها فقط (الفازة 10) — من هذه الخطفة صفر نداءات
+        // بوابة (شاهد الجاسوس في tests/integration/local-inspect.test.ts)
+        if (!shaper) throw new Error('pipeline qc: shaper not injected (FR-T6-007)');
         await withDb(async (db, pageId) => {
           const page = projects.getPageById(db, pageId)!;
           const blocks = projects.getTextBlocks(db, pageId);
           const regions = projects.getRegions(db, pageId);
-          // فحوص هندسية دائماً (بدون AI): فيض/تداخل/نص مفقود
+          // فحوص هندسية دائماً (بدون AI): فيض/تداخل/نص مفقود — القوالب الحرفية
+          // مجمدة بعقود القارئ والواجهة (job-events-reader:315 · review-list ج6/ج7)
           const warnings: string[] = [];
           for (const b of blocks) {
             const region = b.regionId ? regions.find((r) => r.id === b.regionId) : null;
@@ -953,35 +957,46 @@ export class PipelineRuntime {
           if (regions.some((r) => r.direction !== 'rtl' && r.language === 'ar')) {
             warnings.push(`صفحة ${page.order + 1}: منطقة عربية باتجاه غير RTL`);
           }
-          if (warnings.length > 0) {
+          // STAGE 06 · PHASE 09 (FR-T6-007): المفتش المحلي الحتمي — ملاحظات منظمة
+          // باتحاد مغلق + مقاييس مسجلة: أرضية/مضلع (هندسي) · منطقة-بلا-نص/
+          // توفو/توازن العوازل/اتجاه (نصية بنيوية) · إعادة فحص نطاق التركيب
+          // (مرآة بوابة 9) — كله محلي بلا أي نداء بوابة
+          const registry = this.deps.fontRegistry ?? FontRegistry.create(fontsDir);
+          const compositionAccepted = db
+            .prepare(
+              `SELECT ca.region_id AS regionId, cj.request AS requestRaw
+               FROM cleanup_artifacts ca JOIN cleanup_jobs cj ON cj.id = ca.job_id
+               WHERE ca.page_id = ? AND UPPER(ca.status) = 'ACCEPTED' AND ca.superseded_by IS NULL
+                 AND ca.region_id IS NOT NULL AND ca.region_id != ''`,
+            )
+            .all(pageId) as { regionId: string; requestRaw: string }[];
+          const report = await inspectPageLocally(
+            {
+              page: { id: pageId, order: page.order },
+              blocks,
+              regions,
+              compositionAccepted,
+              resolveFontPath: (family) => {
+                try {
+                  return registry.resolveOrDefault(family).path;
+                } catch {
+                  return undefined;
+                }
+              },
+            },
+            { coverage: (text, fontPath) => shaper.coverage(text, fontPath) },
+          );
+          if (warnings.length > 0 || report.findings.length > 0) {
             const { db: pdb } = projects.openProject(req.projectId);
             try {
-              projects.addJobEvent(pdb, ctx.jobId, 'warn', { pageId, warnings });
+              projects.addJobEvent(pdb, ctx.jobId, 'warn', {
+                pageId,
+                warnings,
+                findings: report.findings,
+                metrics: report.metrics,
+              });
             } finally {
               pdb.close();
-            }
-          }
-          // فحص بصري سحابي اختياري — في مسار الترجمة فقط (وضع A لا يستدعي أي AI إطلاقاً)
-          void page;
-          if (req.pipeline === 'translation') {
-            try {
-              await gateway.call(
-                'vision-qc',
-                {
-                  // (القراءة قبل حل القدرة مقصودة — فشل-مرئي L14 حتى في خطوة اختيارية:
-                  // الابتلاع الحصري لAI_CAPABILITY_MISSING في خطوة qc يبقى كما هو)
-                  image: await readImageRefContained(projectRoot, { path: page.originalPath }),
-                  pageId,
-                  regions: regions.map((r) => ({ id: r.id, bbox: r.bbox, text: null })),
-                },
-                // STAGE 06 · PHASE 06 (FR-T6-016): رفض ميزانية الفصل لا يُبتلع مع
-                // AI_CAPABILITY_MISSING أبداً — خطوة qc اختيارية بقدرة غائبة، أما
-                // سقف الفصل فشرط تشغيلة يبلغ المنسق (الشبكة متوقفة عند الرفض)
-                { runId, signal: ctx.signal as AbortSignal, budgetScope },
-              );
-            } catch (e) {
-              if (e instanceof AiError && e.code === 'AI_CAPABILITY_MISSING') return; // اختياري بصدق
-              throw e;
             }
           }
         });

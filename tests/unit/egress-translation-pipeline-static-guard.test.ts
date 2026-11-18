@@ -125,7 +125,7 @@ describe('egress-translation-pipeline-static-guard — L14/FR-T6-005 (S5-002)', 
     const mockSrc = readFileSync(join(SRC_MAIN, 'services', 'ai', 'providers', 'mock.ts'), 'utf8');
     // الوجه الإيجابي — دبابيس عدّ (V02-3/م2): إرجاع أي موقع منفرد إلى القراءة الخام
     // يُسقط الدبوس حتى لو أفلت من grep (لا حرفي image:{path في الشكل القديم للqc)
-    expect((runtimeSrc.match(/readImageRefContained\(/g) ?? []).length, 'عدد مواقع القارئ في runtime.ts انكسر (المتوقع 3: detection/ocr/vision-qc)').toBe(3);
+    expect((runtimeSrc.match(/readImageRefContained\(/g) ?? []).length, 'عدد مواقع القارئ في runtime.ts انكسر (المتوقع 2: detection/ocr — موقع vision-qc أزيل بالمفتش المحلي P09/FR-T6-007 · S6-K)').toBe(2);
     expect((agentSrc.match(/readImageRefContained\(/g) ?? []).length, 'عدد مواقع القارئ في zenithAgent.ts انكسر (المتوقع 1)').toBe(1);
     expect((orchestratorSrc.match(/readImageRefContained\(/g) ?? []).length, 'عدد مواقع القارئ في cleaningInpaint.ts انكسر (المتوقع 2: image+mask)').toBe(2);
     // الوجه السلبي: كل مهايئ يستلم صورة يرفض المسار حرفياً (اتحاد مغلق — V02-1/م1)
