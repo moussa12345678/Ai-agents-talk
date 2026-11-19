@@ -1637,7 +1637,8 @@ export class ZenithAgent {
 
   private firstRegion(db: BetterSqlite3.Database, pageId: string | null): string | null {
     if (!pageId) return null;
-    const r = db.prepare(`SELECT id FROM regions WHERE page_id = ? LIMIT 1`).get(pageId) as any;
+    // STAGE 06 · PHASE 21 (S6-W إغلاق): ترتيب rowid صريح — الحتمية *عقد*لا حالية
+    const r = db.prepare(`SELECT id FROM regions WHERE page_id = ? ORDER BY rowid LIMIT 1`).get(pageId) as any;
     return r?.id ?? null;
   }
 
