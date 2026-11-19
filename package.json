@@ -14,7 +14,8 @@
     "build": "node scripts/build.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:adversarial": "vitest run --config testing/vitest.security.config.ts",
+    "test:adversarial": "vitest run --config testing/vitest.security.config.ts testing/security",
+    "test:performance": "vitest run --config testing/vitest.security.config.ts testing/performance",
     "dev": "node scripts/build.mjs && electron .",
     "dist:win": "electron-builder --win --config electron-builder.yml",
     "smoke:win": "powershell -ExecutionPolicy Bypass -File scripts/windows-smoke-test.ps1"
