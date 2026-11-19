@@ -493,6 +493,20 @@ export interface ParsedAgentCommand {
     | 'unknown';
   scope: 'region' | 'page' | 'chapter' | 'project';
   params: Record<string, unknown>;
+  // ---- STAGE 06 · PHASE 14 (FR-T6-017): وسم مصدر التفسير للأوامر الطبيعية ----
+  // اختيارية كلها للتوافق الخلفي الكامل مع القواعدي parseAgentCommand الذي
+  // يعيد كائناً بلا وسم. source='llm' يعني أن الخرج جاء من LLM عبر البوابة
+  // (مزود حقيقي حصراً) وتم اجتياز validateCommand على الاتحاد المغلق؛
+  // source='rules' مع fallbackReason يعني احتياطياً موسوماً بعد فشل/غِياب LLM.
+  source?: 'llm' | 'rules';
+  /** خرج الـ LLM احتاج تطبيعاً للدخول في الاتحاد (إسقاط مفاتيح غريبة/تعبئة pipeline/تطبيع الخط) */
+  canonicalized?: boolean;
+  /** حُرِّفت صيغة معادية من المُدخل قبل التفسير (حقن عبر نص منسوخ من صفحة) */
+  sanitized?: boolean;
+  /** رُفض مُدخل معادٍ بالكامل — لم يُرسل للمزود ولم يُفسر */
+  refused?: boolean;
+  /** سبب الهبوط للاحتياطي القواعدي (اختياري — يغيب في التفسير القواعدي الصافي) */
+  fallbackReason?: 'no-real-provider' | 'llm-error' | 'llm-invalid' | 'adversarial' | null;
 }
 
 export type { UsageRecord, ProviderInfo, AiCapability };
