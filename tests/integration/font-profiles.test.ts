@@ -109,7 +109,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     // الفتح عبر openProjectDb → المُشغّل يرفع إلى آخر السلسلة (فازة 05: v5) والبيانات باقية
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
+      expect(db.pragma('user_version', { simple: true })).toBe(9) // v9: جداول الذاكرة المعلَّمة (FR-T6-018 · الفازة 15-16); // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
       const row = db.prepare(`SELECT * FROM font_profiles WHERE id = 'fp-legacy'`).get() as any;
       expect(row.name).toBe('قديم');
       expect(row.fallback_chain).toBe('["Noto Sans Arabic"]');
@@ -123,7 +123,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     // إعادة الفتح: لا تكرار هجرة (النسخة محفوظة)
     const again = openProjectDb(file, PROJECT_SCHEMA);
     try {
-      expect(again.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
+      expect(again.pragma('user_version', { simple: true })).toBe(9) // v9: جداول الذاكرة المعلَّمة (FR-T6-018 · الفازة 15-16); // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
       const count = (again.prepare(`SELECT COUNT(*) c FROM font_profiles`).get() as any).c;
       expect(count).toBe(2);
     } finally {
@@ -138,7 +138,7 @@ describe('font profiles persistence (acceptance #9 — PHASE 10)', () => {
     const db = openProjectDb(file, PROJECT_SCHEMA);
     try {
       // CREATE يختم 1 (الخط القاعدي) ثم المُشغّل يرفع إلى 3 مباشرة
-      expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
+      expect(db.pragma('user_version', { simple: true })).toBe(9) // v9: جداول الذاكرة المعلَّمة (FR-T6-018 · الفازة 15-16); // v8: فهرس عدّاد الطابور — P08 (حركة أرضية موثقة); // PHASE 14: v4 (working_images) + STAGE 06 · PHASE 05: v7 (agent_decisions.level)
     } finally {
       db.close();
     }

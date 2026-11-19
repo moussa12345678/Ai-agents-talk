@@ -27,6 +27,7 @@
 // ============================================================================
 
 import type Database from 'better-sqlite3';
+import { appendMemoryDecision } from '../memory/memoryEngine';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -179,16 +180,43 @@ interface ArtifactGateRow {
   width: number;
   height: number;
   role: string;
+  job_id: string;
+  provider_id: string | null;
 }
 
 function readArtifact(db: Database.Database, artifactId: string): ArtifactGateRow | null {
   const r = db
     .prepare(
-      `SELECT id, status, superseded_by, file_path, sha256, width, height, role
+      `SELECT id, status, superseded_by, file_path, sha256, width, height, role, job_id, provider_id
        FROM cleanup_artifacts WHERE id = ?`,
     )
     .get(artifactId) as ArtifactGateRow | undefined;
   return r ?? null;
+}
+
+/** صف الذاكرة لقرار UNDO/redo-ACCEPT — يُدخل دوماً داخل معاملة المتصل (حارس المحرك يُحكم). */
+function appendUndoRedoMemory(
+  db: Database.Database,
+  outcome: 'ACCEPTED' | 'UNDO',
+  artifact: ArtifactGateRow,
+  pageId: string,
+  extraRefs: { undoOf?: string; restoredArtifactId?: string | null; redoOf?: string; redo?: boolean },
+): void {
+  const job = db
+    .prepare(`SELECT intent, method FROM cleanup_jobs WHERE id = ?`)
+    .get(artifact.job_id) as { intent: string; method: string } | undefined;
+  if (!job) throw new Error(`MEMORY_JOB_MISSING:${artifact.job_id}`);
+  appendMemoryDecision(db, {
+    family: job.intent,
+    engine: job.method,
+    path: artifact.provider_id ?? 'local-engine',
+    outcome,
+    refs: {
+      jobId: artifact.job_id, artifactId: artifact.id, pageId,
+      regionId: null, role: artifact.role, ...extraRefs,
+    },
+    reviewer: 'user',
+  });
 }
 
 // ---- القلب 1: التراجع (تحكيم 18-4) ----
@@ -252,6 +280,9 @@ export function runCleanupUndo(
   const tx = db.transaction(() => {
     demoteAcceptedArtifact(db, target);
     if (previous !== null) restoreAcceptedArtifact(db, previous);
+    appendUndoRedoMemory(db, 'UNDO', artifact, pageId, {
+      undoOf: target, restoredArtifactId: previous,
+    });
     seedHistory(db, {
       pageId,
       kind: 'cleanup:undo-accept',
@@ -316,6 +347,9 @@ export function runCleanupRedo(
   // الدور غير الهدف هو من سيُزاح داخل معاملة الترقية.
   const tx = db.transaction(() => {
     promoteArtifactToAccepted(db, target);
+    appendUndoRedoMemory(db, 'ACCEPTED', artifact, pageId, {
+      redoOf: target, redo: true,
+    });
     seedHistory(db, {
       pageId,
       kind: 'cleanup:redo-accept',

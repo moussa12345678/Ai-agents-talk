@@ -353,3 +353,31 @@ CREATE INDEX IF NOT EXISTS idx_review_queue_status ON review_queue (status);
 -- STAGE 06 · PHASE 08 (FR-T6-014): فهرس غير جزئي لمفتاح العائلة — يجعل MAX(attempts)
 -- التراكمي (إرث إعادة الفتح) seek لا مسحاً كاملاً (صيد W21-D/V5)
 CREATE INDEX IF NOT EXISTS idx_review_queue_key_all ON review_queue (family, page_id, region_id, reason_code);
+
+-- STAGE 06 · PHASE 15-16 (FR-T6-018/019 · S6-R): سجل قرارات الذاكرة المعلّمة —
+-- append-only داخل معاملة القبول/الرفض/التراجع نفسها: لا مصنوع مقبول بلا
+-- رقم سجل؛ مراجع نصية جاردوفورم لا بايتات. memory_pins: التثبيت الصريح
+-- (prefer|avoid) — append-only والأحدث يفوز على الإحصاء (FR-T6-019).
+-- قاعدة المشروع حصراً (FR-T6-020 · L11): بيانات وصفية فقط وحذف المشروع يمحوها.
+CREATE TABLE IF NOT EXISTS memory_decisions (
+  id TEXT PRIMARY KEY,
+  family TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  path TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  refs TEXT NOT NULL DEFAULT '{}',
+  reviewer TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_memory_decisions_key ON memory_decisions (family, engine, path, created_at);
+CREATE TABLE IF NOT EXISTS memory_pins (
+  id TEXT PRIMARY KEY,
+  family TEXT NOT NULL,
+  engine TEXT NOT NULL,
+  path TEXT NOT NULL,
+  pin TEXT NOT NULL,
+  reason TEXT,
+  pinned_by TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_memory_pins_key ON memory_pins (family, engine, path, created_at);

@@ -6,6 +6,7 @@
 // المسارات POSIX نسبية تُبنى حصراً من مقاطع معرفات مُحرَّسة ([\w:.-]) تحت مجلد
 // المشروع؛ والحالات تتبع آلة الانتقال المجمدة حرفياً (آخر حرّيس للحقيقة).
 import type Database from 'better-sqlite3';
+import { appendMemoryDecision } from '../memory/memoryEngine';
 import { enqueueReviewItem } from '../queue/queueStore';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -577,7 +578,16 @@ export function recordCleanupReview(
       // (ب) نسخ بايتات المرشّح إلى المقبول — نسخة قرص مستقلة عن المرشّح
       const target = join(projectDir, acceptedPath(artifact.page_id, artifactId));
       mkdirSync(join(projectDir, ACCEPTED_DIR, artifact.page_id), { recursive: true });
-      if (existsSync(target)) throw new Error(`ACCEPTED_EXISTS:${artifactId}`);
+      if (existsSync(target)) {
+        // STAGE 06 · PHASE 15 (S6-T): بايتات المصنوع نفسه على المسار تعني محاولة قبول
+        // مرتدَّة (نجاة ملف من معاملة فشلت — النسخ ليس ذرّياً مع القاعدة) أو إعادة
+        // قبول مشروعة لمصنوع مُخفَّض — شريحة مطابقة معرفياً، النسخ آمن. أما بايتات
+        // غريبة فتعني تعارضاً حقيقياً — يبقى fail-visible (لن يُبتلع أبداً).
+        const staleSha = sha256Hex(new Uint8Array(readFileSync(target)));
+        if (staleSha !== artifact.sha256.toLowerCase()) {
+          throw new Error(`ACCEPTED_EXISTS:${artifactId}`);
+        }
+      }
       copyFileSync(join(projectDir, candidatePath(artifact.job_id, artifact.page_id)), target);
       // (ج) المصنوع مقبول الآن
       db.prepare(`UPDATE cleanup_artifacts SET status = 'ACCEPTED', accepted_at = ? WHERE id = ?`).run(
@@ -588,6 +598,23 @@ export function recordCleanupReview(
     }
     // دفع مهمة الملك — شرعية الانتقال (REVIEW_REQUIRED ⇒ قرار) هي الحكم الأخير
     setCleanupJobStatus(db, artifact.job_id, row.decision === 'ACCEPTED' ? 'ACCEPTED' : 'REJECTED');
+    // STAGE 06 · PHASE 15 (FR-T6-018 · S6-R): صف الذاكرة داخل معاملة القرار نفسها —
+    // لا مصنوع مقبول بلا صف سجل؛ فشل الإدخال يتراجع بالقرار معاً.
+    const memoryJob = db
+      .prepare(`SELECT intent, method FROM cleanup_jobs WHERE id = ?`)
+      .get(artifact.job_id) as { intent: string; method: string } | undefined;
+    if (!memoryJob) throw new Error(`MEMORY_JOB_MISSING:${artifact.job_id}`);
+    appendMemoryDecision(db, {
+      family: memoryJob.intent,
+      engine: memoryJob.method,
+      path: artifact.provider_id ?? 'local-engine',
+      outcome: row.decision,
+      refs: {
+        jobId: artifact.job_id, artifactId, reviewId: id,
+        pageId: artifact.page_id, regionId: artifact.region_id ?? null, role: artifact.role,
+      },
+      reviewer: sharedReviewer,
+    });
   });
   tx();
   return row;
