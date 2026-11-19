@@ -88,7 +88,7 @@ import { computeTextLayout, resolveTextBox } from './services/typesetting/comput
 // fx:v1 — رندر التأثيرات بمحرك الحقيقة (renderEffectsSvg+rasterizeEffects)
 // فوق computeTextLayout نفسه؛ نقيع بنمط E03 أعلاه (LRU داخلي بسقف 32 — D6).
 import { computeEffectsRender } from './services/typesetting/computeEffectsRender';
-import { parseAgentCommand } from './services/agent/router';
+import { parseAgentCommandSmart } from './services/agent/nlCommand';
 import { ExportService } from './services/export/exportService';
 import { assertExportContainment, isPathInside } from './services/security/containment';
 // P15 (C01-9): AiError لبوابة قيمة سياسة الأرقام — رفض مصنَّف بصوت (S07).
@@ -841,8 +841,16 @@ export class ZenithBackend {
 
     // الوكيل
     ipcMain.handle(IPC.agentCommand, async (_e, req) => {
-      const parsed = parseAgentCommand(req.command);
-      log('agent command', { intent: parsed.intent, scope: parsed.scope });
+      // STAGE 06 · PHASE 14 (FR-T6-017): smart natural interpretation — real provider → LLM via the gateway
+      // (context exclusively) with a closed union + channel checkers (fonts); mock/gates ⇒ labeled rule-based fallback.
+      const parsed = await parseAgentCommandSmart(String(req?.command ?? ''), {
+        gateway: this.gateway,
+        registry: this.registry,
+        fontChecker: this.fontRegistry
+          ? (family: string) => this.fontRegistry!.canonicalize(family)
+          : undefined,
+      });
+      log('agent command', { intent: parsed.intent, scope: parsed.scope, source: parsed.source, fallback: parsed.fallbackReason ?? null });
       // مراجعة R2: مسارات الوكيل تحتاج المشكّل أيضاً (لا pipelineRun وحده)
       this.pipelineRuntime.setShaper(await this.ensureShaper(), this.fontRegistry ?? undefined);
       const res = await this.agent.executeCommand(parsed, {
