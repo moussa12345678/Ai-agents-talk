@@ -555,18 +555,31 @@ export class PipelineRuntime {
       }
       case 'context': {
         await withDb(async (db, pageId) => {
-          const texts = (db.prepare(`SELECT source_text FROM ocr_results ORDER BY created_at`).all() as any[]).map((r) => r.source_text);
+          // STAGE 06 · PHASE 21 (S6-G إغلاق): سياق الفصل حصراً — قراءة OCR عبر
+          // JOIN regions→pages محصورة بفصل صفحة الخطوة الجارية؛ لا تسريب
+          // لنصوص فصول أخرى، والترتيب rowid حتمي (لا created_at قابل للتساوي).
+          const texts = (db
+            .prepare(
+              `SELECT o.source_text FROM ocr_results o
+               JOIN regions rg ON rg.id = o.region_id
+               JOIN pages pg ON pg.id = rg.page_id
+               WHERE pg.chapter_id = (SELECT chapter_id FROM pages WHERE id = ?)
+               ORDER BY o.rowid`,
+            )
+            .all(pageId) as any[]).map((r) => r.source_text);
           if (texts.length === 0) return;
           const result = await gateway.call('context', { chapterTexts: texts.map((t, i) => ({ pageId: `p${i}`, text: t })) }, { runId, signal: ctx.signal as AbortSignal, budgetScope });
           ctx.setProvider(result.providerId);
           // STAGE 06 · PHASE 03 (FR-T6-002): idempotent — معرف حتمي لكل صفحة:
-          // إعادة التشغيل تستبدل صف السياق لا أن تضاعفه (كان تراكمياً مع كل
-          // تشغيلة — يخفف S6-G ولا يغلقه: قراءة كل ocr_results تبقى عابرة للفصول)
+          // إعادة التشغيل تستبدل صف السياق لا أن تضاعفه. PHASE 21 (S6-G):
+          // chapter_id صريح في الإدراج ليكون الاحتياطي في translation
+          // محصوراً بالفصل نفسه أيضاً.
           db.prepare(
-            `INSERT INTO story_context (id, chapter_id, summary, keywords, created_at) VALUES (?, NULL, ?, ?, ?)
-             ON CONFLICT(id) DO UPDATE SET summary=excluded.summary, keywords=excluded.keywords, created_at=excluded.created_at`,
+            `INSERT INTO story_context (id, chapter_id, summary, keywords, created_at) VALUES (?, (SELECT chapter_id FROM pages WHERE id = ?), ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET summary=excluded.summary, keywords=excluded.keywords, chapter_id=excluded.chapter_id, created_at=excluded.created_at`,
           ).run(
             `ctx:${pageId}`,
+            pageId,
             result.summary,
             JSON.stringify(result.keywords),
             new Date().toISOString(),
@@ -598,7 +611,16 @@ export class PipelineRuntime {
           );
           if (pending.length === 0) return;
           const glossary = (db.prepare(`SELECT source, target_ar FROM glossary`).all() as any[]).map((g) => ({ source: g.source, targetAr: g.target_ar }));
-          const ctxRow = db.prepare(`SELECT summary FROM story_context ORDER BY created_at DESC LIMIT 1`).get() as any;
+          // STAGE 06 · PHASE 21 (S6-G إغلاق): قراءة سياق صفحة الخطوة نفسها
+          // (`ctx:<pageId>`) حصراً بدل أحدث صف عام عابر للفصول؛
+          // الاحتياطي (خطوة context لم تنجز لهذه الصفحة) محصور بالفصل
+          // نفسه عبر chapter_id الصريح — لا تلوث عابر للفصول إطلاقاً.
+          const ctxRow = (db.prepare(`SELECT summary FROM story_context WHERE id = ? LIMIT 1`).get(`ctx:${pageId}`)
+            ?? db.prepare(
+              `SELECT s.summary FROM story_context s
+               WHERE s.chapter_id = (SELECT chapter_id FROM pages WHERE id = ?)
+               ORDER BY s.created_at DESC LIMIT 1`,
+            ).get(pageId)) as any;
           const result = await gateway.call(
             'translation',
             {
