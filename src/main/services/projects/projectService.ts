@@ -235,7 +235,7 @@ export class ProjectService {
   listChapters(projectId: string): Chapter[] {
     const { db } = this.openProject(projectId);
     try {
-      const rows = db.prepare(`SELECT * FROM chapters ORDER BY sort_order`).all() as any[];
+      const rows = db.prepare(`SELECT * FROM chapters ORDER BY sort_order, rowid`).all() as any[];
       return rows.map((r) => ({ id: r.id, title: r.title, order: r.sort_order, mode: r.mode }));
     } finally {
       db.close();
@@ -275,7 +275,7 @@ export class ProjectService {
   }
 
   listPages(db: Database.Database, chapterId: string): Page[] {
-    const rows = db.prepare(`SELECT * FROM pages WHERE chapter_id = ? ORDER BY sort_order`).all(chapterId) as any[];
+    const rows = db.prepare(`SELECT * FROM pages WHERE chapter_id = ? ORDER BY sort_order, rowid`).all(chapterId) as any[];
     return rows.map((r) => ({
       id: r.id,
       chapterId: r.chapter_id,
