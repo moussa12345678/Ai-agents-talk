@@ -1,6 +1,7 @@
 // STAGE 06 · PHASE 18 — حزمة العدوانية الأمنية (بروتوكول المالك · تحكيم 03-3)
 // حزمة مستقلة قابلة للتشغيل الحيّ بأمر واحد ولا تعطل حزمة التطبيق اليومية:
-//   npm run test:adversarial
+//   npm run test:adversarial   → testing/security فقط
+//   npm run test:performance   → testing/performance فقط
 // بلا تعطيل، بلا continue-on-error، بلا || true — فشلُها فشلٌ حقيقي ظاهر.
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,7 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['testing/security/**/*.test.ts'],
+    include: ['testing/security/**/*.test.ts', 'testing/performance/**/*.test.ts'],
     environment: 'node',
     testTimeout: 600000,
     hookTimeout: 300000,
