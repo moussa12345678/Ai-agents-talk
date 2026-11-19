@@ -155,8 +155,9 @@ const PROJECT_MIGRATIONS: Array<{ to: number; sql: string[]; when?: (db: Databas
   // وتحرس الهجرة بشرط وجودي `when` قبل التنفيذ على القواعد القديمة — القاعدة
   // الجديدة تنفّذ القاعدي بالعمود فتتخطى الهجرة بالشرط، والقاعدة v4 القديمة
   // تنفّذ ALTER. الصفوف القديمة تحمل '' (لا مستوى مسجّلا — أمين للتاريخ، لا
-  // يُخترع مستوى بأثر رجعي). ملاحظة العدّ: FR-T6-018 (سجل قرارات الذاكرة)
-  // يبقى على هجرته الموثقة v6 — التسلسل متصالح.
+  // يُخترع مستوى بأثر رجعي). ملاحظة العدّ: v6 حجوزت-ميتة (سطر التخطي
+  // v >= m.to)؛ v8 استُهلكت بفهرس عدّاد الطابور (P08) وv9 استُهلكت
+  // بذاكرة FR-T6-018 (جلسة 36) — التسلسل متصالح وكل هجرة لاحقة تأخذ v10.
   // (W15-D/م5 — توثيق نافذة التحقق-ثم-التنفيذ): فحص `when` يُقيّم خارج المعاملة
   // (تحقق-ثم-تصرف بحسب الأسطر) — تصادم كاتب خارجي في النافذة يجعل ALTER يفشل
   // ب«duplicate column» داخل المعاملة فيتراجع كاملاً (DDL+ختم) ويُلتقط اليوم
@@ -176,9 +177,9 @@ const PROJECT_MIGRATIONS: Array<{ to: number; sql: string[]; when?: (db: Databas
   // v7 (STAGE 06 · PHASE 07 — FR-T6-010 · S6-M): طابور المراجعة الموحد المثابر
   // — جدول review_queue + فهارسه. جدول جديد بلا when (CREATE IF NOT EXISTS وذن
   // أصيلاً؛ على القواعد القديمة ينشئه المخطط القاعدي عند الفتح قبل المُشغّل فمهمة
-  // الإدخالة الختم الصادق بـ7 — تعليق v3 نفسه). ملاحظة العدّ: v6 تبقى محجوزة
-  // لذاكرة FR-T6-018 (ملاحظة v5 أعلاه) — أي إدخالة to:6 بعد انتشار v7 كود ميت
-  // (سطر التخطي v >= m.to) فمن يهبط بـ FR-T6-018 بعد هذه يأخذ v9 ويحدّث الملاحظة (v8 استُهلكت بفهرس عدّاد الطابور — P08)؛
+  // الإدخالة الختم الصادق بـ7 — تعليق v3 نفسه). ملاحظة العدّ: v6 محجوزة-ميتة (سطر التخطي v >= m.to)؛
+  // v8 استُهلكت بفهرس عدّاد الطابور (P08) وFR-T6-018 (ذاكرة PHASE 15-16 — جلسة 36) أخذت v9؛
+  // من يهبط بعنصر جديد بعد هذه يأخذ v10.
   // وتجميد FR-T6-010 («هجرة v5») تقادم بالتصحيح المؤرخ 06-0 (المصفوفة صف 14).
   {
     to: 7,
@@ -209,6 +210,41 @@ const PROJECT_MIGRATIONS: Array<{ to: number; sql: string[]; when?: (db: Databas
     to: 8,
     sql: [
       `CREATE INDEX IF NOT EXISTS idx_review_queue_key_all ON review_queue (family, page_id, region_id, reason_code);`,
+    ],
+  },
+  // v9 (STAGE 06 · PHASE 15-16 — FR-T6-018): سجل قرارات الذاكرة المعلّمة —
+  // append-only داخل معاملة القبول/الرفض/التراجع نفسها (S6-R: لا مصنوع مقبول بلا رقم سجل).
+  // memory_decisions: family (CleanupIntent) / engine (CleanupMethod) / path (المزوّد الحي أو
+  // local-engine) / outcome (ACCEPTED|REJECTED|UNDO) / refs (مراجع نصية جاردوفورم — لا
+  // BLOB إطلاقاً) / reviewer / created_at. memory_pins: التثبيت الصريح (prefer|avoid) —
+  // append-only أيضاً والأحدث يفوز. جداول جديدة بلا when (CREATE IF NOT EXISTS وذن أصيلاً
+  // — نفس نمط v7)؛ قاعدة المشروع حصراً (FR-T6-020 · L11: عزل وأمانة — بيانات وصفية
+  // فقط وصفر egress بنَفغًا) وحذف المشروع يمحوها مع الملف نفسه.
+  {
+    to: 9,
+    sql: [
+      `CREATE TABLE IF NOT EXISTS memory_decisions (
+        id TEXT PRIMARY KEY,
+        family TEXT NOT NULL,
+        engine TEXT NOT NULL,
+        path TEXT NOT NULL,
+        outcome TEXT NOT NULL,
+        refs TEXT NOT NULL DEFAULT '{}',
+        reviewer TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );`,
+      'CREATE INDEX IF NOT EXISTS idx_memory_decisions_key ON memory_decisions (family, engine, path, created_at);',
+      `CREATE TABLE IF NOT EXISTS memory_pins (
+        id TEXT PRIMARY KEY,
+        family TEXT NOT NULL,
+        engine TEXT NOT NULL,
+        path TEXT NOT NULL,
+        pin TEXT NOT NULL,
+        reason TEXT,
+        pinned_by TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );`,
+      'CREATE INDEX IF NOT EXISTS idx_memory_pins_key ON memory_pins (family, engine, path, created_at);',
     ],
   },
 ];

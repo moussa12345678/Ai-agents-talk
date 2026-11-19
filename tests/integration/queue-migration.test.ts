@@ -34,7 +34,7 @@ describe('هجرة v7 — طابور المراجعة الموحد (تصحيح 0
       buildLegacyDb(file, 5);
       const db = openProjectDb(file, PROJECT_SCHEMA);
       try {
-        expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: v7 (الجدول) + v8 (فهرس العدّاد — P08);
+        expect(db.pragma('user_version', { simple: true })).toBe(9) // v9: جداول الذاكرة المعلَّمة (FR-T6-018 · الفازة 15-16); // v8: v7 (الجدول) + v8 (فهرس العدّاد — P08);
         expect(db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='review_queue'`).get()).toBeTruthy();
         expect(db.prepare(`SELECT title FROM chapters WHERE id='ch-legacy'`).get()).toEqual({ title: 'فصل قديم' });
         // الكتابة تعمل فوراً (الفهرس الفريد الجزئي حاضر)
@@ -56,7 +56,7 @@ describe('هجرة v7 — طابور المراجعة الموحد (تصحيح 0
     try {
       const db = openProjectDb(join(dir, 'fresh.db'), PROJECT_SCHEMA);
       try {
-        expect(db.pragma('user_version', { simple: true })).toBe(8) // v8: v7 (الجدول) + v8 (فهرس العدّاد — P08);
+        expect(db.pragma('user_version', { simple: true })).toBe(9) // v9: جداول الذاكرة المعلَّمة (FR-T6-018 · الفازة 15-16); // v8: v7 (الجدول) + v8 (فهرس العدّاد — P08);
         expect(db.prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='review_queue'`).get()).toBeTruthy();
       } finally {
         db.close();
@@ -75,7 +75,7 @@ describe('هجرة v7 — طابور المراجعة الموحد (تصحيح 0
       first.close();
       const second = openProjectDb(file, PROJECT_SCHEMA);
       try {
-        expect(second.pragma('user_version', { simple: true })).toBe(8); // v8: الجدول + فهرس العدّاد
+        expect(second.pragma('user_version', { simple: true })).toBe(9); // v9: جداول الذاكرة المعلَّمة (FR-T6-018 · الفازة 15-16); // v8: الجدول + فهرس العدّاد
         expect((second.prepare(`SELECT COUNT(*) c FROM review_queue`).get() as { c: number }).c).toBe(0);
       } finally {
         second.close();
