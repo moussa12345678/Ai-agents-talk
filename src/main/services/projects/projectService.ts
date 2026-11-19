@@ -844,7 +844,8 @@ export class ProjectService {
     }
     // السلامة: لا مسارات خارجة (المفاتيح نسبية دائماً في أرشيفنا) — نتحقق مع ذلك
     for (const key of Object.keys(entries)) {
-      if (key.includes('..') || key.startsWith('/') || key.includes('\\')) {
+      // P18-A1: ':' مرفوض أيضاً - فاصل ADS على NTFS (Zip-Slip-ADS) - نسخنا الذاتية POSIX بلا نقطتين
+      if (key.includes('..') || key.startsWith('/') || key.includes('\\') || key.includes(':')) {
         throw new Error(`UNSAFE_BACKUP_ENTRY:${key}`);
       }
     }
