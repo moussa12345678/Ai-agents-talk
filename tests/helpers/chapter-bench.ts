@@ -167,6 +167,78 @@ export async function makeChapterBench(ctx: TestContext): Promise<ChapterBench> 
   };
 }
 
+/** كرسي Mode B — STAGE 06 · PHASE 12-13 (صف المصفوفة 21 · اختبار القبول 2)
+ *  ───────────────────────────────────────────────────────────────────────────
+ *  فصل Mode B = مسار translation عَلى مشروع ترجمة حقيقي (وضع غير-محلي فقط،
+ *  المزود وهمي موسوم — القاعدة 20/33): 12 صفحة نظيفة ببذور 501-512 مميزة
+ *  عن بذور كرسي الفصل (101-402)، بلا عيوب مزروعة، مع بصمة sha256 لكل صفحة
+ *  وبصمة مبيّن قابلة لإعادة الاشتقاق. الدليل المطلوب للاختبار 2: ربط كل
+ *  ترجمة بصفحتها ومنطقتها (JOIN حي)، الحلقة الحقيقية (أحداث qc-report)،
+ *  والأصول الأصلية لم تُمس. */
+export const MODEB_BENCH_VERSION = 'chapter-bench-modeb:v1';
+export const MODEB_BENCH_SEED_BASE = 501;
+
+export interface ModeBBenchPage {
+  pageId: string;
+  name: string;
+  seed: number;
+  filePath: string;
+  sha256: string;
+}
+
+export interface ModeBChapterBench {
+  version: typeof MODEB_BENCH_VERSION;
+  projectId: string;
+  chapterId: string;
+  pages: ModeBBenchPage[];
+  manifestSha256: string;
+}
+
+export function computeModeBManifestHash(pages: ModeBBenchPage[]): string {
+  const canonical = JSON.stringify(
+    pages
+      .slice()
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .map((p) => ({ name: p.name, seed: p.seed, pageId: p.pageId, sha256: p.sha256 })),
+  );
+  return createHash('sha256').update(canonical).digest('hex');
+}
+
+export async function makeModeBChapterBench(ctx: TestContext): Promise<ModeBChapterBench> {
+  const seeds = Array.from({ length: 12 }, (_, i) => MODEB_BENCH_SEED_BASE + i);
+  const names = seeds.map((_, i) => `modeb-${String(i + 1).padStart(2, '0')}.png`);
+  const { meta, chapterId } = await makeProjectWithPages(ctx, {
+    count: names.length,
+    mode: 'translation',
+    names,
+    seeds,
+  });
+
+  let pages: { id: string; fileName: string; originalPath: string }[];
+  {
+    const { db } = ctx.projects.openProject(meta.id);
+    try {
+      pages = ctx.projects.listPages(db, chapterId).map((p) => ({ id: p.id, fileName: p.fileName, originalPath: p.originalPath }));
+    } finally {
+      db.close();
+    }
+  }
+  const byName = new Map(pages.map((p) => [p.fileName, p]));
+  const benchPages: ModeBBenchPage[] = [];
+  for (const [i, name] of names.entries()) {
+    const p = byName.get(name);
+    if (!p) throw new Error(`modeb-bench: صفحة المبيّن ${name} مفقودة بعد الاستيراد`);
+    benchPages.push({ pageId: p.id, name, seed: seeds[i]!, filePath: p.originalPath, sha256: hashFile(p.originalPath) });
+  }
+  return {
+    version: MODEB_BENCH_VERSION,
+    projectId: meta.id,
+    chapterId,
+    pages: benchPages,
+    manifestSha256: computeModeBManifestHash(benchPages),
+  };
+}
+
 /** حارس تغطية (FR-T6-021): كل عائلة وكل صنف حكم مُمثَّل + صفحات ≥10 + بذور مميزة + بصمة لكل صفحة */
 export interface CoverageGuardReport {
   ok: boolean;
