@@ -16,7 +16,7 @@ import { ProviderRegistry } from '@main/services/ai/providerRegistry';
 import { MemoryVault } from '@main/services/ai/secureStore';
 import { createMockProvider } from '@main/services/ai/providers/mock';
 import { generateSamplePage } from '@main/services/images/imageService';
-import type { OcrRequest, OcrResponse, TranslationRequest, TranslationResponse } from '@shared/contracts/ai';
+import type { ContextRequest, ContextResponse, OcrRequest, OcrResponse, ProviderCallContext, TranslationRequest, TranslationResponse } from '@shared/contracts/ai';
 import { makeContext, makeProjectWithPages, NASKH, createImporterFor } from '../helpers/context';
 
 interface ContextCall {
@@ -74,8 +74,8 @@ describe('STAGE 06 · PHASE 21 — S6-G: سياق الفصل محصور (لا ت
       const base = createMockProvider(cfg);
       return {
         ...base,
-        async recognize(req: OcrRequest): Promise<OcrResponse> {
-          const res = await base.recognize(req);
+        async recognize(req: OcrRequest, pctx: ProviderCallContext): Promise<OcrResponse> {
+          const res = await base.recognize!(req, pctx);
           return {
             ...res,
             items: res.items.map((it) => {
@@ -85,15 +85,15 @@ describe('STAGE 06 · PHASE 21 — S6-G: سياق الفصل محصور (لا ت
             }),
           };
         },
-        async analyze(req: { chapterTexts: { pageId: string; text: string }[] } & Record<string, unknown>, pctx: unknown): Promise<{ summary: string } & Record<string, unknown>> {
+        async analyze(req: ContextRequest, pctx: ProviderCallContext): Promise<ContextResponse> {
           contextCalls.push({ texts: req.chapterTexts.map((t) => t.text) });
-          return base.analyze(req as never, pctx as never) as never;
+          return base.analyze!(req, pctx);
         },
-        async translate(req: TranslationRequest): Promise<TranslationResponse> {
+        async translate(req: TranslationRequest, pctx: ProviderCallContext): Promise<TranslationResponse> {
           const first = String(req.segments[0]?.regionId ?? '');
           const pageId = first.slice(0, first.indexOf(':'));
           translateCalls.push({ pageId, context: req.context ?? null });
-          return base.translate(req);
+          return base.translate!(req, pctx);
         },
       };
     });
