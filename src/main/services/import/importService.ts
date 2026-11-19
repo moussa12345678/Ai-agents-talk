@@ -52,6 +52,8 @@ export function safeEntryName(name: string): { ok: true; normalized: string } | 
   if (name.includes('\\')) return { ok: false, reason: 'BACKSLASH' };
   if (name.startsWith('/')) return { ok: false, reason: 'ABSOLUTE' };
   if (/^[A-Za-z]:/.test(name)) return { ok: false, reason: 'ABSOLUTE_DRIVE' };
+  // P18-A2: ':' مرفوض بأي موضع - فاصل ADS على NTFS (وحدة سياسة restore)
+  if (name.includes(':')) return { ok: false, reason: 'NTFS_COLON' };
   const parts = name.split('/');
   for (const p of parts) {
     if (p === '' || p === '.' || p === '..') return { ok: false, reason: 'DOT_SEGMENT' };

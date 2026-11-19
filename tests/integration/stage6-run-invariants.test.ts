@@ -132,7 +132,9 @@ function findingsRepr(ctx: TestContext, projectId: string, jobId: string): Map<s
     for (const { data } of rows) {
       const parsed = JSON.parse(data) as { pageId?: string; findings: { code: string; severity: string }[] };
       // تمثيل دلالي يجرد حقول الهوية (pageId/targetId تختلفان مشروعياً كخلايا العهدة):
-      map.set(parsed.pageId!, JSON.stringify((parsed.findings ?? []).map((f) => ({ code: f.code, severity: f.severity }))));
+      // P18-B1: fail-fast on contract break - no silent grouping under one key
+      if (!parsed.pageId) throw new Error(`QC_REPORT_PAGELESS:${data.slice(0, 60)}`);
+      map.set(parsed.pageId, JSON.stringify((parsed.findings ?? []).map((f) => ({ code: f.code, severity: f.severity }))));
     }
     return map;
   } finally {
