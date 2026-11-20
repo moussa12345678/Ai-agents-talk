@@ -3,7 +3,7 @@
 import type { Database as SqliteDB } from 'better-sqlite3';
 import { inspectPageLocally } from './localInspect';
 import { runBoundedCorrectLoop, CORRECT_LOOP_VERSION, type CorrectLoopReport } from './correctLoop';
-import type { JobRecord, StepId } from '@shared/domain/types';
+import type { JobRecord, StepId, TextLanguage } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-3أ · B01-7): عقد الإعدادات لعضو deps الاختياري (S08).
 import type { AppSettings, PipelineRunRequest } from '@shared/contracts/ipc';
@@ -11,6 +11,10 @@ import { AiError } from '../ai/errors';
 // STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002 · D9-ب): كل قراءة AI-bound عبر
 // القارئ المحتوى الواحد — الرفض قبل البوابة (صفر شبكة/كلفة/صفوف استخدام عند الهروب).
 import { readImageRefContained } from '../ai/containedImage';
+// STAGE 06 (S6-X): احتواء originalPath في خطوة export الخاصة بالمسار الآلي — الطرف الثاني لسلسلة
+// التسريب (PL3-067): المسار اليدوي محروس في ipc.ts عبر isPathInside، أما هذه الخطوة فقد كانت
+// تقرأ originalPath كما هو من قاعدة بيانات مجدَّدة للتو. نفس الرمي بالضبط: ORIGINAL_PATH_UNSAFE:<pageId>.
+import { isPathInside } from '../security/containment';
 // PHASE 14 (S5-005): decideInpaint/DEFAULT_INPAINT_BUDGET خرجتا من مرحلة cleanup
 // مع إطفاء كتابة work/clean — عقدهما الحي الآن decideInpaintBudget في engineDispatch خارج الأنبوب
 // (حارس سقف التكلفة لم يُقتل: القبض ما زال في p23-085 عبر تلك الواجهة، ومسار
@@ -621,11 +625,17 @@ export class PipelineRuntime {
                WHERE s.chapter_id = (SELECT chapter_id FROM pages WHERE id = ?)
                ORDER BY s.created_at DESC LIMIT 1`,
             ).get(pageId)) as any;
+          // STAGE 06 (S6-L): لغة المصدر كانت مثبتة على 'ja' مع تجاهل إعداد
+          // المشروع sourceLang. الآن تُقرأ من ProjectMeta عبر getMeta — أي
+          // لغة مُعلنة صالحة تُمرَّر كما هي، و'unknown' (الافتراضي للإعداد
+          // غير المضبوط) يعود إلى السلوك القديم 'ja'.
+          const declaredSourceLang = projects.getMeta(req.projectId)?.sourceLang;
+          const sourceLang: TextLanguage = declaredSourceLang && declaredSourceLang !== 'unknown' ? declaredSourceLang : 'ja';
           const result = await gateway.call(
             'translation',
             {
               segments: pending.map((it, i) => ({ id: `s${i}`, text: it.source, regionId: it.regionId })),
-              sourceLang: 'ja',
+              sourceLang,
               targetLang: 'ar',
               glossary,
               context: ctxRow?.summary ?? undefined,
@@ -1087,27 +1097,35 @@ export class PipelineRuntime {
             // (نافذة الحذف بين آخر خطوة محروسة ودورة التصدير) بدل TypeError خام
             const page = projects.getPageById(db, ctx.pageId);
             if (!page) throw new AiError('AI_PROVIDER_ERROR', `PAGE_NOT_FOUND:${ctx.pageId}`, false);
-            const blocks = projects.getTextBlocks(db, ctx.pageId);
-            const regions = projects.getRegions(db, ctx.pageId);
-            // P18-R1 (wave-2 · ADR-0019 §5): الطبقات بجوار جلب blocks/regions — للحلّال الموحد
-            const layers = projects.getLayers(db, ctx.pageId);
-            const { readFileSync, existsSync } = await import('node:fs');
+            // STAGE 06 (S6-X): لا قراءة لـ originalPath إلا داخل جذر المشروع — نفس شرط المسار اليدوي في ipc.ts.
+            const projectRoot = projects.getMeta(req.projectId)?.dirPath;
+            if (!projectRoot || !isPathInside(projectRoot, page.originalPath)) {
+              throw new Error(`ORIGINAL_PATH_UNSAFE:${page.id}`);
+            }
+            // STAGE 06 (S6-Y): بنية spec موحدة لكل صفحة — نفس الحقول حرفياً كما كانت لصفحة سياق واحدة،
+            // لكنها الآن قابلة للاستدعاء لأي صفحة (تدرّج الفصل + إعادة تصيير صفحات exported بتشغيل مواصل).
+            const { readFileSync, existsSync, mkdirSync, readdirSync, rmSync, rmdirSync } = await import('node:fs');
             const { join, dirname } = await import('node:path');
-            const cleanPath = join(dirname(page.originalPath), '..', '..', 'work', 'clean', `${ctx.pageId}.png`);
-            const spec = {
-              pageId: ctx.pageId,
-              order: page.order,
-              originalBuffer: readFileSync(page.originalPath),
-              cleanBuffer: existsSync(cleanPath) ? readFileSync(cleanPath) : null,
-              repairBuffers: [],
-              textLayers: blocks.map((b) => {
+            const buildSpec = (pg: typeof page) => {
+              const blocks = projects.getTextBlocks(db, pg.id);
+              const regions = projects.getRegions(db, pg.id);
+              // P18-R1 (wave-2 · ADR-0019 §5): الطبقات بجوار جلب blocks/regions — للحلّال الموحد
+              const layers = projects.getLayers(db, pg.id);
+              const cleanPath = join(dirname(pg.originalPath), '..', '..', 'work', 'clean', `${pg.id}.png`);
+              return {
+                pageId: pg.id,
+                order: pg.order,
+                originalBuffer: readFileSync(pg.originalPath),
+                cleanBuffer: existsSync(cleanPath) ? readFileSync(cleanPath) : null,
+                repairBuffers: [],
+                textLayers: blocks.map((b) => {
                 const region = b.regionId ? (regions.find((r) => r.id === b.regionId) ?? null) : null;
                 // P18-R1 (wave-2 · ADR-0019 §5): توحيد الحلّال — كتلة بلا region لها layer.bbox (إغلاق فجوة H05-M2)
                 const layer = b.layerId ? layers.find((l) => l.id === b.layerId) : undefined;
                 return {
                   name: b.id,
                   text: b.text,
-                  box: resolveTextBox(region, layer, page),
+                  box: resolveTextBox(region, layer, pg),
                   // P13-E06 (خيار-2) + P14-CP4 (S16 — مرآة E01 G3) + P20/ADR-0022:
                   // اشتقاق طازج وقت التصدير — نفس القيم التي قاستها الملاءمة (نفس
                   // المضلع + نفس الكومة ⇒ نفس البروفايل/الحشية ⇒ لا انزياح fit/export —
@@ -1132,10 +1150,52 @@ export class PipelineRuntime {
                     : b.style,
                 };
               }),
+              };
             };
             const outDir = join(dirname(page.originalPath), '..', '..', 'work', 'export');
-            await exportService.exportPages([spec], (req.options.exportFormat as 'png') ?? 'png', outDir);
+            const fmt = ((req.options.exportFormat as string) ?? 'png');
+            // STAGE 06 (S6-Y): png/jpg/psd — مسار الصفحة-الملف التراثي حرفياً بلا أي تغيير سلوكي
+            if (fmt !== 'pdf' && fmt !== 'cbz' && fmt !== 'zip') {
+              await exportService.exportPages([buildSpec(page)], fmt as 'png' | 'jpg' | 'psd', outDir);
+              db.prepare(`UPDATE pages SET status = 'exported' WHERE id = ?`).run(ctx.pageId);
+              return;
+            }
+            // STAGE 06 (S6-Y): الصيغ المجمعة (pdf/cbz/zip) — التدرّج أولاً ثم ملف الفصل مرة واحدة تلقائياً.
+            // العيب المصحح: exportPages([spec]) لكل صفحة كان يكتب chapter.* فيُطعن آخر صفحة كل ما سبق.
+            const stagingDir = join(outDir, '.staging', page.chapterId);
+            mkdirSync(stagingDir, { recursive: true });
+            await exportService.exportPages([buildSpec(page)], 'png', stagingDir);
             db.prepare(`UPDATE pages SET status = 'exported' WHERE id = ?`).run(ctx.pageId);
+            // صفحات exported من تشغيل مواصل بلا تصيير في هذا التشغيل — إعادة تصييرها للفصل الكامل
+            // (نفس حارس S6-X: لا قراءة originalPath خارج الجذر حتى في إعادة التصيير)
+            const chapterPages = db.prepare(`SELECT id, status FROM pages WHERE chapter_id = ?`).all(page.chapterId) as { id: string; status: string }[];
+            for (const r of chapterPages) {
+              if (r.status !== 'exported') continue;
+              const pg = projects.getPageById(db, r.id);
+              if (!pg || !isPathInside(projectRoot, pg.originalPath)) {
+                throw new Error(`ORIGINAL_PATH_UNSAFE:${r.id}`);
+              }
+              const orderName = `${String(pg.order + 1).padStart(4, '0')}.png`;
+              if (existsSync(join(stagingDir, orderName))) continue;
+              await exportService.exportPages([buildSpec(pg)], 'png', stagingDir);
+            }
+            // اكتمال الفصل = كل الصفحات مُسلَّمة (مُصدَّرة في التدرّج أو فاشلة) ← كتابة واحدة تلقائية
+            const staged = readdirSync(stagingDir).filter((f) => f.endsWith('.png')).sort();
+            const failed = chapterPages.filter((r) => r.status === 'failed').length;
+            if (staged.length > 0 && staged.length + failed >= chapterPages.length) {
+              await exportService.exportChapterFromStaged(
+                staged.map((f) => ({ name: f.replace(/\.png$/, ''), png: readFileSync(join(stagingDir, f)) })),
+                fmt as 'pdf' | 'cbz' | 'zip',
+                outDir,
+              );
+              rmSync(stagingDir, { recursive: true, force: true });
+              // تنظيف جذر التدرّج إن أصبح فارغاً — فصول أخرى متدرّجة لا تُمَس (rmdir يفشل بلا ضرر)
+              try {
+                rmdirSync(join(outDir, '.staging'));
+              } catch {
+                /* غير فارغ أو مفقود — عادي */
+              }
+            }
           } finally {
             db.close();
           }

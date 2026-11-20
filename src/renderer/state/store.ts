@@ -465,7 +465,11 @@ export const useStore = create<AppState>((set, get) => {
         return;
       }
       try {
-        let chapterId = get().chapters[0]?.id;
+        // STAGE 06 (S6-AB): استهداف الفصل المعروض — فصل الصفحة المفتوحة حالياً لا تخمين
+        // الفصل الأول دائماً (كان يُدخِل الاستيراد اليدوي في فصلٍ خاطئ في المشاريع
+        // متعددة الفصول). لا صفحة معروضة ⇒ نفس السلوك القديم (الفصل الأول).
+        const displayedChapterId = get().pages.find((pg) => pg.id === get().currentPageId)?.chapterId ?? null;
+        let chapterId = displayedChapterId ?? get().chapters[0]?.id;
         if (!chapterId) {
           const ch = await api().chapterCreate(p.id, 'الفصل الأول');
           chapterId = ch.id;
@@ -488,7 +492,9 @@ export const useStore = create<AppState>((set, get) => {
     },
 
     async importTexts(entries) {
-      const chapterId = get().chapters[0]?.id;
+      // STAGE 06 (S6-AB): نفس استهداف الفصل المعروض في importImages أعلاه.
+      const displayedChapterId = get().pages.find((pg) => pg.id === get().currentPageId)?.chapterId ?? null;
+      const chapterId = displayedChapterId ?? get().chapters[0]?.id;
       if (!chapterId) {
         get().toast('error', 'لا يوجد فصل — استورد صفحات أولاً');
         return;
