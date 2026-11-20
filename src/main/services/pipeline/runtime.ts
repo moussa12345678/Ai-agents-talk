@@ -11,6 +11,10 @@ import { AiError } from '../ai/errors';
 // STAGE 06 · PHASE 02 (FR-T6-005 · L14 · S5-002 · D9-ب): كل قراءة AI-bound عبر
 // القارئ المحتوى الواحد — الرفض قبل البوابة (صفر شبكة/كلفة/صفوف استخدام عند الهروب).
 import { readImageRefContained } from '../ai/containedImage';
+// STAGE 06 (S6-X): احتواء originalPath في خطوة export الخاصة بالمسار الآلي — الطرف الثاني لسلسلة
+// التسريب (PL3-067): المسار اليدوي محروس في ipc.ts عبر isPathInside، أما هذه الخطوة فقد كانت
+// تقرأ originalPath كما هو من قاعدة بيانات مجدَّدة للتو. نفس الرمي بالضبط: ORIGINAL_PATH_UNSAFE:<pageId>.
+import { isPathInside } from '../security/containment';
 // PHASE 14 (S5-005): decideInpaint/DEFAULT_INPAINT_BUDGET خرجتا من مرحلة cleanup
 // مع إطفاء كتابة work/clean — عقدهما الحي الآن decideInpaintBudget في engineDispatch خارج الأنبوب
 // (حارس سقف التكلفة لم يُقتل: القبض ما زال في p23-085 عبر تلك الواجهة، ومسار
@@ -1093,6 +1097,11 @@ export class PipelineRuntime {
             // (نافذة الحذف بين آخر خطوة محروسة ودورة التصدير) بدل TypeError خام
             const page = projects.getPageById(db, ctx.pageId);
             if (!page) throw new AiError('AI_PROVIDER_ERROR', `PAGE_NOT_FOUND:${ctx.pageId}`, false);
+            // STAGE 06 (S6-X): لا قراءة لـ originalPath إلا داخل جذر المشروع — نفس شرط المسار اليدوي في ipc.ts.
+            const projectRoot = projects.getMeta(req.projectId)?.dirPath;
+            if (!projectRoot || !isPathInside(projectRoot, page.originalPath)) {
+              throw new Error(`ORIGINAL_PATH_UNSAFE:${page.id}`);
+            }
             const blocks = projects.getTextBlocks(db, ctx.pageId);
             const regions = projects.getRegions(db, ctx.pageId);
             // P18-R1 (wave-2 · ADR-0019 §5): الطبقات بجوار جلب blocks/regions — للحلّال الموحد
