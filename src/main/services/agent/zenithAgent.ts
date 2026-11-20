@@ -990,11 +990,33 @@ export class ZenithAgent {
 
       case 'apply-font': {
         const family = String(parsed.params.fontFamily ?? 'Noto Naskh Arabic');
+        // STAGE 06 (S6-AC): كان apply-font يفرض الخط على كتل كل الفصول —
+        // SELECT * FROM text_blocks بلا نطاق. الآن التطبيق محصور بفصل السياق:
+        // الفصل المعروض صراحةً، وإلا فصل الصفحة المعروضة، وبلا الاثنين رفض
+        // أمين — لا تخمين أول فصل (نمط S6-C).
+        let scopeChapterId = ctx.chapterId;
+        if (!scopeChapterId && ctx.pageId) {
+          const { db } = this.projects.openProject(projectId);
+          try {
+            scopeChapterId = ((db.prepare(`SELECT chapter_id FROM pages WHERE id = ?`).get(ctx.pageId) as any)?.chapter_id as string | undefined) ?? null;
+          } finally {
+            db.close();
+          }
+        }
+        if (!scopeChapterId) {
+          return { note: 'حدد الفصل المستهدف (افتح صفحة منه أولاً) — لن أخمّن الفصل الأول.' };
+        }
         this.withPageDb(projectId, ctx.pageId, (db) => {
           // STAGE 06 · PHASE 05 (مصفوفة الممنوع مطلقاً — الأقفال): كتل
           // المناطق المثبتة تُستثنى — الخط لا يُفرض على ما ثبّته المالك
           const locked = this.lockedRegionIds(db);
-          const blocks = (db.prepare(`SELECT * FROM text_blocks`).all() as any[]).map((r) => ({ ...r, style: JSON.parse(r.style) }));
+          const blocks = (
+            db
+              .prepare(
+                `SELECT * FROM text_blocks WHERE layer_id IN (SELECT id FROM layers WHERE page_id IN (SELECT id FROM pages WHERE chapter_id = ?))`,
+              )
+              .all(scopeChapterId) as any[]
+          ).map((r) => ({ ...r, regionId: r.region_id, style: JSON.parse(r.style) }));
           let applied = 0;
           for (const b of blocks) {
             if (b.regionId && locked.has(b.regionId)) continue;
