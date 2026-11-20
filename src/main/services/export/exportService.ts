@@ -1,7 +1,7 @@
 // ExportService — ست صيغ: PSD/PNG/JPG/PDF/CBZ/ZIP (PHASE 21)
 // PSD: طبقات منفصلة (الأصل + النظيف + النص العربي) عبر ag-psd — يُقرأ برمجياً للتحقق،
 // وفتحه في فوتوشوب يبقى "بانتظار تحقق Windows" (قاعدة الصدق §H).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { PDFDocument } from 'pdf-lib';
@@ -378,6 +378,53 @@ export class ExportService {
       }
     }
     return { files, format, fxWarnings: Array.from(new Set(fxWarnings)) };
+  }
+
+  /**
+   * STAGE 06 (S6-Y) — إضافي بحت: كتابة ملف الفصل المجمّع (pdf/cbz/zip) من صور PNG مؤلفة مسبقاً —
+   * بوابة الأنبوب بعد التدرّج. الكتابة تلقائية (temp + rename) لضمان عدم وجود ملف ناقص أبداً.
+   * لا يمس مسار exportPages التراثي إطلاقاً (المسار اليدوي في ipc.ts يبقى كما هو).
+   */
+  async exportChapterFromStaged(
+    stagedPages: { name: string; png: Buffer }[],
+    format: 'pdf' | 'cbz' | 'zip',
+    targetDir: string,
+  ): Promise<ExportResult> {
+    if (format !== 'pdf' && format !== 'cbz' && format !== 'zip') {
+      throw new Error(`INVALID_EXPORT_FORMAT:${String(format)}`);
+    }
+    mkdirSync(targetDir, { recursive: true });
+    let bytes: Buffer;
+    if (format === 'pdf') {
+      const doc = await PDFDocument.create();
+      for (const s of stagedPages) {
+        const img = await doc.embedPng(s.png);
+        const page = doc.addPage([img.width, img.height]);
+        page.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
+      }
+      bytes = Buffer.from(await doc.save());
+    } else {
+      const entries: Record<string, Uint8Array> = {};
+      for (const s of stagedPages) {
+        entries[`${s.name}.${format === 'cbz' ? 'jpg' : 'png'}`] =
+          format === 'cbz' ? new Uint8Array(await toJpg(s.png)) : new Uint8Array(s.png);
+      }
+      // P23/PL3-145: نفس حارس 32-بت المعتمد أعلاه — رفض صريح بدل ملف تالف
+      const ZIP64_LIMIT = 0xffffffff;
+      let totalEntryBytes = 0;
+      for (const [entryName, buf] of Object.entries(entries)) {
+        totalEntryBytes += buf.length;
+        if (buf.length > ZIP64_LIMIT || totalEntryBytes > ZIP64_LIMIT) {
+          throw new Error(`EXPORT_TOO_LARGE:${entryName}:${totalEntryBytes}`);
+        }
+      }
+      bytes = Buffer.from(zipSync(entries, { level: 4 }));
+    }
+    const finalPath = join(targetDir, `chapter.${format}`);
+    const tmpPath = `${finalPath}.tmp-${process.pid}-${Date.now().toString(36)}`;
+    writeFileSync(tmpPath, bytes);
+    renameSync(tmpPath, finalPath);
+    return { files: [finalPath], format, fxWarnings: [] };
   }
 
   /** PHASE 14 (P14-C05 §3 · E03): الكومة قابلة لانفصال PSD ⇔ كل عنصر ∈ {shadow,
