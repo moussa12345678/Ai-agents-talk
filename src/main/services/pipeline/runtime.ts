@@ -3,7 +3,7 @@
 import type { Database as SqliteDB } from 'better-sqlite3';
 import { inspectPageLocally } from './localInspect';
 import { runBoundedCorrectLoop, CORRECT_LOOP_VERSION, type CorrectLoopReport } from './correctLoop';
-import type { JobRecord, StepId } from '@shared/domain/types';
+import type { JobRecord, StepId, TextLanguage } from '@shared/domain/types';
 import { DEFAULT_TEXT_STYLE } from '@shared/domain/types';
 // P15 (C01-3أ · B01-7): عقد الإعدادات لعضو deps الاختياري (S08).
 import type { AppSettings, PipelineRunRequest } from '@shared/contracts/ipc';
@@ -621,11 +621,17 @@ export class PipelineRuntime {
                WHERE s.chapter_id = (SELECT chapter_id FROM pages WHERE id = ?)
                ORDER BY s.created_at DESC LIMIT 1`,
             ).get(pageId)) as any;
+          // STAGE 06 (S6-L): لغة المصدر كانت مثبتة على 'ja' مع تجاهل إعداد
+          // المشروع sourceLang. الآن تُقرأ من ProjectMeta عبر getMeta — أي
+          // لغة مُعلنة صالحة تُمرَّر كما هي، و'unknown' (الافتراضي للإعداد
+          // غير المضبوط) يعود إلى السلوك القديم 'ja'.
+          const declaredSourceLang = projects.getMeta(req.projectId)?.sourceLang;
+          const sourceLang: TextLanguage = declaredSourceLang && declaredSourceLang !== 'unknown' ? declaredSourceLang : 'ja';
           const result = await gateway.call(
             'translation',
             {
               segments: pending.map((it, i) => ({ id: `s${i}`, text: it.source, regionId: it.regionId })),
-              sourceLang: 'ja',
+              sourceLang,
               targetLang: 'ar',
               glossary,
               context: ctxRow?.summary ?? undefined,
